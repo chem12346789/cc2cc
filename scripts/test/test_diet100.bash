@@ -14,7 +14,7 @@ source "${SCRIPT_DIR}/__lib__/runtime.sh"
 source "${SCRIPT_DIR}/__lib__/test_job.sh"
 
 case "${MODEL_INDEX:-0}" in
-    (0) export load_model_args="--load atom-378911 --load_epoch 2395" ;;
+    (0) export load_model_args="--load atom-377224 --load_epoch 2395" ;;
     # (1) export load_model_args="--load atom-518279 --load_epoch 2395" ;;
 esac
 
