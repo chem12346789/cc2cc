@@ -7,10 +7,12 @@ from typing import Any
 from cc2cc.utils._lazy_exports import load_lazy_export as _load_lazy_export
 
 _LAZY_EXPORTS: dict[str, tuple[str, str | None]] = {
+    "archive": (".archive", None),
     "computer_info": ("computer_info", None),
     "env_var": ("env_var", None),
     "timer": ("timer", None),
     "xc_profile": ("xc_profile", None),
+    "save_npz_atomic": (".archive", "save_npz_atomic"),
     "print_computer_info": ("computer_info", "print_computer_info"),
     "EDGE_SIZE": ("env_var", "EDGE_SIZE"),
     "CUBE_MIDDLE": ("env_var", "CUBE_MIDDLE"),

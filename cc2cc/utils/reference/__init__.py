@@ -37,6 +37,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str | None]] = {
     "get_hf_energy": ("reference_hf", "get_hf_energy"),
     "eval_nlc_exc_density": ("reference_vv10", "eval_nlc_exc_density"),
     "post_dft_vv10_gradient": ("reference_vv10", "post_dft_vv10_gradient"),
+    "get_post_dft_vv10_data": (".reference_vv10", "get_post_dft_vv10_data"),
     "get_vv10_data": ("reference_vv10", "get_vv10_data"),
     "get_post_vv10_data": ("reference_vv10", "get_post_vv10_data"),
     "get_scf_vv10_data": ("reference_vv10", "get_scf_vv10_data"),
@@ -52,6 +53,8 @@ _LAZY_EXPORTS: dict[str, tuple[str, str | None]] = {
     "I_VALUE_ABS_TOL": ("reference_zmp", "I_VALUE_ABS_TOL"),
     "DIIS_SPACE": ("reference_zmp", "DIIS_SPACE"),
     "get_zmp": ("reference_zmp", "get_zmp"),
+    "complete_zmp_data": (".reference_zmp", "complete_zmp_data"),
+    "update_zmp_vv10_gradient": (".reference_zmp", "update_zmp_vv10_gradient"),
     "zmp_baseline_gradient": ("reference_zmp", "zmp_baseline_gradient"),
     "TestDataDFT": ("test_data_dft", "TestDataDFT"),
 }

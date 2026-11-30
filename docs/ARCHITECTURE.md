@@ -75,7 +75,8 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
     `phi(r)^T S^-1 V_pp D phi(r)`, with `V_pp = hcore - kinetic - nuclear`.
     Its integral is `Tr(V_pp D)` up to grid quadrature error; it is not a
     pointwise local potential times the electron density.
-- `reference/reference_zmp.py`: shared ZMP inversion and diagnostic prints. Generation
+- `reference/reference_zmp.py`: shared ZMP inversion, cache completion, VV10
+  gradient refresh, and diagnostic prints. Generation
   evaluates `e_zmp` with the non-density-fitted B3LYP reference at the ZMP
   density, matching the exact Coulomb and exchange energy-density grids. It
   stores `grad_zmp` using `zmp_baseline_gradient(mdft, dm1_zmp)`: an analytic
@@ -89,8 +90,8 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   or ZMP inversion.
   No dedicated full-pipeline ZMP finite-difference routine is currently implemented.
   Training mode `--rho_input zmp_vv10` uses the ZMP density with the saved
-  post-DFT VV10 energy and grid correction; evaluation uses the ordinary
-  DFT-density Post-DFT VV10 target. Its force baseline adds the explicit
+  post-DFT VV10 energy and grid correction; evaluation uses the self-consistent
+  SCF-VV10 reference. Its force baseline adds the explicit
   fixed-density VV10 gradient to `grad_zmp`, matching the energy baseline.
   Generation stops at an SCF-converged stage once the integrated
   density error is at most 10% of the DFT error and the I-value error is at

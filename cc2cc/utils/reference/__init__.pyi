@@ -30,6 +30,7 @@ from .reference_cc import (
 from .reference_hf import get_hf_energy as get_hf_energy, hf_reference as hf_reference
 from .reference_vv10 import (
     eval_nlc_exc_density as eval_nlc_exc_density,
+    get_post_dft_vv10_data as get_post_dft_vv10_data,
     get_post_vv10_data as get_post_vv10_data,
     get_scf_vv10_data as get_scf_vv10_data,
     get_vv10_data as get_vv10_data,
@@ -44,7 +45,9 @@ from .reference_zmp import (
     LEVEL_SHIFT as LEVEL_SHIFT,
     MAX_CYCLE as MAX_CYCLE,
     RHO_REL_TOL as RHO_REL_TOL,
+    complete_zmp_data as complete_zmp_data,
     get_zmp as get_zmp,
+    update_zmp_vv10_gradient as update_zmp_vv10_gradient,
     zmp_baseline_gradient as zmp_baseline_gradient,
 )
 from .test_data_dft import TestDataDFT as TestDataDFT
