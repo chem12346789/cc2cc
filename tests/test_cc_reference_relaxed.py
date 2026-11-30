@@ -2,6 +2,7 @@ from unittest import TestCase
 
 import numpy as np
 from pyscf import dft, gto, scf
+from pyscf.grad import uccsd_t
 
 from cc2cc.utils.reference.reference_cc import (
     ccsd_t_target_density,
@@ -21,10 +22,6 @@ class TestRelaxedCCReference(TestCase):
                 [0, 0, 0.01373262168533218],
                 [0, 0.0031121889673704217, -0.006866310842664758],
                 [0, -0.003112188967367757, -0.0068663108426627595],
-            ],
-            True: [
-                [0, 0, 0.01247518732513786],
-                [0, 0, -0.01247518732513786],
             ],
         }
         for unrestricted in (False, True):
@@ -59,9 +56,13 @@ class TestRelaxedCCReference(TestCase):
                 mol, grids, mf, dm_ao, dm_mo, dm2,
                 unrestricted=unrestricted,
             ))
+            original = (
+                uccsd_t.Gradients(mycc).kernel(eris=eris, l1=l1, l2=l2)
+                if unrestricted else np.asarray(gradients[False])
+            )
             cls.cases.append((
                 unrestricted, mol, mf, grids, data, dm_mo, dm2,
-                np.asarray(gradients[unrestricted]),
+                original,
             ))
 
     @staticmethod
@@ -173,3 +174,54 @@ class TestRelaxedCCReference(TestCase):
                 error = np.max(np.abs(data["grad_cc"] - original))
                 print(f"Gradient error ({u=}): {error:.3e}")
                 self.assertLess(error, 1e-10)
+
+        def solve_no(bond):
+            mol = gto.M(
+                atom=[("N", (0, 0, 0)), ("O", (0, 0, bond))],
+                unit="Bohr", basis="cc-pvdz", spin=1, verbose=0,
+            )
+            # Stabilize the open-shell SCF using the original reproducer settings.
+            mf = scf.UHF(mol).set(
+                conv_tol=1e-11, conv_tol_grad=1e-7, max_cycle=200,
+                diis_space=12, level_shift=0.1, damp=0.2,
+            ).run()
+            self.assertTrue(mf.converged, f"NO UHF did not converge at {bond} Bohr")
+            mycc = make_ccsd(mf, unrestricted=True).run()
+            self.assertTrue(
+                mycc.converged, f"NO UCCSD did not converge at {bond} Bohr"
+            )
+            return mycc
+
+        with self.subTest(molecule="NO", unrestricted=True):
+            bond = 2.175
+            mycc = solve_no(bond)
+            eris = mycc.ao2mo()
+            l1, l2, _, d1, _, _, d2, _ = ccsd_t_target_density(
+                mycc, eris, unrestricted=True, reference=True, with_rdm2=True
+            )
+            analytical = -ccsd_t_target_gradient(
+                mycc, eris, l1, l2, d1, d2, unrestricted=True
+            )[1, 2]
+            numerical = []
+            for step in (0.002, 0.001):
+                energies = []
+                for displacement in (-step, step):
+                    displaced = solve_no(bond + displacement)
+                    energies.append(displaced.e_tot + displaced.ccsd_t())
+                force = -(energies[1] - energies[0]) / (2 * step)
+                numerical.append(force)
+                print(
+                    f"NO oxygen z force, step={step} Bohr: "
+                    f"analytical={analytical:.10f}, numerical={force:.10f}, "
+                    f"error={abs(analytical - force):.3e} Ha/Bohr"
+                )
+            self.assertLess(
+                abs(numerical[0] - numerical[1]), 1e-5,
+                "NO finite-difference force is not stable under step halving.",
+            )
+            error = np.max(np.abs(analytical - np.asarray(numerical)))
+            self.assertLess(
+                error, 1e-4,
+                "NO analytical UCCSD(T) force disagrees with independently "
+                "reconverged finite-difference CCSD(T) energies (Ha/Bohr).",
+            )

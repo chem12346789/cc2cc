@@ -1,10 +1,20 @@
 """ZMP inversion and projected analytic baseline gradients."""
 
 import numpy as np
+import pyscf.dft
 
 from cc2cc.utils.helper.units import AU2KCALMOL
 from cc2cc.utils.helper.chemistry.density_metrics import diff_rho, diff_I_value
+from cc2cc.utils.helper.runtime.archive import save_npz_atomic
+from cc2cc.utils.helper.runtime.env_var import DATA_PATH
+from cc2cc.utils.reference.reference_b3lyp import get_dft_energy, get_dft_grad
+from cc2cc.utils.reference.reference_vv10 import (
+    get_post_dft_vv10_data,
+    get_vv10_data,
+    post_vv10_fixed_density_gradient,
+)
 from cc2cc.utils.zmp.zmp import RZMP, UZMP
+from cc2cc.utils.zmp.zmp_constraints import get_zmp_constraint_data
 from cc2cc.utils.helper.chemistry.tensor_helper import parallel_einsum
 
 LEVEL_SHIFT = 2
@@ -166,6 +176,116 @@ def zmp_baseline_gradient(mf, dm_zmp):
     grad = mf.nuc_grad_method()
     grad.grid_response = True
     return grad.kernel(mo_energy=energy, mo_coeff=coeff, mo_occ=occ)
+
+
+def update_zmp_vv10_gradient(mol, grids, name, *, unrestricted):
+    """Refresh the ZMP+VV10 gradient label in an existing training archive."""
+    data_path = DATA_PATH / f"data_{name}.npz"
+    if not data_path.is_file():
+        raise ValueError(f"{name}: no existing training archive to update.")
+    with np.load(data_path, allow_pickle=False) as archive:
+        data = dict(archive)
+
+    if not bool(data.get("zmp_complete", False)):
+        raise ValueError(f"{name}: ZMP data is incomplete; cannot update VV10 gradient.")
+    if (
+        str(data["mol"]) != mol.tostring(format="xyz")
+        or int(data["charge"]) != mol.charge
+        or int(data["spin"]) != mol.spin
+        or bool(data["unrestricted"]) != unrestricted
+    ):
+        raise ValueError(f"{name}: cached archive molecule or spin treatment differs.")
+    for key in ("coords", "weights"):
+        if key not in data:
+            raise ValueError(f"{name}: cached archive is missing {key}.")
+        saved = data[key]
+        current = getattr(grids, key)
+        if saved.shape != current.shape or not np.allclose(
+            saved, current, rtol=0, atol=1e-12
+        ):
+            raise ValueError(f"{name}: cached {key} differ; use the original grid.")
+    for key in ("dm1_zmp", "grad_zmp"):
+        if key not in data:
+            raise ValueError(f"{name}: cached archive is missing {key}.")
+
+    vv10_gradient = np.zeros_like(data["grad_zmp"])
+    if mol.natm > 1:
+        vv10_gradient = post_vv10_fixed_density_gradient(
+            mol, grids, data["dm1_zmp"]
+        )
+    data["grad_post_vv10_zmp"] = data["grad_zmp"] + vv10_gradient
+    save_npz_atomic(data_path, data)
+    print(f"UPDATED: {name} ZMP+VV10 gradient label.", flush=True)
+
+
+def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
+    """Append ZMP data without discarding the cached CC/DFT references on failure."""
+    if (
+        str(data["mol"]) != mol.tostring(format="xyz")
+        or int(data["charge"]) != mol.charge
+        or int(data["spin"]) != mol.spin
+        or bool(data["unrestricted"]) != unrestricted
+    ):
+        raise ValueError(
+            f"{name}: cached CC reference molecule or spin treatment differs."
+        )
+    for key in ("coords", "weights"):
+        if data[key].shape != getattr(grids, key).shape or not np.allclose(
+            data[key], getattr(grids, key), rtol=0, atol=1e-12
+        ):
+            raise ValueError(f"{name}: cached CC reference grid differs.")
+
+    print(f"Using cached CC/DFT references for {name}; completing ZMP.", flush=True)
+    dm1_cc, dm1_dft = data["dm1_cc"], data["dm1_dft"]
+    data.update(get_vv10_data(
+        mol, grids, dm1_dft, data["e_dft"], dm1_cc, args,
+        unrestricted=unrestricted,
+    ))
+    data.update(
+        get_post_dft_vv10_data(
+            mol, grids, data, args, unrestricted=unrestricted, evaluate=False
+        )
+    )
+    mzmp, dm1_zmp = get_zmp(mol, dm1_cc, dm1_dft, grids, max_l=20)
+    dft_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
+    # Match the exact Coulomb and exchange integrals used by the grid labels.
+    mdft = dft_class(mol, xc="b3lyp")
+    # Reproduce the original SCF grid pruning from its HF initial guess.
+    mdft.initialize_grids(mol, data["dm1_hf"])
+    e_zmp = mdft.energy_tot(dm1_zmp)
+    zmp_energy = get_dft_energy(
+        mol, grids, mzmp.mo_coeff, dm1_zmp, unrestricted=unrestricted
+    )
+    data.update({key.replace("dft", "zmp"): value for key, value in zmp_energy.items()})
+    zmp_mapping = get_dft_grad(mol, grids, dm1_zmp, unrestricted=unrestricted)
+    data.update(
+        {
+            key.replace("dft", "zmp") if "dft" in key else key + "_zmp": value
+            for key, value in zmp_mapping.items()
+        }
+    )
+    data["tol_delta_zmp_grids"] = data["tol_cc_grids"] - data["tol_zmp_grids"]
+    data["grad_zmp"] = zmp_baseline_gradient(mdft, dm1_zmp)
+    data["e_zmp"] = e_zmp
+    data["dm1_zmp"] = dm1_zmp
+    data["energy_train"] = data["e_cc"] - e_zmp
+    error_zmp = (
+        np.sum(data["tol_delta_zmp_grids"] * grids.weights) - data["energy_train"]
+    )
+    print(f"Error ZMP (kcal/mol): {AU2KCALMOL * error_zmp}")
+    zmp_vv10_data = get_vv10_data(
+        mol, grids, dm1_zmp, e_zmp, dm1_cc, args, suffix="_zmp",
+        unrestricted=unrestricted,
+    )
+    zmp_vv10_data["grad_post_vv10_zmp"] += data["grad_zmp"]
+    data.update(zmp_vv10_data)
+    data.update(
+        get_zmp_constraint_data(
+            mdft, grids, dm1_zmp, dm1_cc, DATA_PATH / f"data_{name}_zmp", args
+        )
+    )
+    data["zmp_complete"] = True
+    save_npz_atomic(DATA_PATH / f"data_{name}.npz", data)
 
 
 if __name__ == "__main__":

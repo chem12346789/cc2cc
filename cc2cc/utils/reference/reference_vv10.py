@@ -170,6 +170,34 @@ def post_vv10_fixed_density_gradient(mol, nlcgrids, dm):
     return gradient
 
 
+def get_post_dft_vv10_data(mol, grids, data, args, *, unrestricted, evaluate):
+    """Generate post-DFT VV10 labels for the cached B3LYP reference."""
+    mf_dft = None
+    if not evaluate and mol.natm > 1:
+        dft_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
+        mf_dft = dft_class(mol, xc="b3lyp")
+        mf_dft.conv_tol = 1e-12
+        mf_dft.conv_tol_grad = 1e-8
+        mf_dft.max_cycle = 200
+        # Match the grid pruning used for the original B3LYP reference.
+        mf_dft.initialize_grids(mol, data["dm1_hf"])
+        mf_dft.kernel(dm0=data["dm1_dft"])
+        if not mf_dft.converged:
+            raise RuntimeError("Post-DFT VV10 B3LYP reference did not converge.")
+        if not (
+            np.allclose(mf_dft.make_rdm1(), data["dm1_dft"], rtol=0, atol=1e-7)
+            and np.isclose(mf_dft.e_tot, data["e_dft"], rtol=0, atol=1e-9)
+        ):
+            raise RuntimeError(
+                "Post-DFT VV10 B3LYP reference differs from the saved density or energy."
+            )
+    return get_post_vv10_data(
+        mol, grids, data["dm1_dft"], data["e_dft"], data.get("dm1_cc"), args,
+        evaluate=evaluate, unrestricted=unrestricted, mf_dft=mf_dft,
+        compute_gradient=not evaluate,
+    )
+
+
 def get_vv10_data(
     mol,
     grids,
@@ -194,7 +222,7 @@ def get_vv10_data(
     if suffix == "_zmp":
         data = get_post_vv10_data(
             mol, grids, dm_dft, e_dft, dm_cc, args, evaluate=True,
-            fixed_density=True,
+            fixed_density=True, unrestricted=unrestricted,
         )
         energy_key = "e_post_vv10"
         label = "Post-DFT VV10"
@@ -220,9 +248,14 @@ def get_post_vv10_data(
     mol, grids, dm_dft, e_dft, dm_cc, args, evaluate=False,
     check_post_vv10_gradient=False,
     fixed_density=False,
+    *,
+    unrestricted=None,
+    mf_dft=None,
+    compute_gradient=True,
 ):
     """Compute post-DFT VV10 on the supplied RKS or UKS density."""
-    unrestricted = np.ndim(dm_dft) == 3
+    if unrestricted is None:
+        unrestricted = np.ndim(dm_dft) == 3
     dm_tot = dm_dft[0] + dm_dft[1] if unrestricted else dm_dft
     exc_post_vv10_grid = eval_nlc_exc_density(mol, grids, dm_tot, "vv10")
     enlc = np.dot(exc_post_vv10_grid, grids.weights)
@@ -240,14 +273,17 @@ def get_post_vv10_data(
         "exc_post_vv10_grid": exc_post_vv10_grid,
         "e_post_vv10": e_dft + enlc,
     }
-    if mol.natm == 1:
-        data["grad_post_vv10"] = np.zeros((mol.natm, 3))
-    elif fixed_density:
+    if compute_gradient and mol.natm == 1:
+        data["grad_post_vv10"] = np.zeros((mol.natm, 3), dtype=np.float64)
+    elif compute_gradient and fixed_density:
         data["grad_post_vv10"] = post_vv10_fixed_density_gradient(
             mol, grids, dm_dft
         )
-    else:
-        mf_dft = converged_b3lyp(mol, dm0=dm_dft)
+    elif compute_gradient:
+        if mf_dft is None:
+            mf_dft = converged_b3lyp(
+                mol, dm0=dm_dft, unrestricted=unrestricted
+            )
         if not mf_dft.converged:
             raise RuntimeError("Post-DFT VV10 B3LYP reference did not converge.")
         data["grad_post_vv10"] = post_dft_vv10_gradient(mf_dft, grids)

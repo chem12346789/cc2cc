@@ -23,9 +23,9 @@ export MODEL="--model transformer+dense_mix_e3nn_4_correct"
 export DATASET="gmtkn-def2"
 export BASIS_ARGS="def2-QZVPPD"
 
-# dft_vv10 is the renamed dft_d3bj_vv10 target.
 # export RHO_INPUT="dft"
-export RHO_INPUT="dft_vv10"
+export RHO_INPUT="dft_scf_vv10"
+# export RHO_INPUT="dft_post_vv10"
 # export RHO_INPUT="zmp"
 # export RHO_INPUT="zmp_vv10"
 
