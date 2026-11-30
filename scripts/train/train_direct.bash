@@ -24,8 +24,9 @@ export DATASET="gmtkn-def2"
 export BASIS_ARGS="def2-QZVPPD"
 
 # export RHO_INPUT="dft"
-export RHO_INPUT="dft_scf_vv10"
-# export RHO_INPUT="dft_post_vv10"
+# export RHO_INPUT="dft_scf_vv10"
+# Post-DFT VV10 was previously named dft_vv10.
+export RHO_INPUT="dft_post_vv10"
 # export RHO_INPUT="zmp"
 # export RHO_INPUT="zmp_vv10"
 
