@@ -253,11 +253,12 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
     training and evaluation; other models retain `DataBase`. The new loader
     preserves targets, weights, atomic bookkeeping, and addon precedence. It
     keeps four spatial features and places VV10 only at the center of channel five.
-    `dft_vv10` and `zmp_vv10` evaluation use `exc_scf_vv10_grid`;
+    `dft_scf_vv10` and `zmp_vv10` evaluation use `exc_scf_vv10_grid`;
     `zmp`/`zmp_vv10` training uses `exc_post_vv10_grid_zmp`; ordinary B3LYP
-    inputs use `exc_post_vv10_grid`. PBE DFT inputs use the PBE density rather
-    than a B3LYP VV10 field. Missing VV10 densities are evaluated from the
-    matching saved density and quadrature grid during loading.
+    inputs, including `dft_post_vv10`, use `exc_post_vv10_grid`. PBE DFT inputs
+    use the PBE density rather than a B3LYP VV10 field. Missing VV10 densities
+    are evaluated from the matching saved density and quadrature grid during
+    loading.
     B3LYP and PBE support force and ZMP-response losses. Force mappings include
     the VV10 channel's response to AO motion and both inner and outer quadrature
     coordinates and weights. Compact ZMP response sidecars retain their
@@ -391,11 +392,11 @@ created, and failures may occur after earlier files have been updated.
 - `gen_data.py`: molecule selection → `gen_mole()` → optional MD/rotation →
   `Grid` → `cc(..., unrestricted=unrestricted)` → `.npz` grid data.
   It passes `unrestricted=False` for zero spin and `True` otherwise.
-  - `cc()` calls the shared `get_vv10_data()` helper in
-    `utils/reference/reference_vv10.py` and saves SCF-VV10 energy,
+  - `cc()` calls VV10 helpers in `utils/reference/reference_vv10.py` and
+    saves SCF-VV10 energy,
     `dm1_scf_vv10`, features, energy densities, and training gradients in the
-    main archive. It also
-    saves separate VV10 results based on `dm1_zmp` with `_zmp`-suffixed keys.
+    main archive. It also saves post-DFT VV10 results based on `dm1_dft`, and
+    separate VV10 results based on `dm1_zmp` with `_zmp`-suffixed keys.
     The helper separates `get_post_vv10_data()` and `get_scf_vv10_data()`.
     Shared B3LYP SCF and finite-difference helpers live in
     `utils/reference/reference_b3lyp.py`.
@@ -416,9 +417,14 @@ created, and failures may occur after earlier files have been updated.
     all B3LYP energy-density components at that density plus VV10.
     `rho_cube_scf_vv10`, `grad2force_scf_vv10`, and
     `grid_weight_response_scf_vv10` use the same density.
-    `dft_vv10` training uses these fields with `e_scf_vv10` and `grad_scf_vv10`;
+    `dft_scf_vv10` training uses these fields with `e_scf_vv10` and `grad_scf_vv10`;
     `zmp_vv10` evaluation uses the SCF-VV10 reference as well.
-    Existing archives must be regenerated; old post-DFT fields are not a fallback.
+    `dft_post_vv10` uses `rho_cube_dft`, `e_post_vv10`, and
+    `grad_post_vv10`; its grid target subtracts `exc_post_vv10_grid` from
+    `tol_delta_grids`. The post-DFT gradient uses the matching exact-integral
+    B3LYP reference, including orbital response. Evaluation stores the energy
+    and VV10 grid but skips the gradient. Existing archives must be regenerated
+    or completed to provide the required fields.
     ZMP results include `grad_post_vv10_zmp`, the sum of `grad_zmp` and the
     explicit fixed-density VV10 gradient, but omit SCF-VV10, finite-difference
     checks, and density comparisons; energy comparisons remain enabled.
@@ -427,8 +433,8 @@ created, and failures may occur after earlier files have been updated.
     generation requires converged wavefunctions even when optional evaluation
     convergence checks are disabled.
     Gradients have shape `(natm, 3)`, in Hartree/Bohr; forces are their negatives.
-    Post-DFT analytical and finite-difference helpers remain available for
-    separate comparisons but are not called by the default generator.
+    The post-DFT finite-difference helper remains available for comparisons but
+    is not called by the default generator.
     The VV10 energy-density weighted integral is checked against PySCF
     `nr_nlc_vxc` on the same
     density and grid (`rtol=1e-10`, `atol=1e-12` Hartree); mismatches are errors.

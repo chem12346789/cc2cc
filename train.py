@@ -28,9 +28,11 @@ if __name__ == "__main__":
             "dft_d3bj_1",
             "zmp",
             "zmp_vv10",
-            "dft_vv10",
+            "dft_scf_vv10",
+            "dft_post_vv10",
         ],
-        help="Type of input density. ",
+        help="Input density and baseline: dft_scf_vv10 uses a self-consistent "
+        "B3LYP-VV10 density; dft_post_vv10 adds VV10 on the B3LYP density.",
     )
     parser.add_argument(
         "--split_config",

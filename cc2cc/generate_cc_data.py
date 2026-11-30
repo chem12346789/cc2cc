@@ -20,6 +20,7 @@ from cc2cc.utils.reference.reference_b3lyp import (
 from cc2cc.utils.reference.reference_zmp import get_zmp, zmp_baseline_gradient
 from cc2cc.utils.zmp.zmp_constraints import get_zmp_constraint_data
 from cc2cc.utils.reference.reference_vv10 import (
+    get_post_vv10_data,
     get_vv10_data,
     post_vv10_fixed_density_gradient,
 )
@@ -81,6 +82,11 @@ def _generate_evaluation_data(mol, grids, name, args, *, unrestricted):
             unrestricted=unrestricted, evaluate=True,
         )
     )
+    data.update(
+        _post_dft_vv10_data(
+            mol, grids, data, args, unrestricted=unrestricted, evaluate=True
+        )
+    )
     _save_data(DATA_PATH / f"data_{name}.npz", data)
 
 
@@ -140,6 +146,33 @@ def _save_data(path, data):
     finally:
         if temporary_path is not None and os.path.exists(temporary_path):
             os.unlink(temporary_path)
+
+
+def _post_dft_vv10_data(mol, grids, data, args, *, unrestricted, evaluate):
+    mf_dft = None
+    if not evaluate and mol.natm > 1:
+        dft_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
+        mf_dft = dft_class(mol, xc="b3lyp")
+        mf_dft.conv_tol = 1e-12
+        mf_dft.conv_tol_grad = 1e-8
+        mf_dft.max_cycle = 200
+        # Match the grid pruning used for the original B3LYP reference.
+        mf_dft.initialize_grids(mol, data["dm1_hf"])
+        mf_dft.kernel(dm0=data["dm1_dft"])
+        if not mf_dft.converged:
+            raise RuntimeError("Post-DFT VV10 B3LYP reference did not converge.")
+        if not (
+            np.allclose(mf_dft.make_rdm1(), data["dm1_dft"], rtol=0, atol=1e-7)
+            and np.isclose(mf_dft.e_tot, data["e_dft"], rtol=0, atol=1e-9)
+        ):
+            raise RuntimeError(
+                "Post-DFT VV10 B3LYP reference differs from the saved density or energy."
+            )
+    return get_post_vv10_data(
+        mol, grids, data["dm1_dft"], data["e_dft"], data.get("dm1_cc"), args,
+        evaluate=evaluate, unrestricted=unrestricted, mf_dft=mf_dft,
+        compute_gradient=not evaluate,
+    )
 
 
 def update_zmp_vv10_gradient(mol, grids, name, *, unrestricted):
@@ -205,6 +238,11 @@ def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
         mol, grids, dm1_dft, data["e_dft"], dm1_cc, args,
         unrestricted=unrestricted,
     ))
+    data.update(
+        _post_dft_vv10_data(
+            mol, grids, data, args, unrestricted=unrestricted, evaluate=False
+        )
+    )
     mzmp, dm1_zmp = get_zmp(mol, dm1_cc, dm1_dft, grids, max_l=20)
     dft_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
     # Match the exact Coulomb and exchange integrals used by the grid labels.

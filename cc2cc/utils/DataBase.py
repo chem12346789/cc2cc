@@ -281,9 +281,12 @@ class DataBase:
         elif self.args.rho_input in ["dft_d3bj", "dft_d3bj_1"]:
             input_mat = data["rho_cube_dft"]
             energy_target = data["e_cc"] - data[f"e_{self.args.rho_input}"]
-        elif self.args.rho_input == "dft_vv10":
+        elif self.args.rho_input == "dft_scf_vv10":
             input_mat = data["rho_cube_scf_vv10"]
             energy_target = data["e_cc"] - data["e_scf_vv10"]
+        elif self.args.rho_input == "dft_post_vv10":
+            input_mat = data["rho_cube_dft"]
+            energy_target = data["e_cc"] - data["e_post_vv10"]
         elif self.args.rho_input in ("zmp", "zmp_vv10"):
             if self.if_eval:
                 # Evaluation has no ZMP density; VV10 uses SCF-VV10 instead.
@@ -326,9 +329,13 @@ class DataBase:
                 if self.args.output_target == "tol_delta_grids":
                     if self.args.rho_input in ("dft", "dft_d3bj", "dft_d3bj_1"):
                         output_mat = data["tol_delta_grids"]
-                    elif self.args.rho_input == "dft_vv10":
+                    elif self.args.rho_input == "dft_scf_vv10":
                         output_mat = (
                             data["tol_cc_grids"] - data["tol_scf_vv10_grids"]
+                        )
+                    elif self.args.rho_input == "dft_post_vv10":
+                        output_mat = (
+                            data["tol_delta_grids"] - data["exc_post_vv10_grid"]
                         )
                     elif self.args.rho_input in ("zmp", "zmp_vv10"):
                         output_mat = data["tol_delta_zmp_grids"]
@@ -369,9 +376,12 @@ class DataBase:
                     grad_cc_train = (
                         data["grad_cc"] - data[f"grad_{self.args.rho_input}"]
                     )
-                elif self.args.rho_input == "dft_vv10":
+                elif self.args.rho_input == "dft_scf_vv10":
                     grad2force = data["grad2force_scf_vv10"]
                     grad_cc_train = data["grad_cc"] - data["grad_scf_vv10"]
+                elif self.args.rho_input == "dft_post_vv10":
+                    grad2force = data["grad2force"]
+                    grad_cc_train = data["grad_cc"] - data["grad_post_vv10"]
                 elif self.args.rho_input in ("zmp", "zmp_vv10"):
                     grad2force = data["grad2force_zmp"]
                     if self.args.rho_input == "zmp_vv10":
@@ -385,7 +395,7 @@ class DataBase:
                 data_dict["grad2force"] = self.process_grad2force(grad2force)
                 if self.args.rho_input in ("zmp", "zmp_vv10"):
                     response_key = "grid_weight_response_zmp"
-                elif self.args.rho_input == "dft_vv10":
+                elif self.args.rho_input == "dft_scf_vv10":
                     response_key = "grid_weight_response_scf_vv10"
                 else:
                     response_key = "grid_weight_response"

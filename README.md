@@ -164,7 +164,7 @@ Both evaluation and training archives contain:
 - Reference data: `e_hf`, `e_cc`, `e_dft`, `e_dft_d3bj`, `dm1_hf`, `dm1_dft`,
   `energy_train`, `rho_cube_dft`.
 - VV10: `exc_scf_vv10_grid`, `e_scf_vv10`, `dm1_scf_vv10`,
-  `rho_cube_scf_vv10`.
+  `rho_cube_scf_vv10`, `exc_post_vv10_grid`, `e_post_vv10`.
 
 Training archives additionally contain:
 
@@ -181,6 +181,7 @@ Training archives additionally contain:
 - SCF-VV10: `grad_scf_vv10`, `grad2force_scf_vv10`,
   `grid_weight_response_scf_vv10`, and DFT energy-density components with
   `dft` replaced by `scf_vv10`. `tol_scf_vv10_grids` includes the VV10 term.
+- Post-DFT VV10: `grad_post_vv10`, including B3LYP orbital response.
 - After ZMP completion: `zmp_complete`, `e_zmp`, `dm1_zmp`, `grad_zmp`,
   `exc_zmp_grids`, `exc_k_zmp_grids`, `hatree_zmp_grids`, `kin_zmp_grids`,
   `kinl_zmp_grids`, `nuc_zmp_grids`, `ecp_zmp_grids`, `tol_zmp_grids`,
@@ -223,9 +224,14 @@ are generated from `dm1_scf_vv10`; the VV10 grid integral is checked against
 PySCF on that density and grid. Training uses `e_scf_vv10`, the complete
 `tol_scf_vv10_grids`, and `grad_scf_vv10` (Hartree/Bohr, with moving-grid response).
 Evaluation skips energy-density components and gradient labels.
-`--rho_input dft_vv10` uses these SCF-VV10 fields; `zmp_vv10` evaluation also
-uses the SCF-VV10 reference. Regenerate existing archives before using these
-modes: old post-DFT fields are not a fallback and are not refreshed.
+`--rho_input dft_scf_vv10` uses these SCF-VV10 fields; `zmp_vv10` evaluation
+also uses the SCF-VV10 reference. `--rho_input dft_post_vv10` instead uses
+`rho_cube_dft` and the post-DFT VV10 energy and gradient. Its energy-density
+target subtracts `exc_post_vv10_grid` from the DFT target. The two options
+replace `dft_vv10`. Regenerate existing archives before using them: training
+completion with `--if_continue false` refreshes both sets of VV10 fields, and
+evaluation archives must also contain the post-DFT fields. Evaluation omits
+post-DFT gradients.
 The `"_zmp"` suffix remains a post-DFT correction at the fixed ZMP density,
 including `grad_post_vv10_zmp`; it does not run SCF-VV10 or finite differences.
 The explicit post-DFT helper remains available for separate comparisons.

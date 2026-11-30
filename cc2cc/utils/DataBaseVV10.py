@@ -18,7 +18,7 @@ class DataBaseVV10(DataBase):
         if self.dtype != torch.float64:
             raise ValueError("VV10-input models require --precision float64.")
         rho_input = self.args.rho_input
-        if rho_input == "dft_vv10" or (rho_input == "zmp_vv10" and self.if_eval):
+        if rho_input == "dft_scf_vv10" or (rho_input == "zmp_vv10" and self.if_eval):
             rho_key = "rho_cube_scf_vv10"
             vv10_key = "exc_scf_vv10_grid"
             dm_key = "dm1_scf_vv10"
@@ -30,7 +30,7 @@ class DataBaseVV10(DataBase):
             dm_key = "dm1_zmp"
             grad_key = "grad2force_zmp"
             weight_key = "grid_weight_response_zmp"
-        elif rho_input in ("dft", "dft_d3bj", "dft_d3bj_1", "zmp"):
+        elif rho_input in ("dft", "dft_d3bj", "dft_d3bj_1", "dft_post_vv10", "zmp"):
             rho_key = "rho_cube_dft"
             vv10_key = (
                 "exc_post_vv10_grid_pbe"
@@ -95,7 +95,7 @@ class DataBaseVV10(DataBase):
                 and "grad_cc" in data and "grad_dft" in data
             ):
                 overrides["grad_cc_train"] = data["grad_cc"] - data["grad_dft"]
-            if self.args.if_abs and rho_input != "dft_vv10":
+            if self.args.if_abs and rho_input != "dft_scf_vv10":
                 zmp = rho_input in ("zmp", "zmp_vv10")
                 target_key = "tol_delta_zmp_grids" if zmp else "tol_delta_grids"
                 baseline_key = "tol_zmp_grids" if zmp else "tol_dft_grids"
