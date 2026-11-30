@@ -178,7 +178,9 @@ dependencies:
   - zeromq=4.3.5=h09e67af_11
   - zlib=1.3.1=h47b2149_1
   - zstd=1.5.7=h11fc155_0
+  - pip          # Explicitly list pip as a conda dependency
   - pip:
+      - --extra-index-url https://download.pytorch.org/whl/cu128
       - annotated-types==0.7.0
       - argcomplete==3.6.3
       - ase==3.29.0
