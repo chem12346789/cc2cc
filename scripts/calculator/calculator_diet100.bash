@@ -15,9 +15,11 @@ export model_load_epoch_pairs=(
     "atom-82794:4940:scf_d3bj_ene:best before"
     "atom-82794:10005:scf_d3bj_ene:best before"
     # ==================================================
-    "atom-2725898:2395:scf_d3bj_ene:vv10"
-    "atom-377224:2395:scf_d3bj_ene:vv10"
-    "atom-518279:2395:scf_d3bj_ene:vv10"
+    "atom-2725898:2395:scf_d3bj_ene:vv10 seed 1 541"
+    "atom-377224:2395:scf_d3bj_ene:vv10 seed 0 572"
+    "atom-518279:2395:scf_d3bj_ene:vv10 seed 2 572"
+    "atom-377929:2395:scf_d3bj_ene:vv10 seed 0 579"
+    "atom-378911:2395:scf_d3bj_ene:vv10 seed 0 586"
     # "atom-2751839:2395:scf_d3bj_ene:zmp"
     # ==================================================
     # "atom-3259973:2395:scf_d3bj_ene:vv10"
