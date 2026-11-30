@@ -264,6 +264,7 @@ def ccsd_t_target_gradient(mycc, eris, l1, l2, d1_grad, d2, *, unrestricted=Fals
             dvvvv *= 0.5
             dvvVV = dvvVV + dvvVV.transpose(1, 0, 2, 3)
             dvvVV = lib.take_2d(dvvVV.reshape(nvira**2, nvirb**2), idxa, idxb)
+            dvvVV *= 0.5
             dVVVV = dVVVV + dVVVV.transpose(1, 0, 2, 3)
             dVVVV = lib.take_2d(dVVVV.reshape(nvirb**2, nvirb**2), idxb, idxb)
             dVVVV *= 0.5

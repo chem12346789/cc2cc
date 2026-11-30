@@ -195,8 +195,15 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   `tests/test_cc_reference_relaxed.py` verifies water/RHF and OH/UHF in cc-pVDZ,
   without frozen orbitals, using exact contractions, three-axis
   finite-field dipoles, electron counts/symmetries, level-3 grids (0.1 mHa
-  tolerance), and recorded original gradients. Run with
+  tolerance), the recorded RHF gradient and a PySCF UHF gradient. Run with
   `python -m unittest discover -s tests -p test_cc_reference_relaxed.py`.
+  `test_gradient_regression` also reproduces the NO analytical UCCSD(T) force
+  discrepancy: doublet NO/cc-pVDZ at a 2.175 Bohr bond length, without frozen
+  orbitals, compares the oxygen z force against independently reconverged
+  CCSD(T) energies at central-difference steps of 0.002 and 0.001 Bohr.
+  It checks step-size stability and requires force agreement within
+  0.0001 Ha/Bohr. Mixed-spin virtual intermediates are compressed with the
+  same one-half factor as PySCF; omitting it caused a force discrepancy.
   The requested exact pair-normalization assertions remain explicit failures:
   effective CCSD(T) energy-derivative 2-RDMs are not normalized wavefunction
   2-RDMs. Their pair-trace excess is about 0.00291 for water and 0.00160 for OH;
