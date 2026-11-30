@@ -11,7 +11,9 @@ if [[ -n $SSH_CONNECTION ]]; then
                 "dgx1:/home/chenzihao/workspace/cc2cc_test5/${directory}/"
         done
         rsync -Pauv --exclude 'trash' --exclude 'backup' --exclude 'saved' dgx1:/home/chenzihao/workspace/cc2cc_test5/checkpoints/ /home/chenzihao/workspace/cc2cc_test5/checkpoints
+        rsync -Pauv --exclude 'trash' --exclude 'backup' --exclude 'saved' dgx2:/home/chenzihao/workspace/cc2cc_test5/checkpoints/ /home/chenzihao/workspace/cc2cc_test5/checkpoints
         rsync -Pauv --exclude 'trash' --exclude 'backup' --exclude 'saved' /home/chenzihao/workspace/cc2cc_test5/checkpoints/ dgx1:/home/chenzihao/workspace/cc2cc_test5/checkpoints
+        rsync -Pauv --exclude 'trash' --exclude 'backup' --exclude 'saved' /home/chenzihao/workspace/cc2cc_test5/checkpoints/ dgx2:/home/chenzihao/workspace/cc2cc_test5/checkpoints
         echo "copy grids_dft from dgx1 to manage.hkqai"
         rsync -Pauv dgx1:/home/chenzihao/workspace/cc2cc_test5/data/grids_dft/ /home/chenzihao/workspace/cc2cc_test5/data/grids_dft/
         echo "copy grids_dft from data_generation to manage.hkqai.hpc"
