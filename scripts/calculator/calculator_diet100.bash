@@ -3,6 +3,9 @@ if (( $# > 1 )) || [[ $# -eq 1 && $1 != --refresh ]]; then
     exit 2
 fi
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+source "${SCRIPT_DIR}/__lib__/runtime.sh"
+
 export basis_args="${basis_args:-def2-QZVP(D)}"
 # Entries: model:epoch:energy_column (e.g. atom-dft:1000:post_scf_vv10_ene).
 export model_load_epoch_pairs=(
@@ -67,7 +70,7 @@ for pair in "${model_load_epoch_pairs[@]}"; do
         find_messages+=("$find_output")
     fi
 
-    ~/anaconda3/envs/pyscf/bin/python collect_info.py --model_load "$model_load" --epoch "$load_epoch" --energy_column "$energy_column" --basis "$basis_args" --verbose 0 --frequency 30m --max_checks 0 --data_set gmtkn-diet100-def2 "$@" >"$log_file" 2>&1
+    "${PYTHON_BIN}" collect_info.py --model_load "$model_load" --epoch "$load_epoch" --energy_column "$energy_column" --basis "$basis_args" --verbose 0 --frequency 30m --max_checks 0 --data_set gmtkn-diet100-def2 "$@" >"$log_file" 2>&1
     awk -v model="${model_load#atom-}" -v epoch="$load_epoch" -v energy_column="$energy_column" -v note="$note" -v table_format="$table_format" '
         /summary/ { summary = $0 }
         /^Converged tests: / { converged = $3 }

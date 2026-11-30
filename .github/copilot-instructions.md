@@ -35,6 +35,8 @@ UT   = unit test
 - Run focused validation appropriate to the change when practical; avoid
   unrelated or disproportionately expensive checks.
 - For Python validation, prefer the interpreter selected in VS Code when available.
+- Shell scripts invoking project Python should use `PYTHON_BIN` from
+  `scripts/__lib__/runtime.sh`, which loads `scripts/cluster.local.sh` when present.
 - Report validation performed and any remaining limitations.
 
 ## Output
