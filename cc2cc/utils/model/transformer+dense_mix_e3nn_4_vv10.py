@@ -8,11 +8,10 @@ from cc2cc.utils.model.model_utils.model_e3nn_correct import E3nn
 
 
 class Model(torch.nn.Module):
-    """Four spatial channels plus a center-only VV10 energy-density channel.
+    """Four spatial channels plus a center-only VV10 energy density.
 
-    Input shape is [batch, 5, EDGE_SIZE**3]. The first four channels follow
-    transformer+dense_mix_e3nn_4_correct; channel five contains unweighted
-    VV10 energy per volume at cube_middle. Its other entries are ignored.
+    Input shape is [batch, 4 * EDGE_SIZE**3 + 1]: the four flattened spatial
+    channels followed by unweighted VV10 energy per volume at cube_middle.
     """
 
     def __init__(self):
@@ -74,9 +73,14 @@ class Model(torch.nn.Module):
         )
 
     def forward(self, x):
-        center_values = x[:, :, self.cube_middle]
-        vv10_center = center_values[:, self.cube_input_level:]
-        x_in = x[:, :self.cube_input_level].permute(0, 2, 1).contiguous()
+        x_spatial = x[:, :self.flat_size].reshape(
+            -1, self.cube_input_level, self.cube_size
+        )
+        vv10_center = x[:, self.flat_size:]
+        center_values = torch.cat(
+            (x_spatial[:, :, self.cube_middle], vv10_center), dim=-1
+        )
+        x_in = x_spatial.permute(0, 2, 1).contiguous()
 
         x_cube = torch.cat(
             tuple(

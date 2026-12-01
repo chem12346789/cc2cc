@@ -1,4 +1,4 @@
-"""Load four spatial features and a density-matched, center-only VV10 channel."""
+"""Load four spatial features and a density-matched VV10 center value."""
 
 from collections import ChainMap
 
@@ -12,7 +12,7 @@ from cc2cc.utils.helper.runtime.env_var import CUBE_MIDDLE
 
 
 class DataBaseVV10(DataBase):
-    """Reuse the standard targets and batching with VV10 as input channel five."""
+    """Reuse standard targets and batching with a compact VV10 input."""
 
     def _load_data(self, mol_info, name, data):
         if self.dtype != torch.float64:
@@ -32,26 +32,15 @@ class DataBaseVV10(DataBase):
             weight_key = "grid_weight_response_zmp"
         elif rho_input in ("dft", "dft_d3bj", "dft_d3bj_1", "dft_post_vv10", "zmp"):
             rho_key = "rho_cube_dft"
-            vv10_key = (
-                "exc_post_vv10_grid_pbe"
-                if self.baseline == "pbe"
-                else "exc_post_vv10_grid"
-            )
+            vv10_key = "exc_post_vv10_grid"
             dm_key = "dm1_dft"
             grad_key = "grad2force"
             weight_key = "grid_weight_response"
         else:
             raise ValueError(f"No VV10 input mapping for --rho_input {rho_input}.")
 
-        pbe_data = (
-            data.maps[0]
-            if self.baseline == "pbe" and isinstance(data, ChainMap)
-            else data
-        )
-        density_data = (
-            pbe_data if self.baseline == "pbe" and rho_key == "rho_cube_dft" else data
-        )
-        vv10_data = density_data if vv10_key == "exc_post_vv10_grid_pbe" else data
+        density_data = data
+        vv10_data = data
         overrides = {}
         mol = None
         dm = None
@@ -75,7 +64,7 @@ class DataBaseVV10(DataBase):
                 mol, grid, dm, unrestricted=unrestricted, ni=NumInt()
             )["rho_cube_dft"]
 
-        input_level = 6 if self.baseline == "pbe" else 5
+        input_level = 5
         features = np.zeros(
             (rho.shape[0], input_level, *rho.shape[2:]), dtype=np.float64
         )
@@ -87,9 +76,7 @@ class DataBaseVV10(DataBase):
             self.args.if_grad and not self.if_eval and len(rho) < MAX_GRAD_BATCH_SIZE
         )
         need_response = self.if_zmp_response and not self.if_eval
-        if self.baseline == "pbe":
-            self._pbe_targets(data, pbe_data, name, need_force, need_response, overrides)
-        elif not self.if_eval:
+        if not self.if_eval:
             if (
                 need_force and rho_input == "dft" and "grad_cc_train" not in data
                 and "grad_cc" in data and "grad_dft" in data
@@ -157,25 +144,41 @@ class DataBaseVV10(DataBase):
         features[:, 4, CUBE_MIDDLE, CUBE_MIDDLE, CUBE_MIDDLE] = vv10
         overrides[rho_key] = features
         overrides[vv10_key] = vv10
+        nlc_energy = np.dot(data["weights"], vv10)
+        if rho_input == "dft_scf_vv10" or (
+            rho_input == "zmp_vv10" and self.if_eval
+        ):
+            overrides["e_scf_vv10"] = data["e_scf_vv10"] - nlc_energy
+            if self.args.if_abs and not self.if_eval:
+                overrides["tol_scf_vv10_grids"] = (
+                    data["tol_scf_vv10_grids"] - vv10
+                )
+            if need_force:
+                nlc_gradient = (
+                    np.asarray(data["weights"]) @ force_response
+                    + vv10 @ weight_response.transpose(2, 0, 1).reshape(len(vv10), -1)
+                ).reshape(mol.natm, 3)
+                overrides["grad_scf_vv10"] = (
+                    data["grad_scf_vv10"] - nlc_gradient
+                )
+        elif rho_input == "dft_post_vv10":
+            overrides["e_post_vv10"] = data["e_dft"]
+            if self.args.if_abs and not self.if_eval:
+                overrides["exc_post_vv10_grid"] = np.zeros_like(vv10)
+            if need_force:
+                overrides["grad_post_vv10"] = data["grad_dft"]
         if response_data is not None:
             overrides["_vv10_response_data"] = response_data
         if rho_input == "zmp_vv10" and not self.if_eval:
-            if "e_post_vv10_zmp" not in data:
-                overrides["e_post_vv10_zmp"] = data["e_zmp"] + np.dot(
-                    data["weights"], vv10
-                )
+            overrides["e_post_vv10_zmp"] = data["e_zmp"]
+            if self.args.if_abs:
+                overrides["exc_post_vv10_grid_zmp"] = np.zeros_like(vv10)
 
         if need_force:
             if force_response is None or weight_response is None:
                 raise RuntimeError(f"{name}: VV10 nuclear response was not produced.")
-            if rho_input == "zmp_vv10" and "grad_post_vv10_zmp" not in data:
-                correction = (
-                    np.asarray(data["weights"]) @ force_response
-                    + vv10 @ weight_response.transpose(2, 0, 1).reshape(len(vv10), -1)
-                )
-                overrides["grad_post_vv10_zmp"] = (
-                    data["grad_zmp"] + correction.reshape(mol.natm, 3)
-                )
+            if rho_input == "zmp_vv10":
+                overrides["grad_post_vv10_zmp"] = data["grad_zmp"]
             mapping = (
                 overrides[grad_key] if grad_key in overrides else density_data[grad_key]
             )
@@ -188,66 +191,38 @@ class DataBaseVV10(DataBase):
                 overrides[grad_key] = expanded
 
         count, batch = super()._load_data(mol_info, name, ChainMap(overrides, data))
+        middle = (
+            CUBE_MIDDLE * rho.shape[2] * rho.shape[3]
+            + CUBE_MIDDLE * rho.shape[3]
+            + CUBE_MIDDLE
+        )
+        spatial_size = 4 * rho.shape[2] * rho.shape[3] * rho.shape[4]
+        batch["input"] = torch.cat(
+            (
+                batch["input"][:, :4].reshape(len(rho), spatial_size),
+                batch["input"][:, 4, middle : middle + 1],
+            ),
+            dim=1,
+        )
         if force_response is not None:
-            batch["grad2force"][:, 4] = 0
-            middle = (
-                CUBE_MIDDLE * rho.shape[2] * rho.shape[3]
-                + CUBE_MIDDLE * rho.shape[3]
-                + CUBE_MIDDLE
-            )
-            batch["grad2force"][:, 4, middle] = torch.as_tensor(
-                force_response, dtype=torch.float64, device="cpu"
+            batch["grad2force"] = torch.cat(
+                (
+                    batch["grad2force"][:, :4].reshape(
+                        len(rho), spatial_size, force_response.shape[1]
+                    ),
+                    torch.as_tensor(
+                        force_response, dtype=torch.float64, device="cpu"
+                    ).unsqueeze(1),
+                ),
+                dim=1,
             )
         return count, batch
 
     def _load_zmp_response_data(self, data, name, processed_input):
         return data["_vv10_response_data"]
 
-    def _pbe_targets(self, data, pbe, name, need_force, need_response, overrides):
-        zmp = self.args.rho_input == "zmp" and not self.if_eval
-        required = ["e_zmp" if zmp else "e_dft"]
-        if need_force:
-            if zmp:
-                required.append("grad_zmp")
-            elif "grad_cc_train" not in pbe:
-                if "grad_dft" in pbe and "grad_cc" in data:
-                    overrides["grad_cc_train"] = data["grad_cc"] - pbe["grad_dft"]
-                else:
-                    required.append("grad_cc_train")
-        if self.args.if_abs and not self.if_eval:
-            target_key = "tol_delta_zmp_grids" if zmp else "tol_delta_grids"
-            baseline_key = "tol_zmp_grids" if zmp else "tol_dft_grids"
-            if target_key not in pbe:
-                if baseline_key in pbe and "tol_cc_grids" in data:
-                    overrides[target_key] = data["tol_cc_grids"] - pbe[baseline_key]
-                else:
-                    required.append(target_key)
-        if need_response:
-            required.extend((
-                "zmp_constraint_baseline_xc",
-                "zmp_constraint_mo_coeff",
-                "zmp_constraint_mo_occ",
-                "zmp_response_projection_rcond",
-                "zmp_observable_reference",
-                "zmp_observable_target",
-            ))
-            nspin = 2 if bool(np.asarray(data["unrestricted"]).item()) else 1
-            for spin in range(nspin):
-                required.extend(
-                    f"{prefix}_s{spin}"
-                    for prefix in (
-                        "zmp_potential_feature_file",
-                        "zmp_potential_ov",
-                        "zmp_observable_response",
-                        "zmp_baseline_potential_coeff",
-                    )
-                )
-        missing = [key for key in required if key not in pbe]
-        if missing:
-            raise ValueError(f"{name}: PBE supplement is missing {missing}.")
-
     def _molecule(self, mol_info, name, data):
-        for key in ("pbe_mol", "zmp_constraint_mol"):
+        for key in ("zmp_constraint_mol",):
             if key in data:
                 mol = gto.Mole().loads(str(np.asarray(data[key]).item()))
                 break

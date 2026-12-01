@@ -227,9 +227,14 @@ Evaluation skips energy-density components and gradient labels.
 `--rho_input dft_scf_vv10` uses these SCF-VV10 fields; `zmp_vv10` evaluation
 also uses the SCF-VV10 reference. `--rho_input dft_post_vv10` instead uses
 `rho_cube_dft` and the post-DFT VV10 energy and gradient. Its energy-density
-target subtracts `exc_post_vv10_grid` from the DFT target. The two options
-replace `dft_vv10`. Regenerate existing archives before using them: training
-completion with `--if_continue false` refreshes both sets of VV10 fields, and
+target subtracts `exc_post_vv10_grid` from the DFT target for standard models.
+For models declaring `requires_vv10_input`, VV10 is an input feature only:
+energy, grid, and force targets subtract the DFT/ZMP baseline without a VV10
+correction. For `dft_scf_vv10`, the baseline is evaluated at the SCF-VV10
+density with its VV10 contribution removed. The loader retains VV10 as an
+input feature. The two options replace `dft_vv10`. Regenerate existing archives
+before using them: training completion with `--if_continue false` refreshes
+both sets of VV10 fields, and
 evaluation archives must also contain the post-DFT fields. Evaluation omits
 post-DFT gradients.
 The `"_zmp"` suffix remains a post-DFT correction at the fixed ZMP density,
@@ -237,6 +242,10 @@ including `grad_post_vv10_zmp`; it does not run SCF-VV10 or finite differences.
 The explicit post-DFT helper remains available for separate comparisons.
 
 ### PBE baseline supplements
+
+PBE data generation is incomplete. `DataBase` and `DataBaseVV10` currently
+raise `NotImplementedError` for `--baseline pbe`; do not use the PBE generation
+or training instructions below until that support is completed.
 
 Pass `--baseline pbe` to `gen_data.py`, retaining the original dataset, basis,
 grid level, and generation configuration. This requires an existing
