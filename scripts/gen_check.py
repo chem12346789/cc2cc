@@ -9,7 +9,8 @@ The current NPZ files are used, so saved reruns replace earlier results.
 Use --train or --eval to check only that split; the default checks both.
 Evaluation archives are checked without training-only grid or force data.
 Moving-grid force-training data is checked for training archives only.
-Force residuals use --force-threshold, separately from kcal/mol energy errors.
+Force residuals include the SCF-VV10 mapping and use --force-threshold,
+separately from kcal/mol energy errors.
 """
 
 import argparse
@@ -30,8 +31,11 @@ from cc2cc.utils.parser import config_list, gen_name_args, process_config
 
 
 def calculate_errors(path, *, evaluate=False):
-    """Return training grid errors or the evaluation energy-target error in kcal/mol."""
-    energy_keys = ("e_cc", "e_dft", "e_hf", "e_zmp")
+    """Return generated energy/grid consistency errors in kcal/mol."""
+    energy_keys = (
+        "e_cc", "e_dft", "e_hf", "e_zmp", "energy_train",
+        "e_scf_vv10", "e_post_vv10",
+    )
     grid_keys = (
         "weights", "tol_delta_grids", "tol_delta_zmp_grids",
         "exc_cc_grids", "hatree_cc_grids", "kin_cc_grids", "kinl_cc_grids",
@@ -40,12 +44,23 @@ def calculate_errors(path, *, evaluate=False):
         "nuc_hf_grids", "ecp_hf_grids",
         "exc_dft_grids", "exc_k_dft_grids", "hatree_dft_grids",
         "kinl_dft_grids", "nuc_dft_grids", "ecp_dft_grids",
+        "exc_scf_vv10_grid", "exc_post_vv10_grid",
         "grid_weight_response", "grid_weight_response_zmp",
     )
     response_keys = ("grid_weight_response", "grid_weight_response_zmp")
     if evaluate:
         energy_keys = ("e_cc", "e_dft", "e_hf", "energy_train")
-        grid_keys = ("weights",)
+        energy_keys += ("e_scf_vv10", "e_post_vv10")
+        grid_keys = ("weights", "exc_scf_vv10_grid", "exc_post_vv10_grid")
+    else:
+        energy_keys += ("e_post_vv10_zmp",)
+        grid_keys += (
+            "exc_scf_vv10_grids", "exc_k_scf_vv10_grids",
+            "hatree_scf_vv10_grids", "kin_scf_vv10_grids",
+            "kinl_scf_vv10_grids", "nuc_scf_vv10_grids",
+            "ecp_scf_vv10_grids", "tol_scf_vv10_grids",
+            "exc_post_vv10_grid_zmp",
+        )
     archive = np.load(path, allow_pickle=False)
     if not isinstance(archive, np.lib.npyio.NpzFile):
         raise ValueError(f"{path}: expected an NPZ archive")
@@ -74,12 +89,22 @@ def calculate_errors(path, *, evaluate=False):
             if not np.isfinite(value).all():
                 raise ValueError(f"{path}: {key} contains non-finite values")
         if evaluate:
-            error = float(
-                (data["energy_train"] - (data["e_cc"] - data["e_dft"])) * AU2KCALMOL
-            )
-            if not np.isfinite(error):
-                raise ValueError(f"{path}: Error energy target is non-finite: {error}")
-            return {"Error energy target": error}
+            errors = {
+                "Error energy target": (
+                    data["energy_train"] - (data["e_cc"] - data["e_dft"])
+                ),
+                "Error post-DFT VV10 energy": (
+                    np.sum(data["exc_post_vv10_grid"] * weights)
+                    - (data["e_post_vv10"] - data["e_dft"])
+                ),
+            }
+            results = {}
+            for label, error in errors.items():
+                value = float(error * AU2KCALMOL)
+                if not np.isfinite(value):
+                    raise ValueError(f"{path}: {label} is non-finite: {value}")
+                results[label] = value
+            return results
         weights = data["weights"]
         e_cc = data["e_cc"]
         e_dft = data["e_dft"]
@@ -114,6 +139,15 @@ def calculate_errors(path, *, evaluate=False):
             + data["nuc_dft_grids"]
             + data["ecp_dft_grids"]
         )
+        scf_vv10_grid_total = (
+            data["exc_scf_vv10_grids"]
+            + data["exc_k_scf_vv10_grids"]
+            + data["hatree_scf_vv10_grids"]
+            + data["kin_scf_vv10_grids"]
+            + data["nuc_scf_vv10_grids"]
+            + data["ecp_scf_vv10_grids"]
+            + data["exc_scf_vv10_grid"]
+        )
         # Saved energy_train uses the ZMP baseline, not the DFT baseline.
         errors = {
             "Error": np.sum(data["tol_delta_grids"] * weights) - (e_cc - e_dft),
@@ -123,6 +157,18 @@ def calculate_errors(path, *, evaluate=False):
             ),
             "Error ZMP": (
                 np.sum(data["tol_delta_zmp_grids"] * weights) - (e_cc - e_zmp)
+            ),
+            "Error energy target": data["energy_train"] - (e_cc - e_zmp),
+            "Error SCF-VV10 grid decomposition": np.sum(
+                (scf_vv10_grid_total - data["tol_scf_vv10_grids"]) * weights
+            ),
+            "Error post-DFT VV10 energy": (
+                np.sum(data["exc_post_vv10_grid"] * weights)
+                - (data["e_post_vv10"] - e_dft)
+            ),
+            "Error ZMP post-DFT VV10 energy": (
+                np.sum(data["exc_post_vv10_grid_zmp"] * weights)
+                - (data["e_post_vv10_zmp"] - e_zmp)
             ),
         }
     results = {}
@@ -162,14 +208,18 @@ def calculate_force_errors(path):
         natm = len(grad_cc)
         gradients = {
             key: read_array(key, (natm, 3))
-            for key in ("grad_cc", "grad_dft", "grad_dft_d3bj", "grad_zmp", "grad_cc_train")
+            for key in (
+                "grad_cc", "grad_dft", "grad_dft_d3bj", "grad_zmp",
+                "grad_cc_train", "grad_scf_vv10", "grad_post_vv10",
+                "grad_post_vv10_zmp",
+            )
         }
         errors = {
             "Gradient target (Hartree/Bohr)": float(np.max(np.abs(
                 gradients["grad_cc_train"] - (gradients["grad_cc"] - gradients["grad_dft"])
             ))),
         }
-        for suffix in ("dft", "zmp"):
+        for suffix in ("dft", "zmp", "scf_vv10"):
             rho_key = f"rho_cube_{suffix}"
             rho = data[rho_key]
             if (
@@ -179,7 +229,9 @@ def calculate_force_errors(path):
                 raise ValueError(f"{path}: {rho_key} must have shape (ngrids, ninput, edge, edge, edge)")
             rho_shape = rho.shape
             del rho
-            mapping_key = "grad2force" if suffix == "dft" else "grad2force_zmp"
+            mapping_key = (
+                "grad2force" if suffix == "dft" else f"grad2force_{suffix}"
+            )
             mapping = read_array(
                 mapping_key, (natm, rho_shape[1], ngrid, *rho_shape[2:], 3)
             )
@@ -195,7 +247,9 @@ def calculate_force_errors(path):
             del mapping
             errors[f"{suffix} feature translation (feature/Bohr)"] = translation_error
             response_key = (
-                "grid_weight_response" if suffix == "dft" else "grid_weight_response_zmp"
+                "grid_weight_response"
+                if suffix == "dft"
+                else f"grid_weight_response_{suffix}"
             )
             response = read_array(response_key, (natm, 3, ngrid))
             errors[f"{suffix} weight translation (weight/Bohr)"] = float(
