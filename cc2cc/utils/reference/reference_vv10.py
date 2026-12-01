@@ -334,7 +334,7 @@ def get_scf_vv10_data(
     mf_scf.nlcgrids = grids
     mf_scf.nlc = "vv10"
     mf_scf.conv_tol = 1e-12
-    mf_scf.conv_tol_grad = 1e-8
+    mf_scf.conv_tol_grad = 1e-6
     mf_scf.max_cycle = 200
     mf_scf.verbose = 4
     mf_scf.kernel(dm0=dm_dft)
