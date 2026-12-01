@@ -2,11 +2,11 @@
 
 ## Training run summary
 
-The tables combine seven runs from the current workspace scan at 17:30 HKT with four run records from the incoming-branch scan at 16:58 HKT. The current scan covered nine top-level logs (excluding `log/trash/`); two runs are omitted at the user's request. Four included runs had logged `DONE`, and three had active local training processes at that scan. The earlier scan covered 12 top-level logs; four runs were summarized, while seven with no recorded epoch and one interrupted run were omitted. Those four older run logs are not present in the current workspace, so their retained links may not resolve here. Each scan's statuses and metrics are snapshots, not current process status or final results. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
+The tables combine six runs from the current workspace scan at 17:30 HKT with four run records from the incoming-branch scan at 16:58 HKT. The current scan covered nine top-level logs (excluding `log/trash/`); three runs are omitted at the user's request. Four included runs had logged `DONE`, and two had active local training processes at that scan. The earlier scan covered 12 top-level logs; four runs were summarized, while seven with no recorded epoch and one interrupted run were omitted. Those four older run logs are not present in the current workspace, so their retained links may not resolve here. Each scan's statuses and metrics are snapshots, not current process status or final results. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
 
 ### Run and loss settings
 
-All 11 runs use the `transformer+dense_mix_e3nn_4` model family, `gmtkn-def2`, `def2-QZVPPD`, target `tol_delta_grids`, CUDA/float64, AdamW (`lr=3e-4`, weight decay `1e-12`), cosine warm restarts (`T=160`, multiplier 2, minimum LR `1e-8`), 2400 epochs, and evaluation every 5 epochs. Model suffixes are `correct` except for 3037335 (`scaled`). All use `MSELoss` / `L1Loss`, with energy, absolute-grid, atomic, and gradient terms enabled and multipliers 1 / 0.01 / 1 / 1; relative-weight flags are true / false / true / false. The ZMP response term is disabled; `loss_multiplier_zmp_response` and `zmp_ov_loss_multiplier` are both 1. All use `append_mol0=9` (10 total occurrences per single-atom item) and `mol0_weighting=4` per occurrence; see the historical explanation below. Shared settings are evidenced by the retained [3037335 arguments](../log/train-3037335.log#L19) and [loss settings](../log/train-3037335.log#L33).
+All 10 runs use the `transformer+dense_mix_e3nn_4` model family, `gmtkn-def2`, `def2-QZVPPD`, target `tol_delta_grids`, CUDA/float64, AdamW (`lr=3e-4`, weight decay `1e-12`), cosine warm restarts (`T=160`, multiplier 2, minimum LR `1e-8`), 2400 epochs, and evaluation every 5 epochs. Model suffixes are `correct` except for 3037335 (`scaled`). All use `MSELoss` / `L1Loss`, with energy, absolute-grid, atomic, and gradient terms enabled and multipliers 1 / 0.01 / 1 / 1; relative-weight flags are true / false / true / false. The ZMP response term is disabled; `loss_multiplier_zmp_response` and `zmp_ov_loss_multiplier` are both 1. All use `append_mol0=9` (10 total occurrences per single-atom item) and `mol0_weighting=4` per occurrence; see the historical explanation below. Shared settings are evidenced by the retained [3037335 arguments](../log/train-3037335.log#L19) and [loss settings](../log/train-3037335.log#L33).
 
 | Run | Model | Input | Split | Seed | Train / eval samples | Settings evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -19,7 +19,6 @@ All 11 runs use the `transformer+dense_mix_e3nn_4` model family, `gmtkn-def2`, `
 | [486832](../log/train-486832.log#L2) | correct | `dft_post_vv10` | `mol2_add_ex3.json` | 1 | 586 / 31 | [arguments](../log/train-486832.log#L34), [loss](../log/train-486832.log#L52) |
 | [3444212](../log/train-3444212.log#L2) | correct | `dft_post_vv10` | `mol2_add_ex4.json` | 0 | 600 / 31 | [shared settings](../log/train-3037335.log#L9), [arguments](../log/train-3037335.log#L19) |
 | [3449770](../log/train-3449770.log#L2) | correct | `dft_post_vv10` | `mol2_add_ex4.json` | 1 | 600 / 31 | [shared settings](../log/train-3037335.log#L9), [arguments](../log/train-3037335.log#L19) |
-| [488161](../log/train-488161.log#L2) | correct | `dft_post_vv10` | `mol2_add_ex4.json` | 1 | 600 / 31 | [arguments](../log/train-488161.log#L35), [loss](../log/train-488161.log#L53) |
 | [3362260](../log/train-3362260.log#L2) | correct | `dft_vv10` | `mol2_add_exf.json` | 0 | 621 / 31 | [shared settings](../log/train-3037335.log#L9), [arguments](../log/train-3037335.log#L19) |
 
 ### Effective weighting
@@ -37,7 +36,6 @@ For all runs, logged energy scales range from 0.617 to 5398.218 and nonzero atom
 | [486832](../log/train-486832.log#L2) | 122 / 122 | 92 / 122 | [scale](../log/train-486832.log#L156) |
 | [3444212](../log/train-3444212.log#L141) | 136 / 136 | 106 / 136 | [scale](../log/train-3444212.log#L141) |
 | [3449770](../log/train-3449770.log#L141) | 136 / 136 | 106 / 136 | [scale](../log/train-3449770.log#L141) |
-| [488161](../log/train-488161.log#L2) | 136 / 136 | 106 / 136 | [scale](../log/train-488161.log#L161) |
 | [3362260](../log/train-3362260.log#L143) | 157 / 157 | 127 / 157 | [scale](../log/train-3362260.log#L143) |
 
 ### Outcomes
@@ -55,12 +53,11 @@ Current-run losses are as printed, without logged units. For the archived 16:58 
 | [486832](../log/train-486832.log#L2) | [515207](../log/train-486832.log#L87) | Running at 17:30 | 465: 1.52 / 15.7 ([epoch](../log/train-486832.log#L1637)) | 9.21 ([best](../log/train-486832.log#L1552)) |
 | [3444212](../log/train-3444212.log#L2) | unavailable | Running at 16:58 | 325: 6.14 / 33.8 ([epoch](../log/train-3444212.log#L1721)) | 11.9 ([best](../log/train-3444212.log#L1683)) |
 | [3449770](../log/train-3449770.log#L2) | unavailable | Running at 16:58 | 350: 4.23 / 13.1 ([epoch](../log/train-3449770.log#L1730)) | 8.09 ([best](../log/train-3449770.log#L1689)) |
-| [488161](../log/train-488161.log#L2) | [517495](../log/train-488161.log#L88) | Running at 17:30 | 435: 2.08 / 13.7 ([epoch](../log/train-488161.log#L1785)) | 5.47 ([best](../log/train-488161.log#L1769)) |
 | [3362260](../log/train-3362260.log#L2) | unavailable | Finished ([DONE](../log/train-3362260.log#L2494)) | 2400: 8.73 / 7.70 ([epoch](../log/train-3362260.log#L2489)) | 3.29 ([best](../log/train-3362260.log#L2407)) |
 
 ### Diagnostics
 
-- Dataset initialization reports missing molecule files for [377929](../log/train-377929.log#L127) and [486544](../log/train-486544.log#L214) (`c2h6`); [378911](../log/train-378911.log#L127) and [486832](../log/train-486832.log#L146) (`ch3nh2`, `c2h6`); and [488161](../log/train-488161.log#L147) (`ch3nh2`, `b2h6`, `c2h6`, `si2h6`). These logs subsequently record epochs.
+- Dataset initialization reports missing molecule files for [377929](../log/train-377929.log#L127) and [486544](../log/train-486544.log#L214) (`c2h6`); and [378911](../log/train-378911.log#L127) and [486832](../log/train-486832.log#L146) (`ch3nh2`, `c2h6`). These logs subsequently record epochs.
 - Finished runs logged SwanLab upload errors, for example [377224](../log/train-377224.log#L1420), [377929](../log/train-377929.log#L1412), [378911](../log/train-378911.log#L1485), and [518279](../log/train-518279.log#L1396); all later logged upload completion and `DONE`. Runs [377929](../log/train-377929.log#L1604) and [378911](../log/train-378911.log#L1750) also reported unsupported NVML power collection.
 - No NaN or non-initialization infinity diagnostics were found in the filtered scan.
 - In the 16:58 snapshot, run 3362260 rose from Loss/Eval 0.728 / 3.67 at epoch 2395 to 8.73 / 7.70 at epoch 2400 while the logged learning rate restarted ([epoch 2395](../log/train-3362260.log#L2488), [epoch 2400](../log/train-3362260.log#L2489)). This coincidence does not establish causation.
