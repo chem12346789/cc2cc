@@ -134,20 +134,6 @@ CUDA_VISIBLE_DEVICES=6 SEED=1 EPOCH=2400 SPLIT_CONFIG=mol2_add_ex1.json MODEL='v
 `MODEL` also accepts a full model module name without `.py`; when unset, it
 defaults to `transformer+dense_mix_e3nn_4_correct`.
 
-To train on ZMP inputs with the additional `loss_zmp_response` objective:
-
-```bash
-RHO_INPUT=zmp IF_ZMP_RESPONSE=1 LOSS_MULTIPLIER_ZMP_RESPONSE=1 bash scripts/train/train_direct.bash
-```
-
-Add `MODEL=vv10` to use the VV10-input model with the same ZMP response loss.
-Existing energy, atomic, grid, and force losses remain enabled. The defaults
-remain `RHO_INPUT=dft_post_vv10` and `IF_ZMP_RESPONSE=0`.
-Training archives must contain the ZMP observable-response metadata and
-matching feature sidecars generated with `--zmp_observable_response true`;
-enabling this loss does not generate missing data. If using
-`RHO_INPUT=zmp_vv10`, response data also require `--zmp_response_vv10 true`.
-
 ## Typical workflow
 
 1. Generate or load grid data with the Python entry points in the repo root.

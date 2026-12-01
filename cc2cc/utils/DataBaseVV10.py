@@ -55,7 +55,7 @@ class DataBaseVV10(DataBase):
                 raise ValueError(f"{name}: missing density matrix {dm_key}.")
             mol = self._molecule(mol_info, name, data)
             dm = np.asarray(data[dm_key], dtype=np.float64)
-            unrestricted = self._unrestricted(data, name, dm)
+            unrestricted = bool(np.asarray(data["unrestricted"]).item())
             grid = self._rebuild_grid(mol, name, data)
             self.print(f"{name}: reconstructing missing input features.")
             rho = get_dft_input(
@@ -103,7 +103,7 @@ class DataBaseVV10(DataBase):
             if mol is None:
                 mol = self._molecule(mol_info, name, data)
                 dm = np.asarray(data[dm_key], dtype=np.float64)
-                unrestricted = self._unrestricted(data, name, dm)
+                unrestricted = bool(np.asarray(data["unrestricted"]).item())
             owners = None
             if need_force:
                 owners, weight_response = self._force_mappings(
@@ -238,31 +238,6 @@ class DataBaseVV10(DataBase):
             raise ValueError(f"{name}: saved molecule metadata does not match the archive.")
         return mol
 
-    def _unrestricted(self, data, name, dm):
-        if "unrestricted" in data:
-            unrestricted = bool(np.asarray(data["unrestricted"]).item())
-        else:
-            self.print(
-                f"{name}: missing unrestricted metadata; deriving spin treatment "
-                "from the density-matrix spin axis."
-            )
-            if dm.ndim == 2:
-                unrestricted = False
-            elif dm.ndim == 3 and dm.shape[0] == 2:
-                unrestricted = True
-            else:
-                raise ValueError(
-                    f"{name}: cannot determine spin treatment from density-matrix "
-                    f"shape {dm.shape}."
-                )
-        expected_ndim = 3 if unrestricted else 2
-        if dm.ndim != expected_ndim or (unrestricted and dm.shape[0] != 2):
-            raise ValueError(
-                f"{name}: unrestricted metadata conflicts with density-matrix "
-                f"shape {dm.shape}."
-            )
-        return unrestricted
-
     def _restore_geometry(self, mol, name, data):
         from cc2cc.utils.Grids import Grid
 
@@ -378,8 +353,8 @@ class DataBaseVV10(DataBase):
             raise ValueError(f"{name}: missing ZMP response metadata {missing}.")
         coefficients = np.asarray(data["zmp_constraint_mo_coeff"], dtype=np.float64)
         occupations = np.asarray(data["zmp_constraint_mo_occ"], dtype=np.float64)
-        nspin = len(coefficients)
-        if nspin not in (1, 2) or len(occupations) != nspin:
+        nspin = 2 if bool(np.asarray(data["unrestricted"]).item()) else 1
+        if len(coefficients) != nspin or len(occupations) != nspin:
             raise ValueError(f"{name}: ZMP orbital metadata has inconsistent spin axes.")
         projected = []
         for spin, (coeff, occ) in enumerate(zip(coefficients, occupations)):
