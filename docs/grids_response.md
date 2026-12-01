@@ -54,15 +54,17 @@ reference data is retained. Archives without weight-response arrays are
 rejected when force training is enabled.
 
 Run `python -m scripts.gen_check --train` to check the saved
-DFT/ZMP mapping and weight-response shapes, finite values, translation
-residuals, and the CC-minus-B3LYP gradient target. `--force-threshold` controls
-these residuals in their displayed units, independently of the energy
-threshold in kcal/mol. This reads the large mappings one at a time; it does
+DFT/ZMP/SCF-VV10 mapping and weight-response shapes, finite values, translation
+residuals, the SCF-VV10 grid-energy decomposition, VV10 energy targets, and the
+CC-minus-B3LYP gradient target. `--force-threshold` controls force residuals in
+their displayed units, independently of the energy threshold in kcal/mol.
+This reads the large mappings one at a time; it does
 not recompute forces or prove that the saved reference gradients enabled
 grid response. Force checks are mandatory for training archives; missing force
-arrays are reported as invalid data. `--eval` validates saved energies and weights
-and checks the CC-minus-B3LYP energy target without requiring CC, DFT, or HF
-energy grids, ZMP data, or force arrays. The default `--split both` applies the corresponding
+arrays are reported as invalid data. `--eval` checks saved energies and weights,
+the post-DFT VV10 energy target, and the CC-minus-B3LYP energy target without
+requiring CC, DFT, or HF energy grids, ZMP data, or force arrays. The default
+`--split both` applies the corresponding
 checks to each split; molecules present in both splits use training checks.
 
 ## Interpretation and validation

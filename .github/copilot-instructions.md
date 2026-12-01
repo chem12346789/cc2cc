@@ -31,6 +31,8 @@ UT   = unit test
 ## DO
 - Inspect enough relevant context to make a correct change; choose efficient
   search and read methods without an arbitrary line limit.
+- Update `scripts/gen_check.py` whenever `gen_data.py` or related data-generation
+  code changes.
 - Preserve unrelated work and review the final diff for scope.
 - Run focused validation appropriate to the change when practical; avoid
   unrelated or disproportionately expensive checks.
