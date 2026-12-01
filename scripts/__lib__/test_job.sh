@@ -141,8 +141,9 @@ select_molecule_profile() {
         )
         ;;
     (gmtkn55-diet100)
+        # Preserve task indices for arrays already in flight.
         name_mol_input_list=(
-            "molecule_W4_11" "molecule_G21EA" "molecule_G21IP" "molecule_SIE4x4" "molecule_ALKBDE10" "molecule_YBDE18" "molecule_RC21" "molecule_G2RC" "molecule_BH76RC" "molecule_FH51" "molecule_DC13" "molecule_MB16_43" "molecule_RSE43" "molecule_BSR36" "molecule_CDIE20" "molecule_ISO34" "molecule_ISOL24" "molecule_PArel" "molecule_BH76" "molecule_BHPERI" "molecule_INV24" "molecule_BHROT27" "molecule_RG18" "molecule_ADIM6" "molecule_S66" "molecule_HEAVY28" "molecule_WATER27" "molecule_CARBHB12" "molecule_PNICO23" "molecule_HAL59" "molecule_AHB21" "molecule_CHB6" "molecule_IL16" "molecule_ICONF" "molecule_ACONF" "molecule_Amino20x4" "molecule_PCONF21" "molecule_MCONF" "molecule_SCONF" "molecule_UPU23" "molecule_BUT14DIOL"
+            "molecule_W4_11" "molecule_G21EA" "molecule_G21IP" "molecule_SIE4x4" "molecule_ALKBDE10" "molecule_YBDE18" "molecule_RC21" "molecule_G2RC" [9]="molecule_FH51" "molecule_DC13" "molecule_MB16_43" "molecule_RSE43" "molecule_BSR36" "molecule_CDIE20" "molecule_ISO34" "molecule_ISOL24" "molecule_PArel" "molecule_BH76" "molecule_BHPERI" "molecule_INV24" "molecule_BHROT27" "molecule_RG18" "molecule_ADIM6" "molecule_S66" "molecule_HEAVY28" "molecule_WATER27" "molecule_CARBHB12" "molecule_PNICO23" "molecule_HAL59" "molecule_AHB21" "molecule_CHB6" "molecule_IL16" "molecule_ICONF" "molecule_ACONF" "molecule_Amino20x4" "molecule_PCONF21" "molecule_MCONF" "molecule_SCONF" "molecule_UPU23" "molecule_BUT14DIOL"
         )
         ;;
     (intermolecular)
@@ -171,6 +172,10 @@ select_molecule_profile() {
         ;;
     esac
 
+    if [[ "${profile}" == "gmtkn55-diet100" && -z "${name_mol_input_list[${array_index}]:-}" ]]; then
+        echo "No molecule for ${profile} array index ${array_index}" >&2
+        return 1
+    fi
     export name_mol_input="${name_mol_input_list[${array_index}]}"
 
     local load_name="no-load"

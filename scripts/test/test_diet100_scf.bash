@@ -5,7 +5,7 @@
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
 #SBATCH --time=2400:00:00
-#SBATCH -a [0-40]%3
+#SBATCH -a 0-7,9-40%3
 #SBATCH -J validate-diet100
 #SBATCH -o log/detail/test-diet100-%A-%a.log
 
@@ -27,7 +27,7 @@ export DFT2CC_MAX_GPU_JK_NAO=3500
 export DFT2CC_PROFILE_XC=1
 
 export basis_args="${basis_args:-def2-QZVP(D)}"
-select_molecule_profile gmtkn55-diet100
+select_molecule_profile gmtkn55-diet100 || exit $?
 
 setup_gpu_test_job 256000 40000
 # Arguments: PySCF memory (MiB); minimum free GPU memory (MiB).
