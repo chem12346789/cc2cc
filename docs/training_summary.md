@@ -3,22 +3,22 @@
 ## How to update this file
 
 - Re-scan every top-level regular `log/train-*.log`; do not traverse `log/trash/`.
-- Include finished and running logs regardless of epoch. Report interrupted or otherwise unconfirmed runs separately; do not infer completion from a missing process or a missing epoch.
+- Include finished and running logs with recorded epochs; omit logs without an epoch. Do not infer completion from a missing process.
 - Preserve original line numbers. For training logs, filter output with `rg -iv 'warning|key|Loading|Adjusted' <log> | sed '/^$/d'` and note that excluded lines were not analyzed.
-- Keep one row per log in each focused table, with workspace-relative source links; settings common to every run may be stated once. Record `loss_type`, `normal_type`, each `loss_multiplier*`, enabled loss terms, `if_relative_weight*` switches, `append_mol0`, and `mol0_weighting`. Energy loss is always included; derive E/Abs/At/G in that order from the loss construction and logged `if_abs`, `if_atomic`, and `if_grad` values. For single-atom handling, treat `append_mol0` as extra copies beyond the original entry and report `1 + append_mol0` total occurrences per single-atom system; include `mol0_weighting` separately as its per-sample data weight. Do not equate relative-weight flags with effective weighting: inspect the logged `Adjusted scale` coefficients for the relevant components, summarize nonzero/zero counts and ranges, and note data-dependent disabling. These coefficients are printed before multiplication by `data_weight` and match the broad `Adjusted` filter, so inspect their numbers separately and report only summaries with workspace-relative source line links. Compare against the configured multipliers: a constant energy scale of 1 with multiplier 1 does not demonstrate energy-relative weighting. Document discrepancies between flags and scales rather than copying the flags into the effective-weighting field. Include distinct runtime terminations and numerical diagnostics separately; distinguish missing completion markers from explicit failures.
+- Keep one row per included log in each focused table, with workspace-relative source links; settings common to every run may be stated once. Record `loss_type`, `normal_type`, each `loss_multiplier*`, enabled loss terms, `if_relative_weight*` switches, `append_mol0`, and `mol0_weighting`. Energy loss is always included; derive E/Abs/At/G in that order from the loss construction and logged `if_abs`, `if_atomic`, and `if_grad` values. For single-atom handling, treat `append_mol0` as extra copies beyond the original entry and report `1 + append_mol0` total occurrences per single-atom system; include `mol0_weighting` separately as its per-sample data weight. Do not equate relative-weight flags with effective weighting: inspect the logged `Adjusted scale` coefficients for the relevant components, summarize nonzero/zero counts and ranges, and note data-dependent disabling. These coefficients are printed before multiplication by `data_weight` and match the broad `Adjusted` filter, so inspect their numbers separately and report only summaries with workspace-relative source line links. Compare against the configured multipliers: a constant energy scale of 1 with multiplier 1 does not demonstrate energy-relative weighting. Document discrepancies between flags and scales rather than copying the flags into the effective-weighting field. Include distinct runtime terminations and numerical diagnostics separately; distinguish missing completion markers from explicit failures.
 - Use descriptive link labels such as `[input](../log/train-1232817.log#L12)` instead of nesting a filename reference after the word input; keep standalone evidence labels short (for example, `L1027`).
-- Verify every cited log line exists and the table covers all matching logs. Use relative Markdown links such as `[L1027](../log/train-4113237.log#L1027)`, not absolute server paths. In VS Code, Ctrl+click a link in the Markdown source or click it in the preview to open the workspace file at that line.
+- Verify every cited log line exists and the tables cover the included logs. Use relative Markdown links such as `[L1027](../log/train-4113237.log#L1027)`, not absolute server paths. In VS Code, Ctrl+click a link in the Markdown source or click it in the preview to open the workspace file at that line.
 
 
 ## Current snapshot (2026-12-01 16:58 +0800)
 
-Scanned all 12 top-level regular `log/train-*.log` files, without traversing `log/trash/`. Seven had no recorded epoch and are omitted below. The five epoch-bearing runs include three with live training workers and one logged `DONE`; the remaining run terminated with SIGTERM. A live worker is a point-in-time observation, not scheduler confirmation. Active runs may have advanced since this snapshot.
+Scanned all 12 top-level regular `log/train-*.log` files, without traversing `log/trash/`. Seven had no recorded epoch and one interrupted run is omitted. Of the four summarized runs, three had live training workers and one logged `DONE`. A live worker is a point-in-time observation, not scheduler confirmation. Active runs may have advanced since this snapshot.
 
 The ordinary scan excluded lines matching `warning|key|Loading|Adjusted`; excluded warnings and exception details were not analyzed. The scale coefficients were summarized separately. Original log line numbers are retained.
 
 ### Shared settings
 
-All five summarized runs logged `gmtkn-def2`, `def2-QZVPPD`, CUDA/float64, target `tol_delta_grids`, AdamW with initial LR `3e-4` and weight decay `1e-12`, and cosine warm restarts with `T=160`, multiplier 2 and minimum LR `1e-8`. The epoch limit is 2400 and evaluation interval is 5 ([settings](../log/train-3037335.log#L9), [arguments](../log/train-3037335.log#L19)).
+All four summarized runs logged `gmtkn-def2`, `def2-QZVPPD`, CUDA/float64, target `tol_delta_grids`, AdamW with initial LR `3e-4` and weight decay `1e-12`, and cosine warm restarts with `T=160`, multiplier 2 and minimum LR `1e-8`. The epoch limit is 2400 and evaluation interval is 5 ([settings](../log/train-3037335.log#L9), [arguments](../log/train-3037335.log#L19)).
 
 All use `MSELoss` with `L1Loss` normalization. Energy / absolute-grid / atomic / gradient terms are all enabled, with multipliers `1 / 0.01 / 1 / 1` and relative-weight flags `true / false / true / false` respectively ([settings](../log/train-3037335.log#L33)); the relative-weight epsilon is `1e-10`. All have `append_mol0=9` (10 occurrences per single-atom item including the original) and `mol0_weighting=4` per occurrence ([settings](../log/train-3037335.log#L17), [dataset construction](../cc2cc/utils/DataBase.py#L28)).
 
@@ -31,7 +31,6 @@ Model suffixes abbreviate `transformer+dense_mix_e3nn_4_`. Splits `ex1`, `ex4`, 
 | Run | Model / input / split / seed | Status and latest logged epoch | Best Eval |
 | --- | --- | --- | --- |
 | [3037335](../log/train-3037335.log#L2) | scaled / `dft_vv10` / ex1 / 0; 572 train, 31 eval | Running; epoch 2035: Loss 0.797, Eval 9.49 ([progress](../log/train-3037335.log#L1813)) | [4.41](../log/train-3037335.log#L1513) |
-| [3209615](../log/train-3209615.log#L2) | correct / `dft_vv10` / ex4 / 0; 600 train, 31 eval | SIGTERM, exit -15; epoch 830: Loss 2.45, Eval 5.24 ([progress](../log/train-3209615.log#L1882), [termination](../log/train-3209615.log#L1914)) | [4.60](../log/train-3209615.log#L1785) |
 | [3362260](../log/train-3362260.log#L2) | correct / `dft_vv10` / exf / 0; 621 train, 31 eval | Finished; epoch 2400: Loss 8.73, Eval 7.70 ([progress](../log/train-3362260.log#L2489), [DONE](../log/train-3362260.log#L2494)) | [3.29](../log/train-3362260.log#L2407) |
 | [3444212](../log/train-3444212.log#L2) | correct / `dft_post_vv10` / ex4 / 0; 600 train, 31 eval | Running; epoch 325: Loss 6.14, Eval 33.8 ([progress](../log/train-3444212.log#L1721)) | [11.9](../log/train-3444212.log#L1683) |
 | [3449770](../log/train-3449770.log#L2) | correct / `dft_post_vv10` / ex4 / 1; 600 train, 31 eval | Running; epoch 350: Loss 4.23, Eval 13.1 ([progress](../log/train-3449770.log#L1730)) | [8.09](../log/train-3449770.log#L1689) |
@@ -45,16 +44,15 @@ Counts combine recorded train and evaluation initialization scales and may be pa
 | Run | Energy: nonzero / total; range | Atomic: nonzero / total; zeros; range |
 | --- | --- | --- |
 | [3037335](../log/train-3037335.log#L133) | 108 / 108; 0.617–5398.218 | 78 / 108; 30 zeros; 26.589–272327.325 |
-| [3209615](../log/train-3209615.log#L141) | 136 / 136; 0.617–5398.218 | 106 / 136; 30 zeros; 26.589–272327.325 |
 | [3362260](../log/train-3362260.log#L143) | 157 / 157; 0.617–5398.218 | 127 / 157; 30 zeros; 26.589–272327.325 |
 | [3444212](../log/train-3444212.log#L141) | 136 / 136; 0.617–5398.218 | 106 / 136; 30 zeros; 26.589–272327.325 |
 | [3449770](../log/train-3449770.log#L141) | 136 / 136; 0.617–5398.218 | 106 / 136; 30 zeros; 26.589–272327.325 |
 
 ### Checkpoint and diagnostic notes
 
-Matching checkpoint directories exist for 3037335, 3209615, 3362260, 3444212 and 3449770. The completed run has [epoch-2400 training](../checkpoints/checkpoint_atom-3362260/loss/train-2400.csv) and [evaluation](../checkpoints/checkpoint_atom-3362260/loss/eval-2400.csv) records. Checkpoints need not exist for every logged evaluation epoch.
+Matching checkpoint directories exist for 3037335, 3362260, 3444212 and 3449770. The completed run has [epoch-2400 training](../checkpoints/checkpoint_atom-3362260/loss/train-2400.csv) and [evaluation](../checkpoints/checkpoint_atom-3362260/loss/eval-2400.csv) records. Checkpoints need not exist for every logged evaluation epoch.
 
-Of the five epoch-bearing runs, one reports SIGTERM with exit -15; its termination message does not establish the cause. No `nan`, `non-finite`, `overflow`, or `underflow` diagnostics matched in the filtered logs. No non-finite values were found in the inspected checkpoint energy-error CSV snapshots; neither observation covers excluded log lines or every checkpoint.
+No `nan`, `non-finite`, `overflow`, or `underflow` diagnostics matched in the filtered logs. No non-finite values were found in the inspected checkpoint energy-error CSV snapshots; neither observation covers excluded log lines or every checkpoint.
 
 ## Historical snapshot (2026-11-26)
 
