@@ -151,6 +151,48 @@ train_run() {
 	echo "Epoch limit: ${EPOCH}"
 	echo "Split config: ${SPLIT_CONFIG}"
 
+	# Serialize runs sharing this log directory so their CUDA markers cannot deadlock.
+	echo "Waiting for launcher lock on GPU ${CUDA_VISIBLE_DEVICES}..."
+	exec 9>"${LOG_DIR}/gpu-${CUDA_VISIBLE_DEVICES}.lock"
+	flock 9
+
+	"${PYTHON_PATH}" -u - <<'PY'
+import os
+import subprocess
+import time
+
+import torch
+
+gpu = os.environ["CUDA_VISIBLE_DEVICES"]
+pid = os.getpid()
+# Keep a tiny CUDA allocation alive so the pending run is visible in nvidia-smi.
+marker = torch.ones(1, dtype=torch.float64, device="cuda:0")
+marker.add_(1)
+torch.cuda.synchronize(device="cuda:0")
+print(f"GPU {gpu}: waiting with CUDA marker PID {pid} (not an exclusive reservation).")
+
+while True:
+    result = subprocess.run(
+        [
+            "nvidia-smi",
+            f"--id={gpu}",
+            "--query-compute-apps=pid",
+            "--format=csv,noheader,nounits",
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    other_pids = {
+        int(line.strip()) for line in result.stdout.splitlines() if line.strip()
+    } - {pid}
+    if not other_pids:
+        print(f"GPU {gpu}: no other compute processes; releasing marker and starting training.")
+        break
+    print(f"GPU {gpu}: occupied by PIDs {sorted(other_pids)}; checking again in 60 seconds.")
+    time.sleep(60)
+PY
+
 	# OMP_WAIT_POLICY=PASSIVE numactl --cpunodebind=${NUMA_NODE} --memnodebind=${NUMA_NODE} ${TORCHRUN_PATH} train.py "${train_args[@]}"
 	OMP_WAIT_POLICY=PASSIVE numactl --cpunodebind=${NUMA_NODE} --preferred=${NUMA_NODE} ${TORCHRUN_PATH} train.py "${train_args[@]}"
 	echo DONE
