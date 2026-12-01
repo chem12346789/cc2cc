@@ -2,7 +2,7 @@
 
 ## Training run summary
 
-The tables combine six runs from the current workspace scan at 17:30 HKT with four run records from the incoming-branch scan at 16:58 HKT. The current scan covered nine top-level logs (excluding `log/trash/`); three runs are omitted at the user's request. Four included runs had logged `DONE`, and two had active local training processes at that scan. The earlier scan covered 12 top-level logs; four runs were summarized, while seven with no recorded epoch and one interrupted run were omitted. Those four older run logs are not present in the current workspace, so their retained links may not resolve here. Each scan's statuses and metrics are snapshots, not current process status or final results. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
+The tables combine six runs from the workspace scan at 17:30 HKT with four run records from the incoming-branch scan at 16:58 HKT. The 17:30 scan covered nine top-level logs (excluding `log/trash/`); three runs are omitted at the user's request. Four included runs had logged `DONE`, and two had active local training processes at that scan. The earlier scan covered 12 top-level logs; four runs were summarized, while seven with no recorded epoch and one interrupted run were omitted. Log availability may change between scans, so retained links may not resolve in the current workspace. Each scan's statuses and metrics are snapshots, not current process status or final results. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
 
 ### Run and loss settings
 
@@ -45,15 +45,15 @@ Current-run losses are as printed, without logged units. For the archived 16:58 
 | Run | PID | Status at snapshot | Last epoch: train / eval | Best eval |
 | --- | --- | --- | --- | --- |
 | [377224](../log/train-377224.log#L2) | [377261](../log/train-377224.log#L68) | Finished ([DONE](../log/train-377224.log#L1920)) | 2400: 9.79 / 11.0 ([epoch](../log/train-377224.log#L1915)) | 4.51 ([best](../log/train-377224.log#L1480)) |
-| [3037335](../log/train-3037335.log#L2) | unavailable | Running at 16:58 | 2035: 0.797 / 9.49 ([epoch](../log/train-3037335.log#L1813)) | 4.41 ([best](../log/train-3037335.log#L1513)) |
+| [3037335](../log/train-3037335.log#L2) | [3037353](../log/train-3037335.log#L68) | Running at 16:58 | 2035: 0.797 / 9.49 ([epoch](../log/train-3037335.log#L1813)) | 4.41 ([best](../log/train-3037335.log#L1513)) |
 | [518279](../log/train-518279.log#L2) | [518367](../log/train-518279.log#L68) | Finished ([DONE](../log/train-518279.log#L1921)) | 2400: 15.0 / 27.2 ([epoch](../log/train-518279.log#L1916)) | 3.73 ([best](../log/train-518279.log#L1712)) |
 | [377929](../log/train-377929.log#L2) | [378234](../log/train-377929.log#L68) | Finished ([DONE](../log/train-377929.log#L2000)) | 2400: 10.8 / 17.3 ([epoch](../log/train-377929.log#L1995)) | 4.32 ([best](../log/train-377929.log#L1763)) |
 | [486544](../log/train-486544.log#L2) | [618358](../log/train-486544.log#L155) | Running at 17:30 | 460: 1.31 / 23.9 ([epoch](../log/train-486544.log#L1624)) | 10.5 ([best](../log/train-486544.log#L1597)) |
 | [378911](../log/train-378911.log#L2) | [378938](../log/train-378911.log#L68) | Finished ([DONE](../log/train-378911.log#L2109)) | 2400: 10.7 / 7.84 ([epoch](../log/train-378911.log#L2104)) | 3.07 ([best](../log/train-378911.log#L1989)) |
 | [486832](../log/train-486832.log#L2) | [515207](../log/train-486832.log#L87) | Running at 17:30 | 465: 1.52 / 15.7 ([epoch](../log/train-486832.log#L1637)) | 9.21 ([best](../log/train-486832.log#L1552)) |
-| [3444212](../log/train-3444212.log#L2) | unavailable | Running at 16:58 | 325: 6.14 / 33.8 ([epoch](../log/train-3444212.log#L1721)) | 11.9 ([best](../log/train-3444212.log#L1683)) |
-| [3449770](../log/train-3449770.log#L2) | unavailable | Running at 16:58 | 350: 4.23 / 13.1 ([epoch](../log/train-3449770.log#L1730)) | 8.09 ([best](../log/train-3449770.log#L1689)) |
-| [3362260](../log/train-3362260.log#L2) | unavailable | Finished ([DONE](../log/train-3362260.log#L2494)) | 2400: 8.73 / 7.70 ([epoch](../log/train-3362260.log#L2489)) | 3.29 ([best](../log/train-3362260.log#L2407)) |
+| [3444212](../log/train-3444212.log#L2) | [3444234](../log/train-3444212.log#L68) | Running at 16:58 | 325: 6.14 / 33.8 ([epoch](../log/train-3444212.log#L1721)) | 11.9 ([best](../log/train-3444212.log#L1683)) |
+| [3449770](../log/train-3449770.log#L2) | [3449913](../log/train-3449770.log#L68) | Running at 16:58 | 350: 4.23 / 13.1 ([epoch](../log/train-3449770.log#L1730)) | 8.09 ([best](../log/train-3449770.log#L1689)) |
+| [3362260](../log/train-3362260.log#L2) | [3362273](../log/train-3362260.log#L68) | Finished ([DONE](../log/train-3362260.log#L2494)) | 2400: 8.73 / 7.70 ([epoch](../log/train-3362260.log#L2489)) | 3.29 ([best](../log/train-3362260.log#L2407)) |
 
 ### Diagnostics
 
