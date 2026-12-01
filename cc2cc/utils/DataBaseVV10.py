@@ -39,25 +39,23 @@ class DataBaseVV10(DataBase):
         else:
             raise ValueError(f"No VV10 input mapping for --rho_input {rho_input}.")
 
-        density_data = data
-        vv10_data = data
         overrides = {}
         mol = None
         dm = None
         unrestricted = None
         force_response = None
         weight_response = None
-        if rho_key in density_data:
-            rho = density_data[rho_key]
+        if rho_key in data:
+            rho = data[rho_key]
         else:
             from pyscf.dft.numint import NumInt
             from cc2cc.utils.reference.reference_b3lyp import get_dft_input
 
-            if dm_key not in density_data:
+            if dm_key not in data:
                 raise ValueError(f"{name}: missing density matrix {dm_key}.")
             mol = self._molecule(mol_info, name, data)
-            dm = np.asarray(density_data[dm_key], dtype=np.float64)
-            unrestricted = bool(np.asarray(data["unrestricted"]).item())
+            dm = np.asarray(data[dm_key], dtype=np.float64)
+            unrestricted = self._unrestricted(data, name, dm)
             grid = self._rebuild_grid(mol, name, data)
             self.print(f"{name}: reconstructing missing input features.")
             rho = get_dft_input(
@@ -99,18 +97,18 @@ class DataBaseVV10(DataBase):
             )
             projections = self._projection_densities(data, name)
 
-        if vv10_key not in vv10_data or need_force or need_response:
-            if dm_key not in density_data:
+        if vv10_key not in data or need_force or need_response:
+            if dm_key not in data:
                 raise ValueError(f"{name}: missing density matrix {dm_key}.")
             if mol is None:
                 mol = self._molecule(mol_info, name, data)
-                dm = np.asarray(density_data[dm_key], dtype=np.float64)
-                unrestricted = bool(np.asarray(data["unrestricted"]).item())
+                dm = np.asarray(data[dm_key], dtype=np.float64)
+                unrestricted = self._unrestricted(data, name, dm)
             owners = None
             if need_force:
                 owners, weight_response = self._force_mappings(
                     mol, name, data, dm, unrestricted, grad_key, weight_key,
-                    overrides, grad_key in density_data,
+                    overrides, grad_key in data,
                 )
             self.print(f"{name}: evaluating VV10 input and requested derivatives.")
             vv10, force_response, projected_response = vv10_input_data(
@@ -123,8 +121,8 @@ class DataBaseVV10(DataBase):
                 grid_owners=owners,
                 projection_dms=projections,
             )
-            if vv10_key in vv10_data:
-                cached = np.asarray(vv10_data[vv10_key], dtype=np.float64).reshape(-1)
+            if vv10_key in data:
+                cached = np.asarray(data[vv10_key], dtype=np.float64).reshape(-1)
                 if cached.shape != vv10.shape or not np.allclose(
                     cached, vv10, rtol=5e-7, atol=1e-10
                 ):
@@ -137,7 +135,7 @@ class DataBaseVV10(DataBase):
                 for spin, response in enumerate(projected_response):
                     response_data[f"zmp_response_vv10_features_s{spin}"] = response
         else:
-            vv10 = np.asarray(vv10_data[vv10_key], dtype=np.float64).reshape(-1)
+            vv10 = np.asarray(data[vv10_key], dtype=np.float64).reshape(-1)
         if vv10.size != rho.shape[0]:
             raise ValueError(f"{name}: {vv10_key} and {rho_key} have different grid sizes.")
 
@@ -180,7 +178,7 @@ class DataBaseVV10(DataBase):
             if rho_input == "zmp_vv10":
                 overrides["grad_post_vv10_zmp"] = data["grad_zmp"]
             mapping = (
-                overrides[grad_key] if grad_key in overrides else density_data[grad_key]
+                overrides[grad_key] if grad_key in overrides else data[grad_key]
             )
             if mapping.shape[1] < input_level:
                 expanded = np.zeros(
@@ -222,10 +220,10 @@ class DataBaseVV10(DataBase):
         return data["_vv10_response_data"]
 
     def _molecule(self, mol_info, name, data):
-        for key in ("zmp_constraint_mol",):
-            if key in data:
-                mol = gto.Mole().loads(str(np.asarray(data[key]).item()))
-                break
+        if "zmp_constraint_mol" in data:
+            mol = gto.Mole().loads(
+                str(np.asarray(data["zmp_constraint_mol"]).item())
+            )
         else:
             mol = mol_info["mol"]
             xyz = str(np.asarray(data["mol"]).item())
@@ -239,6 +237,31 @@ class DataBaseVV10(DataBase):
         if mol.tostring(format="xyz") != str(np.asarray(data["mol"]).item()):
             raise ValueError(f"{name}: saved molecule metadata does not match the archive.")
         return mol
+
+    def _unrestricted(self, data, name, dm):
+        if "unrestricted" in data:
+            unrestricted = bool(np.asarray(data["unrestricted"]).item())
+        else:
+            self.print(
+                f"{name}: missing unrestricted metadata; deriving spin treatment "
+                "from the density-matrix spin axis."
+            )
+            if dm.ndim == 2:
+                unrestricted = False
+            elif dm.ndim == 3 and dm.shape[0] == 2:
+                unrestricted = True
+            else:
+                raise ValueError(
+                    f"{name}: cannot determine spin treatment from density-matrix "
+                    f"shape {dm.shape}."
+                )
+        expected_ndim = 3 if unrestricted else 2
+        if dm.ndim != expected_ndim or (unrestricted and dm.shape[0] != 2):
+            raise ValueError(
+                f"{name}: unrestricted metadata conflicts with density-matrix "
+                f"shape {dm.shape}."
+            )
+        return unrestricted
 
     def _restore_geometry(self, mol, name, data):
         from cc2cc.utils.Grids import Grid
@@ -355,8 +378,8 @@ class DataBaseVV10(DataBase):
             raise ValueError(f"{name}: missing ZMP response metadata {missing}.")
         coefficients = np.asarray(data["zmp_constraint_mo_coeff"], dtype=np.float64)
         occupations = np.asarray(data["zmp_constraint_mo_occ"], dtype=np.float64)
-        nspin = 2 if bool(np.asarray(data["unrestricted"]).item()) else 1
-        if len(coefficients) != nspin or len(occupations) != nspin:
+        nspin = len(coefficients)
+        if nspin not in (1, 2) or len(occupations) != nspin:
             raise ValueError(f"{name}: ZMP orbital metadata has inconsistent spin axes.")
         projected = []
         for spin, (coeff, occ) in enumerate(zip(coefficients, occupations)):

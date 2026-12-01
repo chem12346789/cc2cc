@@ -123,6 +123,31 @@ from the launcher's existing GPU-to-NUMA mapping; its NUMA node is selected
 automatically. The launcher logs all three selections. These overrides do not
 change epochs, atomic weighting, or the single-GPU process count.
 
+Set `MODEL=vv10` to train
+[transformer+dense_mix_e3nn_4_vv10.py](cc2cc/utils/model/transformer+dense_mix_e3nn_4_vv10.py)
+with the launcher's existing `dft_post_vv10` input and float64 precision:
+
+```bash
+CUDA_VISIBLE_DEVICES=6 SEED=1 EPOCH=2400 SPLIT_CONFIG=mol2_add_ex1.json MODEL='vv10' bash scripts/train/train_direct.bash
+```
+
+`MODEL` also accepts a full model module name without `.py`; when unset, it
+defaults to `transformer+dense_mix_e3nn_4_correct`.
+
+To train on ZMP inputs with the additional `loss_zmp_response` objective:
+
+```bash
+RHO_INPUT=zmp IF_ZMP_RESPONSE=1 LOSS_MULTIPLIER_ZMP_RESPONSE=1 bash scripts/train/train_direct.bash
+```
+
+Add `MODEL=vv10` to use the VV10-input model with the same ZMP response loss.
+Existing energy, atomic, grid, and force losses remain enabled. The defaults
+remain `RHO_INPUT=dft_post_vv10` and `IF_ZMP_RESPONSE=0`.
+Training archives must contain the ZMP observable-response metadata and
+matching feature sidecars generated with `--zmp_observable_response true`;
+enabling this loss does not generate missing data. If using
+`RHO_INPUT=zmp_vv10`, response data also require `--zmp_response_vv10 true`.
+
 ## Typical workflow
 
 1. Generate or load grid data with the Python entry points in the repo root.
@@ -245,23 +270,24 @@ The explicit post-DFT helper remains available for separate comparisons.
 
 PBE data generation is incomplete. `DataBase` and `DataBaseVV10` currently
 raise `NotImplementedError` for `--baseline pbe`; do not use the PBE generation
-or training instructions below until that support is completed.
+or training instructions below until that support is completed. The details
+below document the intended supplement layout, not a supported workflow.
 
-Pass `--baseline pbe` to `gen_data.py`, retaining the original dataset, basis,
-grid level, and generation configuration. This requires an existing
-`data_<name>.npz` and writes `data_<name>_pbe.npz` without modifying the original
-archive or rerunning CC or ZMP inversion. `--if_continue true` skips an existing
-PBE supplement; `false` replaces only that supplement.
+The planned generator will retain the original dataset, basis, grid level, and
+generation configuration. It is intended to write PBE data to a separate
+`data_<name>_pbe.npz` archive without modifying the original archive or rerunning
+CC or ZMP inversion.
 PBE-specific quantities use the same DFT and ZMP field names as the original
 archive. Supplements generated with earlier PBE-prefixed fields must be
 regenerated.
 
-The supplement contains self-consistent PBE energies, densities, input features,
-energy-density labels and gradients. Training-data generation also evaluates PBE
-at the **saved ZMP density**, with PBE-specific energy/grid/gradient targets and
-optional response data. Shared CC references and ZMP input features remain in
-the original archive, identified by `source_archive`. Evaluation mode writes
-only the self-consistent PBE energy, density, features and reference metadata.
+The planned supplement is intended to contain self-consistent PBE energies,
+densities, input features, energy-density labels and gradients. Training-data
+generation also evaluates PBE at the **saved ZMP density**, with PBE-specific
+energy/grid/gradient targets and optional response data. Shared CC references
+and ZMP input features remain in the original archive, identified by
+`source_archive`. Evaluation mode writes only the self-consistent PBE energy,
+density, features and reference metadata.
 
 ZMP constraint flags retain their normal defaults. Use `--zmp_feature_ov false`
 to omit full OV Jacobians; `--zmp_observable_response false` also disables compact
@@ -269,22 +295,7 @@ response data. PBE response sidecars use the distinct
 `data_<name>_pbe_zmp_*` prefix. Response gaps and projections are recomputed
 from the PBE Fock, not copied from B3LYP. PBE supplements currently exclude VV10.
 
-Train with `--baseline pbe --rho_input dft` or `--baseline pbe --rho_input zmp`.
-The latter can also use `--if_zmp_response true` with PBE response sidecars.
-For the five-channel `transformer+dense_mix_e3nn_4_vv10` model, the
-loader evaluates the VV10 input from the selected PBE or B3LYP density when
-needed. Use `--precision float64`; `--if_grad true` and
-`--if_zmp_response true` include the nonlocal VV10 input derivatives; the
-latter still requires the corresponding ZMP
-response sidecars. Reference energies and sufficient data to reconstruct the
-requested loss targets must be available. Computing these derivatives on CPU
-at load time can be expensive. Model-SCF evaluation raises an error because it
-does not yet construct this VV10 input or its nonlocal potential.
-Every selected system requires its PBE supplement. The baseline is saved in
-the checkpoint and restored for SCF evaluation; new B3LYP checkpoints record
-`b3lyp`, and missing or empty baselines in older checkpoints mean B3LYP. For PBE,
-`modeldict.input_level` is at least six; the neural network retains its
-configured input width.
+PBE baseline training is unavailable until PBE data generation is completed.
 
 PBE checkpoints support `--test_mode post-pbe` (fixed PBE density),
 `post-pbe-nl` (fixed PBE density plus post-SCF VV10),
