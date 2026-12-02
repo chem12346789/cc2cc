@@ -85,9 +85,8 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   response; the learned correction must contribute its explicit derivative,
   Pulay term, and grid response separately. Regenerate archives from the old
   density-fitted baseline to update `e_zmp`, `grad_zmp`, `energy_train`, and
-  `e_post_vv10_zmp`. Training-mode `--if_continue` refreshes only
-  `grad_post_vv10_zmp` in an existing completed archive, without rerunning CC
-  or ZMP inversion.
+  `e_post_vv10_zmp`. For B3LYP, `--if_continue true` skips data generation.
+  Completed training archives are also skipped with `--if_continue false`.
   No dedicated full-pipeline ZMP finite-difference routine is currently implemented.
   Training mode `--rho_input zmp_vv10` uses the ZMP density with the saved
   post-DFT VV10 energy and grid correction; evaluation uses the self-consistent
@@ -153,9 +152,10 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   Sidecar filenames are relative to the dataset directory; keep them together.
   `--zmp_constraint_metadata true --zmp_feature_ov false
   --zmp_observable_response false` includes fixed-reference metadata when
-  generating datasets without the other ZMP constraints. Existing datasets are
-  skipped with `--if_continue true`; regenerating them requires
-  `--if_continue false` and reruns the CC calculation.
+  generating datasets without the other ZMP constraints. An incomplete archive
+  can be finished with `--if_continue false`. To regenerate a completed archive
+  with different constraints, move it and its sidecars to a backup directory
+  first; HF, CC, and DFT are rerun.
   `--zmp_response_block_size` (default 32 centers) bounds transient Jacobian
   blocks, not disk size or model autograd memory. Training with
   `--if_zmp_response true` requires `--rho_input zmp` or `zmp_vv10` and these
@@ -168,7 +168,8 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   before summing the spin response contributions. For `zmp_vv10`, generate
   response data with `--zmp_response_vv10 true`; this adds the post-DFT VV10
   potential to the baseline Fock before constructing the response. Existing
-  archives need regeneration with `--if_continue false`.
+  completed archives and their sidecars must be moved to a backup directory
+  before regeneration with `--if_continue false`.
   Generating constraints alone does not change existing training losses.
 - `--zmp_ov_loss true` is no longer supported and is rejected.
 - `reference/reference_cc.py`: shared CCSD solver settings, CCSD(T) lambda solving,

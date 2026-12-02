@@ -46,12 +46,12 @@ they do not introduce orbital relaxation.
 When `--if_grad 1` is enabled, force loss is included on every training epoch
 for systems with force mappings.
 
-Legacy force-training archives must be regenerated. Running `gen_data.py`
-with `--if_continue 1` in non-evaluation mode refreshes the B3LYP and
+Legacy force-training archives must be regenerated to provide B3LYP and
 B3LYP-D3BJ reference gradients, their difference target, and both DFT/ZMP
-force mappings. Use the original geometry and grid settings. Other stored
-reference data is retained. Archives without weight-response arrays are
-rejected when force training is enabled.
+force mappings. Use the original geometry and grid settings with
+`--if_continue false`. Move any completed archive and its sidecars to a backup
+directory first; otherwise generation skips it. Archives without weight-response
+arrays are rejected when force training is enabled.
 
 Run `python -m scripts.gen_check --train` to check the saved
 DFT/ZMP/SCF-VV10 mapping and weight-response shapes, finite values, translation

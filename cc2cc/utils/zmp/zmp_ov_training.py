@@ -43,8 +43,9 @@ class GaussianOrbitalCache:
         missing = [key for key in required if key not in data]
         if missing:
             raise ValueError(
-                f"{name}: missing ZMP orbital metadata {missing}; regenerate "
-                "the dataset with --if_continue false --zmp_constraint_metadata true."
+                f"{name}: missing ZMP orbital metadata {missing}; move any completed "
+                "archive and its sidecars to a backup directory, then regenerate with "
+                "--if_continue false --zmp_constraint_metadata true."
             )
 
         input_cpu = input_cpu.detach().to(device="cpu")
