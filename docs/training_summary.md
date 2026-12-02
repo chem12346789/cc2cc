@@ -2,11 +2,11 @@
 
 ## Training run summary
 
-This summary retains earlier reported runs except those on the user blacklist. The 14 top-level regular logs modified within 30 days were scanned at 14:46 HKT on 2026-12-02; seven are blacklisted and excluded. The remaining seven eligible recent logs all recorded an epoch greater than 250: four recorded `DONE`, and three had no terminal marker. These are log snapshots, not current process statuses or final results. The historical 16:58 and 17:30 snapshots remain in the tables; links may no longer resolve. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
+This summary retains earlier reported runs except those on the user blacklist. The 12 top-level regular logs modified within 30 days were scanned at 15:55 HKT on 2026-12-02; one is on the user blacklist and was excluded. The four eligible recent logs all recorded an epoch greater than 250: two recorded `DONE`, and two had no terminal marker. These are log snapshots, not current process statuses or final results. The historical 16:58 and 17:30 snapshots remain in the tables; links may no longer resolve. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
 
 ### Run and loss settings
 
-The seven recent eligible runs use the `transformer+dense_mix_e3nn_4_correct` model, `b3lyp`, `gmtkn-def2`, `def2-QZVPPD`, target `tol_delta_grids`, CUDA/float64, AdamW (`lr=3e-4`), cosine warm restarts (`T=160`, multiplier 2, minimum LR `1e-8`), a 2400-epoch limit, and evaluation every 5 epochs. They use `MSELoss` / `L1Loss`, with energy, absolute-grid, atomic, and gradient terms enabled and multipliers 1 / 0.01 / 1 / 1; relative-weight flags are true / false / true / false. ZMP response is disabled; its multiplier and `zmp_ov_loss_multiplier` are 1. All use `append_mol0=9` (10 total occurrences per single-atom item) and `mol0_weighting=4` per occurrence. Per-run evidence appears in each table row. Older retained records remain historical; 3037335 used the `scaled` model suffix.
+The four recent eligible runs use the `transformer+dense_mix_e3nn_4_correct` model, `b3lyp`, `gmtkn-def2`, `def2-QZVPPD`, target `tol_delta_grids`, CUDA/float64, AdamW (`lr=3e-4`), cosine warm restarts (`T=160`, multiplier 2, minimum LR `1e-8`), a 2400-epoch limit, and evaluation every 5 epochs. They use `MSELoss` / `L1Loss`, with energy, absolute-grid, atomic, and gradient terms enabled and multipliers 1 / 0.01 / 1 / 1; relative-weight flags are true / false / true / false. ZMP response is disabled; its multiplier and `zmp_ov_loss_multiplier` are 1. All use `append_mol0=9` (10 total occurrences per single-atom item) and `mol0_weighting=4` per occurrence. Per-run evidence appears in each table row. Older retained records remain historical; 3037335 used the `scaled` model suffix.
 
 | Run | Model | Input | Split | Seed | Train / eval real molecules | Settings evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ The seven recent eligible runs use the `transformer+dense_mix_e3nn_4_correct` mo
 
 ### Effective weighting
 
-For the seven recent eligible runs, printed energy scales range from 0.617 to 5398.218 and nonzero atomic scales from 26.589 to 272327.325. Energy and atomic scales are data-dependent; gradient and absolute-grid scales are constant at 1.000 and 0.010. Counts combine train and evaluation initialization records and precede multiplication by `data_weight`; each run has 30 zero atomic scales. For scale definitions and zero behavior, see current [loss-scale construction](../cc2cc/utils/DataBase.py#L461). Range endpoints appear in [energy minimum](../log/train-377224.log#L1104), [energy maximum](../log/train-377224.log#L373), [atomic minimum](../log/train-377224.log#L1181), and [atomic maximum](../log/train-377224.log#L569).
+For the four recent eligible runs, printed energy scales range from 0.617 to 5398.218 and nonzero atomic scales from 26.589 to 272327.325. Energy and atomic scales are data-dependent; gradient and absolute-grid scales are constant at 1.000 and 0.010. Counts combine train and evaluation initialization records and precede multiplication by `data_weight`; each run has 30 zero atomic scales. For scale definitions and zero behavior, see current [loss-scale construction](../cc2cc/utils/DataBase.py#L461). Range endpoints appear in [energy minimum](../log/train-377224.log#L1104), [energy maximum](../log/train-377224.log#L373), [atomic minimum](../log/train-377224.log#L1181), and [atomic maximum](../log/train-377224.log#L569).
 
 | Run | Energy nonzero / total | Atomic nonzero / total | Example scale |
 | --- | --- | --- | --- |
@@ -46,7 +46,7 @@ Recent-run losses are as printed, without logged units. For the archived 16:58 r
 
 | Run | PID | Status at snapshot | Last epoch: train / eval | Best eval |
 | --- | --- | --- | --- | --- |
-| [3037335](../log/train-3037335.log#L2) | [3037353](../log/train-3037335.log#L68) | Running at 16:58 | 2035: 0.797 / 9.49 ([epoch](../log/train-3037335.log#L1813)) | 4.41 ([best](../log/train-3037335.log#L1513)) |
+| [3037335](../log/train-3037335.log#L2) | [3037353](../log/train-3037335.log#L68) | Finished ([DONE](../log/train-3037335.log#L1911)) | 2400: 6.69 / 16.6 ([epoch](../log/train-3037335.log#L1906)) | 4.41 ([best](../log/train-3037335.log#L1514)) |
 | [377224](../log/train-377224.log#L2) | [377261](../log/train-377224.log#L68) | Finished ([DONE](../log/train-377224.log#L1920)) | 2400: 9.79 / 11.0 ([epoch](../log/train-377224.log#L1915)) | 4.51 ([best](../log/train-377224.log#L1480)) |
 | [2770481](../log/train-2770481.log#L2) | [2770540](../log/train-2770481.log#L1281) | Running | 475: 1.15 / 12.5 ([epoch](../log/train-2770481.log#L1467)) | 5.46 ([best](../log/train-2770481.log#L1444)) |
 | [518279](../log/train-518279.log#L2) | [518367](../log/train-518279.log#L68) | Finished ([DONE](../log/train-518279.log#L1921)) | 2400: 15.0 / 27.2 ([epoch](../log/train-518279.log#L1916)) | 3.73 ([best](../log/train-518279.log#L1712)) |
@@ -54,8 +54,8 @@ Recent-run losses are as printed, without logged units. For the archived 16:58 r
 | [2771196](../log/train-2771196.log#L2) | [2771247](../log/train-2771196.log#L1360) | Running | 450: 1.76 / 6.41 ([epoch](../log/train-2771196.log#L1525)) | 4.71 ([best](../log/train-2771196.log#L1520)) |
 | [378911](../log/train-378911.log#L2) | [378938](../log/train-378911.log#L68) | Finished ([DONE](../log/train-378911.log#L2109)) | 2400: 10.7 / 7.84 ([epoch](../log/train-378911.log#L2104)) | 3.07 ([best](../log/train-378911.log#L1989)) |
 | [486832](../log/train-486832.log#L2) | [515207](../log/train-486832.log#L1453) | Running | 1115: 0.897 / 11.3 ([epoch](../log/train-486832.log#L1800)) | 7.71 ([best](../log/train-486832.log#L1723)) |
-| [3444212](../log/train-3444212.log#L2) | [3444234](../log/train-3444212.log#L68) | Running at 16:58 | 325: 6.14 / 33.8 ([epoch](../log/train-3444212.log#L1721)) | 11.9 ([best](../log/train-3444212.log#L1683)) |
-| [3449770](../log/train-3449770.log#L2) | [3449913](../log/train-3449770.log#L68) | Running at 16:58 | 350: 4.23 / 13.1 ([epoch](../log/train-3449770.log#L1730)) | 8.09 ([best](../log/train-3449770.log#L1689)) |
+| [3444212](../log/train-3444212.log#L2) | [3444234](../log/train-3444212.log#L68) | Running | 980: 1.96 / 8.93 ([epoch](../log/train-3444212.log#L1878)) | 4.60 ([best](../log/train-3444212.log#L1751)) |
+| [3449770](../log/train-3449770.log#L2) | [3449913](../log/train-3449770.log#L68) | Running | 1015: 1.35 / 6.25 ([epoch](../log/train-3449770.log#L1906)) | 4.38 ([best](../log/train-3449770.log#L1899)) |
 | [3362260](../log/train-3362260.log#L2) | [3362273](../log/train-3362260.log#L68) | Finished ([DONE](../log/train-3362260.log#L2494)) | 2400: 8.73 / 7.70 ([epoch](../log/train-3362260.log#L2489)) | 3.29 ([best](../log/train-3362260.log#L2407)) |
 
 ### Diagnostics
@@ -72,7 +72,7 @@ Recent-run losses are as printed, without logged units. For the archived 16:58 r
 ## How to update this file
 
 - Retain existing run entries unless a log is confirmed corrupted. Treat logs identified as corrupted by the user as excluded: remove their runs from all summary tables and related findings, but do not modify or delete the source logs.
-- Blacklist these user-designated logs from future scans and summary updates: `train-486544.log`, `train-482430.log`, `train-2717080.log`, `train-2765168.log`, `train-2760299.log`, `train-481073.log`, and `train-488161.log`. Exclude them even when they match the date or epoch criteria.
+- Blacklist these user-designated logs from future scans and summary updates: `train-486544.log`, `train-482430.log`, `train-2717080.log`, `train-2765168.log`, `train-2760299.log`, `train-481073.log`, `train-488161.log`, and `train-3209615.log`. Exclude them even when they match the date or epoch criteria.
 - For new additions, include a run only after its log records an epoch greater than 250. Do not include lower-epoch or no-epoch runs in the summary tables.
 - Report `Train / eval samples` as real molecule counts, not counts inflated by appended single-atom copies. For logged training counts, subtract `append_mol0` times the number of single-atom systems; e.g., 572 entries with `append_mol0=9` and 55 single-atom systems represent 77 real molecules. Keep eval counts in real molecules as well.
 - For logs not identified by the user, call them corrupted only with objective evidence of damaged or internally inconsistent content that prevents reliable interpretation. Failure, interruption, missing data, unusual metrics, or matching logs alone are not proof of corruption; report them as diagnostics or anomalies.
