@@ -14,8 +14,11 @@ export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-7}"
 # =========================
 # Model and checkpoint
 # =========================
-export MODEL="--model transformer+dense_mix_e3nn_4_correct"
-# export MODEL="--model transformer+dense_mix_e3nn_4_correct_cube5"
+export MODEL="${MODEL:-transformer+dense_mix_e3nn_4_correct}"
+if [ "${MODEL}" = "vv10" ]; then
+	export MODEL="transformer+dense_mix_e3nn_4_vv10"
+fi
+# export MODEL="transformer+dense_mix_e3nn_4_correct_cube5"
 
 # =========================
 # Data and targets
@@ -26,7 +29,7 @@ export BASIS_ARGS="def2-QZVPPD"
 # export RHO_INPUT="dft"
 # export RHO_INPUT="dft_scf_vv10"
 # Post-DFT VV10 was previously named dft_vv10.
-export RHO_INPUT="dft_post_vv10"
+export RHO_INPUT="${RHO_INPUT:-dft_post_vv10}"
 # export RHO_INPUT="zmp"
 # export RHO_INPUT="zmp_vv10"
 
@@ -43,6 +46,8 @@ export OUTPUT_ARG="--output_target tol_delta_grids"
 export IF_ATOMIC=1
 export IF_GRAD=1
 export IF_ABS=1
+export IF_ZMP_RESPONSE="${IF_ZMP_RESPONSE:-0}"
+export LOSS_MULTIPLIER_ZMP_RESPONSE="${LOSS_MULTIPLIER_ZMP_RESPONSE:-1}"
 
 export ENE_ARG="--loss_multiplier_ene 1 --if_relative_weight_ene 1"
 export ATOMIC_ARG="--loss_multiplier_atomic 1 --if_relative_weight_atomic 1 --if_atomic ${IF_ATOMIC}"
@@ -113,7 +118,7 @@ train_run() {
 
 	local train_args=(
 		${DISTRIBUTED}
-		${MODEL}
+		--model "${MODEL}"
 		${LOAD_MODEL_ARGS}
 		--save_dir "atom-${PID_THIS_RUN}"
 		--seed "${SEED}"
@@ -137,10 +142,14 @@ train_run() {
 		${GRAD_ARG}
 		${ATOMIC_ARG}
 		${ABS_ARG}
+		--if_zmp_response "${IF_ZMP_RESPONSE}"
+		--loss_multiplier_zmp_response "${LOSS_MULTIPLIER_ZMP_RESPONSE}"
 	)
 
 	echo "Training run ${PID_THIS_RUN}"
 	echo "Model: ${MODEL}"
+	echo "Rho input: ${RHO_INPUT}"
+	echo "ZMP response loss: ${IF_ZMP_RESPONSE}, multiplier: ${LOSS_MULTIPLIER_ZMP_RESPONSE}"
 	echo "CUDA_VISIBLE_DEVICES: ${CUDA_VISIBLE_DEVICES}"
 	echo "LR: ${LEARNING_RATE}"
 	echo "Cosine eta_min ratio (--cosine_eta_min): ${COSINE_ETA_MIN_RATIO}"
@@ -150,6 +159,48 @@ train_run() {
 	echo "Seed: ${SEED}"
 	echo "Epoch limit: ${EPOCH}"
 	echo "Split config: ${SPLIT_CONFIG}"
+
+	# Serialize runs sharing this log directory so their CUDA markers cannot deadlock.
+	echo "Waiting for launcher lock on GPU ${CUDA_VISIBLE_DEVICES}..."
+	exec 9>"${LOG_DIR}/gpu-${CUDA_VISIBLE_DEVICES}.lock"
+	flock 9
+
+	"${PYTHON_PATH}" -u - <<'PY'
+import os
+import subprocess
+import time
+
+import torch
+
+gpu = os.environ["CUDA_VISIBLE_DEVICES"]
+pid = os.getpid()
+# Keep a tiny CUDA allocation alive so the pending run is visible in nvidia-smi.
+marker = torch.ones(1, dtype=torch.float64, device="cuda:0")
+marker.add_(1)
+torch.cuda.synchronize(device="cuda:0")
+print(f"GPU {gpu}: waiting with CUDA marker PID {pid} (not an exclusive reservation).")
+
+while True:
+    result = subprocess.run(
+        [
+            "nvidia-smi",
+            f"--id={gpu}",
+            "--query-compute-apps=pid",
+            "--format=csv,noheader,nounits",
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    other_pids = {
+        int(line.strip()) for line in result.stdout.splitlines() if line.strip()
+    } - {pid}
+    if not other_pids:
+        print(f"GPU {gpu}: no other compute processes; releasing marker and starting training.")
+        break
+    print(f"GPU {gpu}: occupied by PIDs {sorted(other_pids)}; checking again in 60 seconds.")
+    time.sleep(60)
+PY
 
 	# OMP_WAIT_POLICY=PASSIVE numactl --cpunodebind=${NUMA_NODE} --memnodebind=${NUMA_NODE} ${TORCHRUN_PATH} train.py "${train_args[@]}"
 	OMP_WAIT_POLICY=PASSIVE numactl --cpunodebind=${NUMA_NODE} --preferred=${NUMA_NODE} ${TORCHRUN_PATH} train.py "${train_args[@]}"

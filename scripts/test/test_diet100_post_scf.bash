@@ -5,7 +5,7 @@
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
 #SBATCH --time=2400:00:00
-#SBATCH -a [0-40]%3
+#SBATCH -a 0-7,9-40%3
 #SBATCH -J validate-diet100
 #SBATCH -o log/detail/test-diet100-%A-%a.log
 
@@ -14,8 +14,12 @@ source "${SCRIPT_DIR}/__lib__/runtime.sh"
 source "${SCRIPT_DIR}/__lib__/test_job.sh"
 
 case "${MODEL_INDEX:-0}" in
-    (0) export load_model_args="--load atom-377224 --load_epoch 2395" ;;
-    # (1) export load_model_args="--load atom-518279 --load_epoch 2395" ;;
+    (0) export load_model_args="--load atom-377224 --load_epoch 2395 --test_mode post-b3lyp" ;;
+    (1) export load_model_args="--load atom-518279 --load_epoch 2395 --test_mode post-b3lyp" ;;
+    (2) export load_model_args="--load atom-377929 --load_epoch 2395 --test_mode post-b3lyp" ;;
+    (3) export load_model_args="--load atom-378911 --load_epoch 2395 --test_mode post-b3lyp" ;;
+    (4) export load_model_args="--load atom-3362260 --load_epoch 2375 --test_mode post-b3lyp" ;;
+    (*) echo "Unknown MODEL_INDEX: ${MODEL_INDEX}" >&2; exit 1 ;;
 esac
 
 export if_continue_args=0
@@ -27,7 +31,7 @@ export DFT2CC_MAX_GPU_JK_NAO=3500
 export DFT2CC_PROFILE_XC=1
 
 export basis_args="${basis_args:-def2-QZVP(D)}"
-select_molecule_profile gmtkn55-diet100
+select_molecule_profile gmtkn55-diet100 || exit $?
 
 setup_gpu_test_job 256000 40000
 # Arguments: PySCF memory (MiB); minimum free GPU memory (MiB).

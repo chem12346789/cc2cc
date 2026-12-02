@@ -9,17 +9,11 @@ source "${SCRIPT_DIR}/__lib__/runtime.sh"
 export basis_args="${basis_args:-def2-QZVP(D)}"
 # Entries: model:epoch:energy_column (e.g. atom-dft:1000:post_scf_vv10_ene).
 export model_load_epoch_pairs=(
-    "atom-dft:1000:scf_d3bj_ene:B3LYP"
-    "atom-82794:1115:scf_d3bj_ene:best before"
-    "atom-82794:2395:scf_d3bj_ene:best before"
-    "atom-82794:4940:scf_d3bj_ene:best before"
-    "atom-82794:10005:scf_d3bj_ene:best before"
-    # ==================================================
-    "atom-2725898:2395:scf_d3bj_ene:vv10 seed 1 541"
-    "atom-377224:2395:scf_d3bj_ene:vv10 seed 0 572"
-    "atom-518279:2395:scf_d3bj_ene:vv10 seed 2 572"
-    "atom-377929:2395:scf_d3bj_ene:vv10 seed 0 579"
-    "atom-378911:2395:scf_d3bj_ene:vv10 seed 0 586"
+    "atom-377224-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 572"
+    "atom-518279-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 2 572"
+    "atom-377929-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 579"
+    "atom-378911-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 586"
+    "atom-3362260-post-b3lyp:2375:scf_d3bj_ene:vv10 seed 0 621"
     # "atom-2751839:2395:scf_d3bj_ene:zmp"
     # ==================================================
     # "atom-3259973:2395:scf_d3bj_ene:vv10"

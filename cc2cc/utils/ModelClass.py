@@ -9,9 +9,7 @@ from torch.nn.parallel import DistributedDataParallel
 
 from cc2cc.utils.DataBase import DataBase
 from cc2cc.utils.DataBaseVV10 import DataBaseVV10
-from cc2cc.utils.helper.runtime.env_var import (
-    CHECKPOINTS_PATH, CUBE_MIDDLE, EDGE_SIZE, MAIN_PATH,
-)
+from cc2cc.utils.helper.runtime.env_var import CHECKPOINTS_PATH, MAIN_PATH
 from cc2cc.utils.helper.model.compilation import maybe_compile_model
 from cc2cc.utils.helper.model.data_record import DataRecordList, TORCH_LIST
 from cc2cc.utils.helper.model.data_processing import process_grad2force, process_input
@@ -220,7 +218,8 @@ class ModelClass:
             if isinstance(self.model, DistributedDataParallel)
             else self.model
         )
-        input_ = input_[:, :model.input_level]
+        if not getattr(model, "requires_vv10_input", False):
+            input_ = input_[:, :model.input_level]
         if model.before_weight:
             input_ = torch.einsum("p...,pi->p...", input_, weight)
         output = self.model(input_)
@@ -246,7 +245,12 @@ class ModelClass:
             inputs=(batch["input"], batch["weight"]),
             create_graph=True,
         )
-        force = torch.einsum("piC,piCx->x", density_derivative, batch["grad2force"])
+        if density_derivative.ndim == 2 and batch["grad2force"].ndim == 3:
+            force = torch.einsum("pf,pfx->x", density_derivative, batch["grad2force"])
+        else:
+            force = torch.einsum(
+                "piC,piCx->x", density_derivative, batch["grad2force"]
+            )
         force = force + torch.einsum(
             "p,px->x",
             weight_derivative.reshape(-1),
@@ -264,7 +268,18 @@ class ModelClass:
             inputs=batch["input"],
             create_graph=True,
         )[0].to(device=self.device, dtype=torch.float64)
-        if input_derivative.ndim == 2:
+        model = (
+            self.model.module
+            if isinstance(self.model, DistributedDataParallel)
+            else self.model
+        )
+        vv10_derivative = None
+        if getattr(model, "requires_vv10_input", False):
+            vv10_derivative = input_derivative[:, -1]
+            input_derivative = input_derivative[:, :-1].reshape(
+                -1, model.cube_input_level, model.cube_size
+            )
+        elif input_derivative.ndim == 2:
             input_derivative = input_derivative.unsqueeze(2)
 
         prediction = batch["zmp_response_reference"].clone()
@@ -276,6 +291,8 @@ class ModelClass:
         while f"zmp_response_features_s{spin}" in batch:
             features = batch[f"zmp_response_features_s{spin}"]
             vv10_features = batch.get(f"zmp_response_vv10_features_s{spin}")
+            if vv10_features is not None and vv10_derivative is None:
+                raise ValueError("VV10 response features require a VV10-input model.")
             model_coeff = torch.zeros_like(
                 batch[f"zmp_response_baseline_s{spin}"],
                 dtype=torch.float64,
@@ -299,10 +316,9 @@ class ModelClass:
                         dtype=torch.float64,
                         device=self.device,
                     )
-                    center = CUBE_MIDDLE * (EDGE_SIZE**2 + EDGE_SIZE + 1)
                     model_coeff = model_coeff + torch.einsum(
                         "p,pk->k",
-                        input_derivative[start:stop, 4, center],
+                        vv10_derivative[start:stop],
                         vv10_block,
                     )
             model_coefficients.append(model_coeff)
