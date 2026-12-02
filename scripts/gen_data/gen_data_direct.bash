@@ -21,7 +21,7 @@ export DATASET="gmtkn-def2"
 export basis_args="def2-QZVPPD"
 export MD_NUMBER=0
 export IF_CONTINUE=0
-export IF_EVAL=0
+export IF_EVAL=1
 
 # Slurm array task
 export MP_TOTAL="${SLURM_ARRAY_TASK_COUNT:?Submit this script as a Slurm array}"
