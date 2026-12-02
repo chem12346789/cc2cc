@@ -77,25 +77,8 @@ if [[ -n $SSH_CONNECTION ]]; then
         ;;
     esac
 else
-    echo backup test
-    run_rsync -Pauv "hkqai:${workspace}/data/test/" "${backup}/data/test"
-    run_rsync -Pauv "dgx1:${workspace}/data/test/" "${backup}/data/test"
-    run_rsync -Pauv "${backup}/data/test/" "hkqai:${workspace}/data/test"
-    run_rsync -Pauv "${backup}/data/test/" "dgx1:${workspace}/data/test"
-
-    echo backup checkpoints
-    run_rsync "${checkpoint_options[@]}" "hkqai:${workspace}/checkpoints/" "${backup}/checkpoints"
-    run_rsync "${checkpoint_options[@]}" "dgx1:${workspace}/checkpoints/" "${backup}/checkpoints"
-    run_rsync "${checkpoint_options[@]}" "${backup}/checkpoints/" "hkqai:${workspace}/checkpoints"
-    run_rsync "${checkpoint_options[@]}" "${backup}/checkpoints/" "dgx1:${workspace}/checkpoints"
-
-    # echo backup grids_dft
-
+    echo backup grids_dft
     echo "Directory ~/workspace/2025.1/data/grids_dft exists. Proceeding with rsync."
     run_rsync -Pauv "dgx1:${workspace}/data/grids_dft/" "${backup}/data/grids_dft"
     run_rsync -Pauv "hkqai:${workspace}/data/grids_dft/" "${backup}/data/grids_dft"
-    run_rsync -Pauv "dgx1:${workspace}/data/grids_dft/" "${local_grids_dft}"
-    run_rsync -Pauv "hkqai:${workspace}/data/grids_dft/" "${local_grids_dft}"
-    run_rsync -Pauv "${backup}/data/grids_dft/" "dgx1:${workspace}/data/grids_dft"
-    run_rsync -Pauv "${backup}/data/grids_dft/" "hkqai:${workspace}/data/grids_dft"
 fi
