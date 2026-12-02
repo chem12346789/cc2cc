@@ -1,9 +1,10 @@
 workspace=/home/chenzihao/workspace/cc2cc_test5
 backup=~/workspace/2025.1
+local_grids_dft=/home/dhem/workspace/2025.1/data/grids_dft
 checkpoint_options=(-Pauv --exclude 'trash' --exclude 'backup' --exclude 'saved')
 
 run_rsync() {
-    rsync "$@" > /dev/null
+    rsync "$@"
 }
 
 if [[ -n $SSH_CONNECTION ]]; then
@@ -93,6 +94,8 @@ else
     echo "Directory ~/workspace/2025.1/data/grids_dft exists. Proceeding with rsync."
     run_rsync -Pauv "dgx1:${workspace}/data/grids_dft/" "${backup}/data/grids_dft"
     run_rsync -Pauv "hkqai:${workspace}/data/grids_dft/" "${backup}/data/grids_dft"
+    run_rsync -Pauv "dgx1:${workspace}/data/grids_dft/" "${local_grids_dft}"
+    run_rsync -Pauv "hkqai:${workspace}/data/grids_dft/" "${local_grids_dft}"
     run_rsync -Pauv "${backup}/data/grids_dft/" "dgx1:${workspace}/data/grids_dft"
     run_rsync -Pauv "${backup}/data/grids_dft/" "hkqai:${workspace}/data/grids_dft"
 fi
