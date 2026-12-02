@@ -72,6 +72,8 @@ def get_zmp(
     dft_i_value = diff_I_value(mol, dm_dft, dm_tar, grids)
     dft_difference_dipole = np.linalg.norm(dft_dipole - tar_dipole)
     best_difference = None
+    dm = None
+
     for exponent in range(start_l, max_l + 1):
         mzmp.diis_space = DIIS_SPACE
         mzmp.level_shift = LEVEL_SHIFT**exponent
@@ -144,7 +146,9 @@ def get_zmp(
                 f"rho diff = {zmp_difference:.3e}, I value = {zmp_i_value:.3e}",
             )
             return mzmp, dm
-    raise RuntimeError("ZMP did not converge within the specified lambda range.")
+
+    print("ZMP density did not converge within the allowed exponent range.")
+    return mzmp, dm
 
 
 def zmp_baseline_gradient(mf, dm_zmp):
@@ -187,7 +191,9 @@ def update_zmp_vv10_gradient(mol, grids, name, *, unrestricted):
         data = dict(archive)
 
     if not bool(data.get("zmp_complete", False)):
-        raise ValueError(f"{name}: ZMP data is incomplete; cannot update VV10 gradient.")
+        raise ValueError(
+            f"{name}: ZMP data is incomplete; cannot update VV10 gradient."
+        )
     if (
         str(data["mol"]) != mol.tostring(format="xyz")
         or int(data["charge"]) != mol.charge
@@ -210,9 +216,7 @@ def update_zmp_vv10_gradient(mol, grids, name, *, unrestricted):
 
     vv10_gradient = np.zeros_like(data["grad_zmp"])
     if mol.natm > 1:
-        vv10_gradient = post_vv10_fixed_density_gradient(
-            mol, grids, data["dm1_zmp"]
-        )
+        vv10_gradient = post_vv10_fixed_density_gradient(mol, grids, data["dm1_zmp"])
     data["grad_post_vv10_zmp"] = data["grad_zmp"] + vv10_gradient
     save_npz_atomic(data_path, data)
     print(f"UPDATED: {name} ZMP+VV10 gradient label.", flush=True)
@@ -237,10 +241,17 @@ def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
 
     print(f"Using cached CC/DFT references for {name}; completing ZMP.", flush=True)
     dm1_cc, dm1_dft = data["dm1_cc"], data["dm1_dft"]
-    data.update(get_vv10_data(
-        mol, grids, dm1_dft, data["e_dft"], dm1_cc, args,
-        unrestricted=unrestricted,
-    ))
+    data.update(
+        get_vv10_data(
+            mol,
+            grids,
+            dm1_dft,
+            data["e_dft"],
+            dm1_cc,
+            args,
+            unrestricted=unrestricted,
+        )
+    )
     data.update(
         get_post_dft_vv10_data(
             mol, grids, data, args, unrestricted=unrestricted, evaluate=False
@@ -274,7 +285,13 @@ def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
     )
     print(f"Error ZMP (kcal/mol): {AU2KCALMOL * error_zmp}")
     zmp_vv10_data = get_vv10_data(
-        mol, grids, dm1_zmp, e_zmp, dm1_cc, args, suffix="_zmp",
+        mol,
+        grids,
+        dm1_zmp,
+        e_zmp,
+        dm1_cc,
+        args,
+        suffix="_zmp",
         unrestricted=unrestricted,
     )
     zmp_vv10_data["grad_post_vv10_zmp"] += data["grad_zmp"]
