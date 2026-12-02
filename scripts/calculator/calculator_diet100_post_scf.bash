@@ -9,12 +9,12 @@ source "${SCRIPT_DIR}/__lib__/runtime.sh"
 export basis_args="${basis_args:-def2-QZVP(D)}"
 # Entries: model:epoch:energy_column (e.g. atom-dft:1000:post_scf_vv10_ene).
 export model_load_epoch_pairs=(
-    "atom-377224-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 572"
-    "atom-518279-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 2 572"
-    "atom-377929-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 579"
-    "atom-378911-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 586"
-    "atom-3362260-post-b3lyp:2375:scf_d3bj_ene:vv10 seed 0 621"
-    "atom-3037335-post-b3lyp:2395:scf_d3bj_ene:vv10 scaled seed 0 572"
+    "atom-377224-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 77"
+    "atom-518279-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 2 77"
+    "atom-377929-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 84"
+    "atom-378911-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 91"
+    "atom-3362260-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 126"
+    "atom-3037335-post-b3lyp:2395:scf_d3bj_ene:vv10 scaled seed 0 77"
     # "atom-2751839:2395:scf_d3bj_ene:zmp"
     # ==================================================
     # "atom-3259973:2395:scf_d3bj_ene:vv10"
@@ -50,10 +50,27 @@ find log -type f -mtime +4 -name "*.out" -exec rm -f {} \;
 # clean up empty folders in log folder
 find log -type d -empty -delete
 
-header_format='| %-12s | %8s | %8s | %9s | %-9s | %-9s | %-13s | %-13s |\n'
-table_format='| %-12s | %8s | %8.2f | %9s | %-9s | %-9s | %-13s | %-13s |\n'
+model_width=12
+epoch_width=8
+dispersion_width=13
+note_width=13
+for pair in "${model_load_epoch_pairs[@]}"; do
+    IFS=: read -r model_load load_epoch energy_column note <<< "$pair"
+    model="${model_load#atom-}"
+    ((${#model} > model_width)) && model_width=${#model}
+    ((${#load_epoch} > epoch_width)) && epoch_width=${#load_epoch}
+    ((${#energy_column} > dispersion_width)) && dispersion_width=${#energy_column}
+    ((${#note} > note_width)) && note_width=${#note}
+done
+header_format="| %-${model_width}s | %${epoch_width}s | %8s | %9s | %-9s | %-9s | %-${dispersion_width}s | %-${note_width}s |\n"
+table_format="| %-${model_width}s | %${epoch_width}s | %8.2f | %9s | %-9s | %-9s | %-${dispersion_width}s | %-${note_width}s |\n"
 printf "$header_format" 'Model' 'Epoch' 'AI' 'Corrected' 'Processed' 'Converged' 'Dispersion' 'Note'
-printf '%s\n' '|--------------|----------|----------|-----------|-----------|-----------|---------------|---------------|'
+printf '|'
+for width in "$model_width" "$epoch_width" 8 9 9 9 "$dispersion_width" "$note_width"; do
+    printf -v separator '%*s' "$((width + 2))" ''
+    printf '%s|' "${separator// /-}"
+done
+printf '\n'
 find_messages=()
 for pair in "${model_load_epoch_pairs[@]}"; do
     IFS=: read -r model_load load_epoch energy_column note <<< "$pair"

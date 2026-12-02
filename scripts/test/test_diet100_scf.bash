@@ -14,16 +14,16 @@ source "${SCRIPT_DIR}/__lib__/runtime.sh"
 source "${SCRIPT_DIR}/__lib__/test_job.sh"
 
 case "${MODEL_INDEX:-0}" in
-    (0) export load_model_args="--load atom-2725898 --load_epoch 2395" ;;
-    (1) export load_model_args="--load atom-377224 --load_epoch 2395" ;;
-    (2) export load_model_args="--load atom-518279 --load_epoch 2395" ;;
-    (3) export load_model_args="--load atom-377929 --load_epoch 2395" ;;
-    (4) export load_model_args="--load atom-378911 --load_epoch 2395" ;;
-    (5) export load_model_args="--load atom-3362260 --load_epoch 2375" ;;
+    # (0) export load_model_args="--load atom-2725898 --load_epoch 2395" ;;
+    # (1) export load_model_args="--load atom-377224 --load_epoch 2395" ;;
+    # (2) export load_model_args="--load atom-518279 --load_epoch 2395" ;;
+    # (3) export load_model_args="--load atom-377929 --load_epoch 2395" ;;
+    # (4) export load_model_args="--load atom-378911 --load_epoch 2395" ;;
+    (5) export load_model_args="--load atom-3362260 --load_epoch 2395" ;;
     (6) export load_model_args="--load atom-3037335 --load_epoch 2395" ;;
 esac
 
-export if_continue_args=0
+export if_continue_args=1
 export IF_GRAD=0
 export name_mol_reverse=0
 export DATASET="gmtkn-diet100-def2"

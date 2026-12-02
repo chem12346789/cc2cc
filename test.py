@@ -183,9 +183,7 @@ def main():
             )
 
     print_computer_info(args.device)
-    modeldict = ModelClass(args)
-    modeldict.init_model(init_train=False)
-    modeldict.model.eval()
+    modeldict = None
 
     data_record = DataRecord(
         build_record_path(args),
@@ -213,6 +211,10 @@ def main():
                 continue
 
             print(f"\n\n\n{'-' * 80}\nRUN: {name}\n{'-' * 80}", flush=True)
+            if modeldict is None:
+                modeldict = ModelClass(args)
+                modeldict.init_model(init_train=False)
+                modeldict.model.eval()
             _run_one(
                 mol,
                 name,
