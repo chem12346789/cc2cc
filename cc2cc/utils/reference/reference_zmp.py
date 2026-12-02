@@ -222,8 +222,7 @@ def update_zmp_vv10_gradient(mol, grids, name, *, unrestricted):
     print(f"UPDATED: {name} ZMP+VV10 gradient label.", flush=True)
 
 
-def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
-    """Append ZMP data without discarding the cached CC/DFT references on failure."""
+def _validate_cached_reference(mol, grids, name, data, *, unrestricted):
     if (
         str(data["mol"]) != mol.tostring(format="xyz")
         or int(data["charge"]) != mol.charge
@@ -238,6 +237,11 @@ def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
             data[key], getattr(grids, key), rtol=0, atol=1e-12
         ):
             raise ValueError(f"{name}: cached CC reference grid differs.")
+
+
+def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
+    """Append ZMP data without discarding the cached CC/DFT references on failure."""
+    _validate_cached_reference(mol, grids, name, data, unrestricted=unrestricted)
 
     print(f"Using cached CC/DFT references for {name}; completing ZMP.", flush=True)
     dm1_cc, dm1_dft = data["dm1_cc"], data["dm1_dft"]

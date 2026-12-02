@@ -17,6 +17,7 @@ from cc2cc.utils.reference.reference_vv10 import (
     get_vv10_data,
 )
 from cc2cc.utils.reference.reference_zmp import (
+    _validate_cached_reference,
     complete_zmp_data,
     update_zmp_vv10_gradient,
 )
@@ -88,9 +89,15 @@ def _generate_evaluation_data(mol, grids, name, args, *, unrestricted):
 
 def _generate_training_data(mol, grids, name, args, *, unrestricted, cached_data=None):
     if cached_data is not None:
-        complete_zmp_data(
-            mol, grids, name, args, cached_data, unrestricted=unrestricted
-        )
+        if bool(cached_data.get("zmp_complete", False)):
+            _validate_cached_reference(
+                mol, grids, name, cached_data, unrestricted=unrestricted
+            )
+            print(f"SKIP: {name} ZMP data already complete.", flush=True)
+        else:
+            complete_zmp_data(
+                mol, grids, name, args, cached_data, unrestricted=unrestricted
+            )
         return
 
     data_dict, mf = hf_reference(

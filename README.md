@@ -155,13 +155,13 @@ training (`--baseline b3lyp --rho_input dft`); it must not be used for ZMP train
 Only successful completion of all ZMP labels and response sidecars replaces the
 archive with `zmp_complete=true`. Divergence or failure to meet the ZMP
 convergence criteria raises an error without saving ZMP results.
-In training mode, `--if_continue true`
-refreshes the `grad_post_vv10_zmp` label in an existing completed archive,
-without rerunning CC or ZMP generation. It requires the original molecule and
-grid settings; evaluation-mode continuation is not supported.
-With `--if_continue false`, a training run reuses an existing CC/DFT archive
-and reruns ZMP, whether its previous ZMP stage completed or not. If no archive
-exists, it generates the HF, CC, and DFT references first.
+For B3LYP, `--if_continue true` skips data generation. With
+`--if_continue false`, a training run skips completed ZMP archives and reuses
+an incomplete CC/DFT archive to finish ZMP. Archives without `zmp_complete` are
+treated as incomplete. If no archive exists, it generates the HF, CC, and DFT
+references first. To regenerate a completed archive, including with different
+optional ZMP outputs, move it and its sidecars to a backup directory first; all
+references are then recomputed.
 
 ### CC archive fields
 
@@ -244,10 +244,9 @@ energy, grid, and force targets subtract the DFT/ZMP baseline without a VV10
 correction. For `dft_scf_vv10`, the baseline is evaluated at the SCF-VV10
 density with its VV10 contribution removed. The loader retains VV10 as an
 input feature. The two options replace `dft_vv10`. Regenerate existing archives
-before using them: training completion with `--if_continue false` refreshes
-both sets of VV10 fields, and
-evaluation archives must also contain the post-DFT fields. Evaluation omits
-post-DFT gradients.
+before using them: completing an incomplete training archive refreshes both
+sets of VV10 fields, and evaluation archives must also contain the post-DFT
+fields. Evaluation omits post-DFT gradients.
 The `"_zmp"` suffix remains a post-DFT correction at the fixed ZMP density,
 including `grad_post_vv10_zmp`; it does not run SCF-VV10 or finite differences.
 The explicit post-DFT helper remains available for separate comparisons.
