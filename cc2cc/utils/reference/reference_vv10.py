@@ -179,8 +179,14 @@ def post_vv10_fixed_density_gradient(mol, nlcgrids, dm):
 def get_scf_dft_vv10_data(mol, grids, data, args, *, unrestricted, evaluate):
     """Compute SCF-VV10 data starting from the cached B3LYP density."""
     return get_vv10_data(
-        mol, grids, data["dm1_dft"], data["e_dft"], data.get("dm1_cc"), args,
-        evaluate=evaluate, unrestricted=unrestricted,
+        mol,
+        grids,
+        data["dm1_dft"],
+        data["e_dft"],
+        data.get("dm1_cc"),
+        args,
+        evaluate=evaluate,
+        unrestricted=unrestricted,
     )
 
 
@@ -192,6 +198,7 @@ def get_post_dft_vv10_data(mol, grids, data, args, *, unrestricted, evaluate):
         mf_dft = dft_class(mol, xc="b3lyp")
         mf_dft.conv_tol = 1e-12
         mf_dft.max_cycle = 200
+        mf_dft.verbose = 4
         # Match the grid pruning used for the original B3LYP reference.
         mf_dft.initialize_grids(mol, data["dm1_hf"])
         mf_dft.kernel(dm0=data["dm1_dft"])
