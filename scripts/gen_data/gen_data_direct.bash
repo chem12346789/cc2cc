@@ -20,7 +20,7 @@ export DATASET="gmtkn-def2"
 export basis_args="def2-QZVPPD"
 export MD_NUMBER=0
 export IF_CONTINUE=0
-export IF_EVAL=1
+export IF_EVAL=0
 
 # Slurm array task
 export MP_TOTAL="${SLURM_ARRAY_TASK_COUNT:?Submit this script as a Slurm array}"
@@ -35,7 +35,7 @@ export DFT2CC_CUBE_USE=3
 export PYSCF_TMPDIR=~/raid/tmp
 
 # Resource limits
-export NUMBER_OF_THREADS=32
+export NUMBER_OF_THREADS=64
 export PYSCF_MAX_MEMORY=120000
 export OMP_NUM_THREADS=${NUMBER_OF_THREADS}
 export MKL_NUM_THREADS=${NUMBER_OF_THREADS}
@@ -46,13 +46,8 @@ export BLIS_NUM_THREADS=${NUMBER_OF_THREADS}
 export OMP_WAIT_POLICY=PASSIVE
 
 # Output directories
-export DFT2CC_DATA_DIR="grids_dft_check"
+export DFT2CC_DATA_DIR="grids_dft_response"
 mkdir -p log
-data_dir="${DFT2CC_MAIN_PATH:-.}/data/${DFT2CC_DATA_DIR}"
-if ! mkdir "${data_dir}"; then
-    printf 'Error: cannot create new output directory %s; existing directories are not reused.\n' "${data_dir}" >&2
-    exit 1
-fi
 
 # Run generation
 log_file="log/gen_data-${PID_THIS_RUN}-${MP_NUMBER}.log"
