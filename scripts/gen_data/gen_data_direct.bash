@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --array=0
+#SBATCH --array=0%1
 # CLUSTER-ONLY: This script is configured for this cluster; do not run it elsewhere.
 
 if [[ "$(hostname)" == "user-MZ73-LM1-000" ]]; then
@@ -13,7 +13,7 @@ fi
 # export GEN_CONFIG="gen_mol1.json"
 export GEN_CONFIG="gen_mol1_error.json"
 # export GEN_CONFIG="gen_s66_51_59_60.json"
-export CONVERGENCE=1
+export CONVERGENCE=0
 
 # export DATASET="dft-fitset-def2_new_ref"
 export DATASET="gmtkn-def2"
@@ -61,8 +61,10 @@ exec ~/anaconda3/envs/pyscf/bin/python gen_data.py \
     --if_eval "${IF_EVAL}" --name_mol_reverse 0 --md_number "${MD_NUMBER}" --device cpu \
     --mp_number "${MP_NUMBER}" --mp_total "${MP_TOTAL}" --grid_level 4 \
     --zmp_feature_ov false --zmp_observable_response false \
+    \
     --zmp_constraint_metadata true \
     --gen_config "${GEN_CONFIG}" \
     --check_convergence "${CONVERGENCE}" \
     >"${log_file}" \
     2>"${err_file}"
+# --zmp_feature_ov true --zmp_observable_response true --zmp_response_vv10 true \

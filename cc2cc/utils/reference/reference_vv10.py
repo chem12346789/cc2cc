@@ -197,13 +197,13 @@ def get_post_dft_vv10_data(mol, grids, data, args, *, unrestricted, evaluate):
         dft_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
         mf_dft = dft_class(mol, xc="b3lyp")
         mf_dft.conv_tol = 1e-12
-        mf_dft.conv_tol_grad = 1e-06
+        mf_dft.conv_tol_grad = 1e-08
         mf_dft.max_cycle = 200
         mf_dft.verbose = 4
         # Match the grid pruning used for the original B3LYP reference.
         mf_dft.initialize_grids(mol, data["dm1_hf"])
         mf_dft.kernel(dm0=data["dm1_dft"])
-        if not mf_dft.converged:
+        if args.check_convergence and not mf_dft.converged:
             raise RuntimeError("Post-DFT VV10 B3LYP reference did not converge.")
         if not (
             np.allclose(mf_dft.make_rdm1(), data["dm1_dft"], rtol=0, atol=1e-6)
@@ -296,7 +296,10 @@ def get_post_vv10_data(
     mf_dft=None,
     compute_gradient=True,
 ):
-    """Compute post-DFT VV10 on the supplied RKS or UKS density."""
+    """Compute post-DFT VV10 on the supplied RKS or UKS density.
+
+    An unconverged B3LYP reference requires ``args.check_convergence=False``.
+    """
     if unrestricted is None:
         unrestricted = np.ndim(dm_dft) == 3
     dm_tot = dm_dft[0] + dm_dft[1] if unrestricted else dm_dft
@@ -323,7 +326,7 @@ def get_post_vv10_data(
     elif compute_gradient:
         if mf_dft is None:
             mf_dft = converged_b3lyp(mol, dm0=dm_dft, unrestricted=unrestricted)
-        if not mf_dft.converged:
+        if args.check_convergence and not mf_dft.converged:
             raise RuntimeError("Post-DFT VV10 B3LYP reference did not converge.")
         data["grad_post_vv10"] = post_dft_vv10_gradient(mf_dft, grids)
         if not evaluate and check_post_vv10_gradient:

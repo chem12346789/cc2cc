@@ -109,6 +109,9 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   native `_DFHF` mixin, as its dynamically generated DFRKS/DFUKS classes do.
   Their DIIS extrapolation uses all available Fock/error pairs, up to the
   configured `diis_space`; history starts on the second SCF cycle.
+  Both solvers retain the generalized eigensolver path even for singular Fock
+  matrices or zero input densities; numerical failures propagate rather than
+  replacing orbitals with zeros and allowing false convergence.
   Both Coulomb J and exchange K in the inversion use the standard
   `.density_fit()` auxiliary basis and shared `with_df` object. Dataset
   baseline energies and gradients instead use the non-density-fitted reference.
