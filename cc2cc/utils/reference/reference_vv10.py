@@ -66,13 +66,15 @@ def _gga_potential_grid_response(mf):
         for start in range(0, len(weights), pyscf.dft.numint.BLKSIZE * 8):
             stop = start + pyscf.dft.numint.BLKSIZE * 8
             ao = ni.eval_ao(mol, coords[start:stop], deriv=2)
-            dao = np.stack([
-                ao[[axis + 1, *second_derivatives[axis]]] for axis in range(3)
-            ])
-            rho = np.array([
-                ni.eval_rho(mol, ao[:4], density, xctype="GGA", hermi=1)
-                for density in dms
-            ])
+            dao = np.stack(
+                [ao[[axis + 1, *second_derivatives[axis]]] for axis in range(3)]
+            )
+            rho = np.array(
+                [
+                    ni.eval_rho(mol, ao[:4], density, xctype="GGA", hermi=1)
+                    for density in dms
+                ]
+            )
             xc_rho = rho[0] if dm.ndim == 2 else rho
             _, vxc, fxc, _ = ni.eval_xc_eff(mf.xc, xc_rho, deriv=2, xctype="GGA")
             if dm.ndim == 2:
@@ -83,7 +85,7 @@ def _gga_potential_grid_response(mf):
                 ao_dm = parallel_einsum("cgi,ij->cgj", ao[:4], density)
                 derivative = 2 * parallel_einsum("xcgi,gi->xcg", dao, ao_dm[0])
                 derivative[:, 1:] += 2 * parallel_einsum(
-                    "cgi,xgi->xcg", ao[1:4], ao_dm[1:4],
+                    "cgi,xgi->xcg", ao[1:4], ao_dm[1:4]
                 )
                 drho.append(derivative)
             dvxc = parallel_einsum("scudg,uxdg->sxcg", fxc, np.array(drho))
@@ -92,18 +94,17 @@ def _gga_potential_grid_response(mf):
                 weighted_vxc = vxc[spin] * factors[:, None]
                 aow = parallel_einsum("cg,cgi->gi", weighted_vxc, ao[:4])
                 response[spin] += parallel_einsum(
-                    "axg,gi,gj->axij", weight1[:, :, start:stop],
-                    ao[0], aow,
+                    "axg,gi,gj->axij", weight1[:, :, start:stop], ao[0], aow
                 )
                 daow = parallel_einsum(
-                    "xcg,cgi->xgi", dvxc[spin] * factors[None, :, None], ao[:4],
+                    "xcg,cgi->xgi", dvxc[spin] * factors[None, :, None], ao[:4]
                 )
                 daow += parallel_einsum("cg,xcgi->xgi", weighted_vxc, dao)
                 response[spin, owner] += parallel_einsum(
-                    "xgi,gj->xij", dao[:, 0], aow * weight[:, None],
+                    "xgi,gj->xij", dao[:, 0], aow * weight[:, None]
                 )
                 response[spin, owner] += parallel_einsum(
-                    "gi,xgj->xij", ao[0], daow * weight[None, :, None],
+                    "gi,xgj->xij", ao[0], daow * weight[None, :, None]
                 )
     response += response.swapaxes(-1, -2).copy()
     return response[0] if dm.ndim == 2 else response
@@ -129,7 +130,9 @@ def post_dft_vv10_gradient(mf, nlcgrids):
     gradient += grid_force
     for atom, (_, _, p0, p1) in enumerate(mol.aoslice_by_atom()):
         gradient[atom] += 2 * parallel_einsum(
-            "xij,ij->x", vnlc_deriv[:, p0:p1], dm_tot[p0:p1],
+            "xij,ij->x",
+            vnlc_deriv[:, p0:p1],
+            dm_tot[p0:p1],
         )
 
     hessian = mf.Hessian()
@@ -138,9 +141,10 @@ def post_dft_vv10_gradient(mf, nlcgrids):
     if dm.ndim == 2:
         h1 = [h1[atom] + grid_h1[atom] for atom in range(mol.natm)]
     else:
-        h1 = tuple([
-            h1[spin][atom] + grid_h1[spin, atom] for atom in range(mol.natm)
-        ] for spin in range(2))
+        h1 = tuple(
+            [h1[spin][atom] + grid_h1[spin, atom] for atom in range(mol.natm)]
+            for spin in range(2)
+        )
     mo1, _ = hessian.solve_mo1(mf.mo_energy, mf.mo_coeff, mf.mo_occ, h1)
     _, _, vnlc = mf._numint.nr_nlc_vxc(mol, nlcgrids, "vv10", dm_tot)
     coeffs = (mf.mo_coeff,) if dm.ndim == 2 else mf.mo_coeff
@@ -151,7 +155,7 @@ def post_dft_vv10_gradient(mf, nlcgrids):
         for atom in range(mol.natm):
             # mo1 includes the occupied-space overlap (Pulay) response.
             gradient[atom] += 2 * parallel_einsum(
-                "ij,xjk,ik->x", vnlc, response[atom], occupied,
+                "ij,xjk,ik->x", vnlc, response[atom], occupied
             )
     return gradient
 
@@ -165,7 +169,9 @@ def post_vv10_fixed_density_gradient(mol, nlcgrids, dm):
     gradient = grid_force
     for atom, (_, _, p0, p1) in enumerate(mol.aoslice_by_atom()):
         gradient[atom] += 2 * parallel_einsum(
-            "xij,ij->x", vnlc_deriv[:, p0:p1], dm_tot[p0:p1],
+            "xij,ij->x",
+            vnlc_deriv[:, p0:p1],
+            dm_tot[p0:p1],
         )
     return gradient
 
@@ -177,7 +183,6 @@ def get_post_dft_vv10_data(mol, grids, data, args, *, unrestricted, evaluate):
         dft_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
         mf_dft = dft_class(mol, xc="b3lyp")
         mf_dft.conv_tol = 1e-12
-        mf_dft.conv_tol_grad = 1e-8
         mf_dft.max_cycle = 200
         # Match the grid pruning used for the original B3LYP reference.
         mf_dft.initialize_grids(mol, data["dm1_hf"])
@@ -192,8 +197,15 @@ def get_post_dft_vv10_data(mol, grids, data, args, *, unrestricted, evaluate):
                 "Post-DFT VV10 B3LYP reference differs from the saved density or energy."
             )
     return get_post_vv10_data(
-        mol, grids, data["dm1_dft"], data["e_dft"], data.get("dm1_cc"), args,
-        evaluate=evaluate, unrestricted=unrestricted, mf_dft=mf_dft,
+        mol,
+        grids,
+        data["dm1_dft"],
+        data["e_dft"],
+        data.get("dm1_cc"),
+        args,
+        evaluate=evaluate,
+        unrestricted=unrestricted,
+        mf_dft=mf_dft,
         compute_gradient=not evaluate,
     )
 
@@ -221,31 +233,46 @@ def get_vv10_data(
     """
     if suffix == "_zmp":
         data = get_post_vv10_data(
-            mol, grids, dm_dft, e_dft, dm_cc, args, evaluate=True,
-            fixed_density=True, unrestricted=unrestricted,
+            mol,
+            grids,
+            dm_dft,
+            e_dft,
+            dm_cc,
+            args,
+            evaluate=True,
+            fixed_density=True,
+            unrestricted=unrestricted,
         )
         energy_key = "e_post_vv10"
         label = "Post-DFT VV10"
     else:
         data = get_scf_vv10_data(
-            mol, grids, dm_dft, dm_cc, args, evaluate,
+            mol,
+            grids,
+            dm_dft,
+            dm_cc,
+            args,
+            evaluate,
             unrestricted=unrestricted,
         )
         energy_key = "e_scf_vv10"
         label = "Self-consistent SCF-VV10"
     print("Energy relative to B3LYP total (kcal/mol):")
     print("  B3LYP baseline:                      0.0")
-    print(
-        f"  {label}: "
-        f"{(data[energy_key] - e_dft) * AU2KCALMOL:>16.8f}"
-    )
+    print(f"  {label}: " f"{(data[energy_key] - e_dft) * AU2KCALMOL:>16.8f}")
     if suffix:
         data = {f"{key}{suffix}": value for key, value in data.items()}
     return data
 
 
 def get_post_vv10_data(
-    mol, grids, dm_dft, e_dft, dm_cc, args, evaluate=False,
+    mol,
+    grids,
+    dm_dft,
+    e_dft,
+    dm_cc,
+    args,
+    evaluate=False,
     check_post_vv10_gradient=False,
     fixed_density=False,
     *,
@@ -276,14 +303,10 @@ def get_post_vv10_data(
     if compute_gradient and mol.natm == 1:
         data["grad_post_vv10"] = np.zeros((mol.natm, 3), dtype=np.float64)
     elif compute_gradient and fixed_density:
-        data["grad_post_vv10"] = post_vv10_fixed_density_gradient(
-            mol, grids, dm_dft
-        )
+        data["grad_post_vv10"] = post_vv10_fixed_density_gradient(mol, grids, dm_dft)
     elif compute_gradient:
         if mf_dft is None:
-            mf_dft = converged_b3lyp(
-                mol, dm0=dm_dft, unrestricted=unrestricted
-            )
+            mf_dft = converged_b3lyp(mol, dm0=dm_dft, unrestricted=unrestricted)
         if not mf_dft.converged:
             raise RuntimeError("Post-DFT VV10 B3LYP reference did not converge.")
         data["grad_post_vv10"] = post_dft_vv10_gradient(mf_dft, grids)
@@ -324,7 +347,14 @@ def get_post_vv10_data(
 
 
 def get_scf_vv10_data(
-    mol, grids, dm_dft, dm_cc, args, evaluate=False, *, unrestricted=False,
+    mol,
+    grids,
+    dm_dft,
+    dm_cc,
+    args,
+    evaluate=False,
+    *,
+    unrestricted=False,
 ):
     """Compute SCF-VV10 and grid labels from the same converged density."""
     dft_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
@@ -364,18 +394,23 @@ def get_scf_vv10_data(
         )
     else:
         energy = get_dft_energy(
-            mol, grids, mf_scf.mo_coeff, dm_scf_vv10,
+            mol,
+            grids,
+            mf_scf.mo_coeff,
+            dm_scf_vv10,
             unrestricted=unrestricted,
         )
         energy["tol_dft_grids"] += exc_scf_vv10_grid
-        data.update({
-            key.replace("dft", "scf_vv10"): value for key, value in energy.items()
-        })
+        data.update(
+            {key.replace("dft", "scf_vv10"): value for key, value in energy.items()}
+        )
         mapping = get_dft_grad(mol, grids, dm_scf_vv10, unrestricted=unrestricted)
-    data.update({
-        key.replace("dft", "scf_vv10") if "dft" in key else f"{key}_scf_vv10": value
-        for key, value in mapping.items()
-    })
+    data.update(
+        {
+            key.replace("dft", "scf_vv10") if "dft" in key else f"{key}_scf_vv10": value
+            for key, value in mapping.items()
+        }
+    )
     if not evaluate:
         if mol.natm == 1:
             data["grad_scf_vv10"] = np.zeros((mol.natm, 3))
@@ -410,7 +445,12 @@ def post_vv10_total_energy(mol, grid_level, *, unrestricted=None, dm0=None):
 
 
 def post_vv10_finite_difference_gradient(
-    mol, grid_level, step=1e-3, *, unrestricted=None, dm0=None,
+    mol,
+    grid_level,
+    step=1e-3,
+    *,
+    unrestricted=None,
+    dm0=None,
 ):
     """Central-difference reference gradient in Hartree/Bohr; step in Bohr."""
     energy_kwargs = {} if unrestricted is None else {"unrestricted": unrestricted}

@@ -160,6 +160,9 @@ def _require_no_frozen_orbitals(mycc, *, unrestricted):
 def _orbital_relaxed_dm1(mycc, eris, d1, dm2, *, unrestricted):
     """Build the same orbital-response RHS as the PySCF CC nuclear gradient."""
     mol, mf = mycc.mol, mycc._scf
+    if unrestricted and mol.nelectron == 1:
+        # A one-electron HF determinant is exact and has no correlation response.
+        return np.asarray([np.diag(occ) for occ in mycc.mo_occ])
     coeff = np.asarray(mycc.mo_coeff)
     rdm = uccsd_rdm if unrestricted else ccsd_rdm
     grad = uccsd_grad if unrestricted else ccsd_grad
