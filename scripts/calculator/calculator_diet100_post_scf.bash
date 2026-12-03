@@ -9,7 +9,8 @@ source "${SCRIPT_DIR}/__lib__/runtime.sh"
 export basis_args="${basis_args:-def2-QZVP(D)}"
 # Entries: model:epoch:energy_column (e.g. atom-dft:1000:post_scf_vv10_ene).
 export model_load_epoch_pairs=(
-    "atom-377224-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 77"
+    # Matched seed-0/77 comparison: unscaled vs scaled VV10.
+    "atom-377224-post-b3lyp:2395:scf_d3bj_ene:vv10 unscaled seed 0 77"
     "atom-518279-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 2 77"
     "atom-377929-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 84"
     "atom-378911-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 91"
