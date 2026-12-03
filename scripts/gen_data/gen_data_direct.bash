@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --array=[0-1]%2
+#SBATCH --array=0
 # CLUSTER-ONLY: This script is configured for this cluster; do not run it elsewhere.
 
 if [[ "$(hostname)" == "user-MZ73-LM1-000" ]]; then
@@ -13,14 +13,14 @@ fi
 # export GEN_CONFIG="gen_mol1.json"
 export GEN_CONFIG="gen_mol1_error.json"
 # export GEN_CONFIG="gen_s66_51_59_60.json"
-export CONVERGENCE=0
+export CONVERGENCE=1
 
 # export DATASET="dft-fitset-def2_new_ref"
 export DATASET="gmtkn-def2"
 export basis_args="def2-QZVPPD"
 export MD_NUMBER=0
 export IF_CONTINUE=0
-export IF_EVAL=0
+export IF_EVAL=1
 
 # Slurm array task
 export MP_TOTAL="${SLURM_ARRAY_TASK_COUNT:?Submit this script as a Slurm array}"
@@ -46,9 +46,13 @@ export BLIS_NUM_THREADS=${NUMBER_OF_THREADS}
 export OMP_WAIT_POLICY=PASSIVE
 
 # Output directories
-export DFT2CC_DATA_DIR="grids_dft_response"
+export DFT2CC_DATA_DIR="grids_dft_check"
 mkdir -p log
-mkdir -p "data/${DFT2CC_DATA_DIR}"
+data_dir="${DFT2CC_MAIN_PATH:-.}/data/${DFT2CC_DATA_DIR}"
+if ! mkdir "${data_dir}"; then
+    printf 'Error: cannot create new output directory %s; existing directories are not reused.\n' "${data_dir}" >&2
+    exit 1
+fi
 
 # Run generation
 log_file="log/gen_data-${PID_THIS_RUN}-${MP_NUMBER}.log"
