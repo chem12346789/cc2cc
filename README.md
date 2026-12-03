@@ -145,6 +145,8 @@ Direct calls to `cc()` select restricted CCSD(T) by default; pass
 `unrestricted=True` for unrestricted CCSD(T), including when `mol.spin == 0`.
 Restricted CCSD(T) requires `mol.spin == 0`. `gen_data.py` passes
 `unrestricted=False` for zero spin and `True` otherwise.
+`gen_data.py` loads cached training data and passes it to `cc(cached_data=...)`;
+`cc()` itself does not load archives or handle continuation flags.
 Output filenames do not include the method, so restricted and unrestricted
 runs share archive names.
 Training-data generation computes the CC reference energy, densities, gradient,
@@ -155,8 +157,12 @@ training (`--baseline b3lyp --rho_input dft`); it must not be used for ZMP train
 Only successful completion of all ZMP labels and response sidecars replaces the
 archive with `zmp_complete=true`. Divergence or failure to meet the ZMP
 convergence criteria raises an error without saving ZMP results.
-For B3LYP, `--if_continue true` skips data generation. With
-`--if_continue false`, a training run skips completed ZMP archives and reuses
+For B3LYP training, `--if_continue true` skips data generation.
+`--if_continue true --if_eval 1` loads the existing evaluation archive in
+`gen_data.py` and refreshes its SCF-VV10 density, energy, and features starting
+from the saved B3LYP density. It preserves the CC and other reference fields.
+The archive must match the original molecule, spin treatment, and grid.
+With `--if_continue false`, a training run skips completed ZMP archives and reuses
 an incomplete CC/DFT archive to finish ZMP. Archives without `zmp_complete` are
 treated as incomplete. If no archive exists, it generates the HF, CC, and DFT
 references first. To regenerate a completed archive, including with different

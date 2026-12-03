@@ -62,15 +62,15 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
     `ecp_dft_grids`, and `ecp_hf_grids` for scalar pseudopotentials, or zeros
     for all-electron molecules. CC and DFT totals include these terms; the
     DFT-to-ZMP key conversion also produces `ecp_zmp_grids`. Previously
-    generated archives do not gain these fields automatically, and
-    `--if_continue` skips existing archives.
+    generated archives do not gain these fields automatically; training
+    with `--if_continue` skips existing archives.
     UKS supplies its two spin densities to LibXC with `spin=1`, including
     net-spin-zero unrestricted states.
   - The `nuc_*_grids` use the point-nucleus potential, except that
     contributions within 1e-8 Bohr are omitted. The `exc_kinl` diagnostics use
     these grids with the gradient-based kinetic-energy density. Newly generated
     archives no longer include `nuc_erf_*_grids`; existing archives may retain
-    them, and `--if_continue` skips existing files.
+    them, and training with `--if_continue` skips existing files.
   - The nonlocal pseudopotential uses the AO-projected gauge
     `phi(r)^T S^-1 V_pp D phi(r)`, with `V_pp = hcore - kinetic - nuclear`.
     Its integral is `Tr(V_pp D)` up to grid quadrature error; it is not a
@@ -85,7 +85,13 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   response; the learned correction must contribute its explicit derivative,
   Pulay term, and grid response separately. Regenerate archives from the old
   density-fitted baseline to update `e_zmp`, `grad_zmp`, `energy_train`, and
-  `e_post_vv10_zmp`. For B3LYP, `--if_continue true` skips data generation.
+  `e_post_vv10_zmp`. For B3LYP training, `--if_continue true` skips data
+  generation. Evaluation continuation loads the archive in `gen_data.py` and
+  refreshes SCF-VV10 data from the saved B3LYP density after verifying the
+  molecule, spin treatment, and grid. `get_scf_dft_vv10_data` returns the new
+  data without file I/O; the CC and other reference fields are preserved.
+  Shared molecule, spin, and grid checks live in
+  `helper/runtime/archive.py::validate_cached_reference`, not the ZMP module.
   Completed training archives are also skipped with `--if_continue false`.
   No dedicated full-pipeline ZMP finite-difference routine is currently implemented.
   Training mode `--rho_input zmp_vv10` uses the ZMP density with the saved

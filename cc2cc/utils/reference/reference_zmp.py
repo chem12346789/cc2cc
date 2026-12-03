@@ -5,7 +5,7 @@ import pyscf.dft
 
 from cc2cc.utils.helper.units import AU2KCALMOL
 from cc2cc.utils.helper.chemistry.density_metrics import diff_rho, diff_I_value
-from cc2cc.utils.helper.runtime.archive import save_npz_atomic
+from cc2cc.utils.helper.runtime.archive import save_npz_atomic, validate_cached_reference
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH
 from cc2cc.utils.reference.reference_b3lyp import get_dft_energy, get_dft_grad
 from cc2cc.utils.reference.reference_vv10 import (
@@ -222,26 +222,9 @@ def update_zmp_vv10_gradient(mol, grids, name, *, unrestricted):
     print(f"UPDATED: {name} ZMP+VV10 gradient label.", flush=True)
 
 
-def _validate_cached_reference(mol, grids, name, data, *, unrestricted):
-    if (
-        str(data["mol"]) != mol.tostring(format="xyz")
-        or int(data["charge"]) != mol.charge
-        or int(data["spin"]) != mol.spin
-        or bool(data["unrestricted"]) != unrestricted
-    ):
-        raise ValueError(
-            f"{name}: cached CC reference molecule or spin treatment differs."
-        )
-    for key in ("coords", "weights"):
-        if data[key].shape != getattr(grids, key).shape or not np.allclose(
-            data[key], getattr(grids, key), rtol=0, atol=1e-12
-        ):
-            raise ValueError(f"{name}: cached CC reference grid differs.")
-
-
 def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
     """Append ZMP data without discarding the cached CC/DFT references on failure."""
-    _validate_cached_reference(mol, grids, name, data, unrestricted=unrestricted)
+    validate_cached_reference(mol, grids, name, data, unrestricted=unrestricted)
 
     print(f"Using cached CC/DFT references for {name}; completing ZMP.", flush=True)
     dm1_cc, dm1_dft = data["dm1_cc"], data["dm1_dft"]

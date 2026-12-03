@@ -8,6 +8,7 @@ Finish with counts of checked, missing, invalid, and above-threshold results.
 The current NPZ files are used, so saved reruns replace earlier results.
 Use --train or --eval to check only that split; the default checks both.
 Evaluation archives are checked without training-only grid or force data.
+Evaluation SCF-VV10 grid and cube features are required and validated.
 Moving-grid force-training data is checked for training archives only.
 Force residuals include the SCF-VV10 mapping and use --force-threshold,
 separately from kcal/mol energy errors.
@@ -25,7 +26,7 @@ if not sys.path or sys.path[0] != repo_root:
 
 import numpy as np
 
-from cc2cc.utils.helper.runtime.env_var import DATA_PATH
+from cc2cc.utils.helper.runtime.env_var import DATA_PATH, EDGE_SIZE
 from cc2cc.utils.helper.units import AU2KCALMOL
 from cc2cc.utils.parser import config_list, gen_name_args, process_config
 
@@ -65,7 +66,10 @@ def calculate_errors(path, *, evaluate=False):
     if not isinstance(archive, np.lib.npyio.NpzFile):
         raise ValueError(f"{path}: expected an NPZ archive")
     with archive:
-        missing = sorted(set(energy_keys + grid_keys) - set(archive.files))
+        required = set(energy_keys + grid_keys)
+        if evaluate:
+            required.add("rho_cube_scf_vv10")
+        missing = sorted(required - set(archive.files))
         if missing:
             raise ValueError(f"{path}: missing required fields: {', '.join(missing)}")
         data = {key: archive[key] for key in energy_keys + grid_keys}
@@ -89,6 +93,16 @@ def calculate_errors(path, *, evaluate=False):
             if not np.isfinite(value).all():
                 raise ValueError(f"{path}: {key} contains non-finite values")
         if evaluate:
+            cube = archive["rho_cube_scf_vv10"]
+            expected_shape = (len(weights), 7, EDGE_SIZE, EDGE_SIZE, EDGE_SIZE)
+            if cube.shape != expected_shape or cube.dtype.kind != "f":
+                raise ValueError(
+                    f"{path}: rho_cube_scf_vv10 must be floating point with "
+                    f"shape {expected_shape}, got {cube.shape} ({cube.dtype})"
+                )
+            for start in range(0, len(cube), 128):
+                if not np.isfinite(cube[start:start + 128]).all():
+                    raise ValueError(f"{path}: rho_cube_scf_vv10 contains non-finite values")
             errors = {
                 "Error energy target": (
                     data["energy_train"] - (data["e_cc"] - data["e_dft"])
