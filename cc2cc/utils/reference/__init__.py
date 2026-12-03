@@ -38,6 +38,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str | None]] = {
     "eval_nlc_exc_density": ("reference_vv10", "eval_nlc_exc_density"),
     "post_dft_vv10_gradient": ("reference_vv10", "post_dft_vv10_gradient"),
     "get_post_dft_vv10_data": (".reference_vv10", "get_post_dft_vv10_data"),
+    "get_scf_dft_vv10_data": (".reference_vv10", "get_scf_dft_vv10_data"),
     "get_vv10_data": ("reference_vv10", "get_vv10_data"),
     "get_post_vv10_data": ("reference_vv10", "get_post_vv10_data"),
     "get_scf_vv10_data": ("reference_vv10", "get_scf_vv10_data"),

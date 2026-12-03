@@ -5,6 +5,7 @@ import pyscf.dft
 
 from cc2cc.utils.helper.chemistry.density_metrics import diff_rho
 from cc2cc.utils.helper.runtime.archive import save_npz_atomic as _save_data
+from cc2cc.utils.helper.runtime.archive import validate_cached_reference
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH
 from cc2cc.utils.reference.reference_cc import cc_reference
 from cc2cc.utils.reference.reference_hf import hf_reference
@@ -14,13 +15,9 @@ from cc2cc.utils.reference.reference_b3lyp import (
 )
 from cc2cc.utils.reference.reference_vv10 import (
     get_post_dft_vv10_data,
-    get_vv10_data,
+    get_scf_dft_vv10_data,
 )
-from cc2cc.utils.reference.reference_zmp import (
-    _validate_cached_reference,
-    complete_zmp_data,
-    update_zmp_vv10_gradient,
-)
+from cc2cc.utils.reference.reference_zmp import complete_zmp_data
 
 
 def cc(
@@ -31,6 +28,7 @@ def cc(
     evaluate=False,
     *,
     unrestricted=False,
+    cached_data=None,
 ):
     """Generate CCSD(T) reference data with the explicitly selected spin formalism.
 
@@ -40,16 +38,9 @@ def cc(
         raise ValueError(
             "Restricted CCSD(T) requires mol.spin == 0; set unrestricted=True."
         )
-    if getattr(args, "if_continue", False):
-        raise NotImplementedError("B3LYP data continuation is not implemented.")
     if evaluate:
         _generate_evaluation_data(mol, grids, name, args, unrestricted=unrestricted)
     else:
-        data_path = DATA_PATH / f"data_{name}.npz"
-        cached_data = None
-        if data_path.exists():
-            with np.load(data_path, allow_pickle=False) as archive:
-                cached_data = dict(archive)
         _generate_training_data(
             mol, grids, name, args, unrestricted=unrestricted, cached_data=cached_data
         )
@@ -74,9 +65,8 @@ def _generate_evaluation_data(mol, grids, name, args, *, unrestricted):
         get_dft_input(mol, grids, reference["dm1_dft"], unrestricted=unrestricted)
     )
     data.update(
-        get_vv10_data(
-            mol, grids, reference["dm1_dft"], data["e_dft"], None, args,
-            unrestricted=unrestricted, evaluate=True,
+        get_scf_dft_vv10_data(
+            mol, grids, data, args, unrestricted=unrestricted, evaluate=True
         )
     )
     data.update(
@@ -90,7 +80,7 @@ def _generate_evaluation_data(mol, grids, name, args, *, unrestricted):
 def _generate_training_data(mol, grids, name, args, *, unrestricted, cached_data=None):
     if cached_data is not None:
         if bool(cached_data.get("zmp_complete", False)):
-            _validate_cached_reference(
+            validate_cached_reference(
                 mol, grids, name, cached_data, unrestricted=unrestricted
             )
             print(f"SKIP: {name} ZMP data already complete.", flush=True)

@@ -176,6 +176,14 @@ def post_vv10_fixed_density_gradient(mol, nlcgrids, dm):
     return gradient
 
 
+def get_scf_dft_vv10_data(mol, grids, data, args, *, unrestricted, evaluate):
+    """Compute SCF-VV10 data starting from the cached B3LYP density."""
+    return get_vv10_data(
+        mol, grids, data["dm1_dft"], data["e_dft"], data.get("dm1_cc"), args,
+        evaluate=evaluate, unrestricted=unrestricted,
+    )
+
+
 def get_post_dft_vv10_data(mol, grids, data, args, *, unrestricted, evaluate):
     """Generate post-DFT VV10 labels for the cached B3LYP reference."""
     mf_dft = None

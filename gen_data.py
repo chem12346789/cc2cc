@@ -10,6 +10,10 @@ import pyscf.md
 
 from cc2cc.utils.Grids import Grid
 from cc2cc.utils.helper.runtime.computer_info import print_computer_info
+from cc2cc.utils.helper.runtime.archive import (
+    update_npz_fields_atomic,
+    validate_cached_reference,
+)
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH
 from cc2cc.utils.mol import gen_mole
 from cc2cc.utils.parser import (
@@ -20,8 +24,7 @@ from cc2cc.utils.parser import (
     str2bool,
 )
 from cc2cc.utils.helper.chemistry.rotate import rotate
-from cc2cc.utils.reference.reference_vv10 import get_vv10_data
-from cc2cc.utils.reference.reference_zmp import update_zmp_vv10_gradient
+from cc2cc.utils.reference.reference_vv10 import get_scf_dft_vv10_data
 from cc2cc.generate_cc_data import cc
 from cc2cc.generate_pbe_data import generate_pbe_data
 
@@ -207,6 +210,8 @@ if __name__ == "__main__":
             print(f"Processing: {name}", flush=True)
 
             grids = Grid(mol, args.grid_level, 7)
+            unrestricted = mol.spin != 0
+            data_path = DATA_PATH / f"data_{name}.npz"
 
             if args.baseline == "pbe":
                 generate_pbe_data(
@@ -215,24 +220,56 @@ if __name__ == "__main__":
                     name,
                     args,
                     evaluate=evaluate,
-                    unrestricted=mol.spin != 0,
+                    unrestricted=unrestricted,
                 )
-            else:
-                if mol.spin == 0:
-                    unrestricted = False
-                else:
-                    unrestricted = True
-                if args.if_continue:
-                    continue
-                else:
-                    cc(
-                        mol,
-                        grids,
-                        name,
-                        args,
-                        evaluate=evaluate,
-                        unrestricted=unrestricted,
+            elif args.if_continue:
+                if evaluate:
+                    if not data_path.is_file():
+                        raise ValueError(f"{name}: no evaluation archive to continue.")
+                    source_stat = data_path.stat()
+                    with np.load(data_path, allow_pickle=False) as archive:
+                        # Legacy evaluation archives may contain pickled CC placeholders.
+                        keys = (
+                            "mol", "charge", "spin", "coords", "weights",
+                            "dm1_dft", "e_dft",
+                        )
+                        data = {key: archive[key] for key in keys}
+                        if "unrestricted" in archive.files:
+                            data["unrestricted"] = archive["unrestricted"]
+                    nao = mol.nao_nr()
+                    density_shape = (2, nao, nao) if unrestricted else (nao, nao)
+                    if data["dm1_dft"].shape != density_shape:
+                        raise ValueError(
+                            f"{name}: cached DFT density has different spin treatment."
+                        )
+                    data.setdefault("unrestricted", unrestricted)
+                    validate_cached_reference(
+                        mol, grids, name, data, unrestricted=unrestricted
                     )
+                    scf_vv10_data = get_scf_dft_vv10_data(
+                        mol, grids, data, args, unrestricted=unrestricted, evaluate=True
+                    )
+                    scf_vv10_data["unrestricted"] = unrestricted
+                    update_npz_fields_atomic(
+                        data_path, scf_vv10_data, expected_stat=source_stat
+                    )
+                    print(f"UPDATED: {name} SCF-VV10 evaluation data.", flush=True)
+                else:
+                    print(f"SKIP: {name} training continuation is disabled.", flush=True)
+            else:
+                cached_data = None
+                if not evaluate and data_path.is_file():
+                    with np.load(data_path, allow_pickle=False) as archive:
+                        cached_data = dict(archive)
+                cc(
+                    mol,
+                    grids,
+                    name,
+                    args,
+                    evaluate=evaluate,
+                    unrestricted=unrestricted,
+                    cached_data=cached_data,
+                )
 
         except (KeyError, ValueError, RuntimeError) as e:
             print(f"ERROR: {name_mol} {args.md_number}")
