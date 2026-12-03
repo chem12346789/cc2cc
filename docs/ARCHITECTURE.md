@@ -666,6 +666,92 @@ out of importable Python modules.
   construction in `cc2cc/utils/ModelClass.py`; a CSV value alone does not show
   whether that component was active for the run.
 
+#### Updating `training_summary.md`
+- Retain existing run entries unless a log is confirmed corrupted. Treat logs
+  identified as corrupted by the user as excluded: remove their runs from all
+  summary tables and related findings, but do not modify or delete the source
+  logs.
+- If a run's source log is absent, do not update that run's summary entry;
+  retain its existing values and mark unavailable evidence as `unavailable`
+  rather than inferring it.
+- Blacklist these user-designated logs from future scans and summary updates:
+  `train-486544.log`, `train-482430.log`, `train-2717080.log`,
+  `train-2765168.log`, `train-2760299.log`, `train-481073.log`,
+  `train-488161.log`, and `train-3209615.log`. Exclude them even when they
+  match the date or epoch criteria.
+- For new additions, include a run only after its log records an epoch greater
+  than 250. Do not include lower-epoch or no-epoch runs in the summary tables.
+- Report `Train / eval samples` as real molecule counts, not counts inflated
+  by appended single-atom copies. For logged training counts, subtract
+  `append_mol0` times the number of single-atom systems; for example, 572
+  entries with `append_mol0=9` and 55 single-atom systems represent 77 real
+  molecules. Keep eval counts in real molecules as well.
+- For logs not identified by the user, call them corrupted only with objective
+  evidence of damage or internal inconsistency that prevents reliable
+  interpretation. Failure, interruption, missing data, unusual metrics, or
+  matching logs alone are not proof of corruption; report them as diagnostics
+  or anomalies.
+- Do not change the structure of `training_summary.md` unless asked.
+- Sort run tables by Split in ascending order, then Seed in ascending order,
+  then Run ID ascending as a tie-breaker. For tables without Split and Seed
+  columns, use the same run order as the run-settings table.
+- Re-scan every top-level regular `log/train-*.log` modified within the last
+  30 days; do not traverse `log/trash/`.
+- For eligible runs, include finished and running logs regardless of
+  completion status. Report unconfirmed status separately; do not infer
+  completion from a missing process.
+- For status, report `Running` or `Finished` based on process/termination
+  evidence; an exact timestamp is not required. Do not use `Unconfirmed`
+  solely because no terminal marker is present when current process status can
+  be checked.
+- For included runs that logged `DONE`, update matching checkpoint entries in
+  [`test_diet100_post_scf.bash`](../scripts/test/test_diet100_post_scf.bash),
+  [`test_diet100_scf.bash`](../scripts/test/test_diet100_scf.bash),
+  [`calculator_diet100_post_scf.bash`](../scripts/calculator/calculator_diet100_post_scf.bash),
+  and [`calculator_diet100_scf.bash`](../scripts/calculator/calculator_diet100_scf.bash).
+  Use verified available checkpoints and matching model IDs and epochs across
+  each test/calculator pair; preserve existing entries and do not launch jobs.
+- After completing and validating updates, report the changes. Stage and
+  commit only `training_summary.md` and the four scripts above, and only with
+  explicit approval. Do not commit unrelated files or push unless explicitly
+  requested.
+- Record each run's training-process PID in the outcomes table, linking to its
+  `PID:` log line. If the log or PID evidence is unavailable, say `unavailable`;
+  do not infer a PID from the run ID or filename.
+- Preserve original line numbers. For training logs, filter output with
+  `rg -iv 'warning|key|Loading|Adjusted' <log> | sed '/^$/d'` and note that
+  excluded lines were not analyzed.
+- Keep one row per included log in each focused table (run settings, loss
+  settings, effective weighting, and outcomes), with workspace-relative source
+  links. Record `loss_type`, `normal_type`, each `loss_multiplier*`, enabled
+  loss terms, `if_relative_weight*` switches, `append_mol0`, and
+  `mol0_weighting`. Energy loss is always included; derive E/Abs/At/G in that
+  order from the loss construction and logged `if_abs`, `if_atomic`, and
+  `if_grad` values. Treat `append_mol0` as extra copies beyond the original
+  entry and report `1 + append_mol0` total occurrences per single-atom system;
+  include `mol0_weighting` separately as its per-sample data weight.
+- Do not equate relative-weight flags with effective weighting: inspect the
+  logged `Adjusted scale` coefficients for the relevant components, summarize
+  nonzero/zero counts and ranges, and note data-dependent disabling. These
+  coefficients are printed before multiplication by `data_weight` and match
+  the broad `Adjusted` filter, so inspect their numbers separately and report
+  only summaries with workspace-relative source line links. Compare against
+  configured multipliers: a constant energy scale of 1 with multiplier 1 does
+  not demonstrate energy-relative weighting. Document discrepancies between
+  flags and scales rather than copying the flags into the effective-weighting
+  field.
+- Include distinct runtime terminations and numerical diagnostics separately;
+  distinguish missing completion markers from explicit failures.
+- Use descriptive link labels such as
+  `[input](../log/train-1232817.log#L12)` instead of nesting a filename
+  reference after the word input; keep standalone evidence labels short (for
+  example, `[L1027](../log/train-1232817.log#L1027)`).
+- Verify every cited log line exists and the tables cover all included logs.
+  Use relative Markdown links such as
+  `[L1027](../log/train-4113237.log#L1027)`, not absolute server paths.
+  In VS Code, Ctrl+click a link in the Markdown source or click it in the
+  preview to open the workspace file at that line.
+
 ## Full Environment Variables
 | Variable | Purpose |
 |---|---|
