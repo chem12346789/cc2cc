@@ -17,7 +17,7 @@ from cc2cc.utils.zmp.zmp import RZMP, UZMP
 from cc2cc.utils.zmp.zmp_constraints import get_zmp_constraint_data
 from cc2cc.utils.helper.chemistry.tensor_helper import parallel_einsum
 
-LEVEL_SHIFT = 3
+LEVEL_SHIFT = 2
 MAX_CYCLE = 25000
 RHO_REL_TOL = 1e-2
 I_VALUE_REL_TOL = 1e-4
