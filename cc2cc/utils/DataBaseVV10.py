@@ -15,6 +15,8 @@ class DataBaseVV10(DataBase):
     """Reuse standard targets and batching with a compact VV10 input."""
 
     def _load_data(self, mol_info, name, data):
+        if self.if_zmp_ov and not self.if_eval:
+            raise ValueError("ZMP OV loss does not support VV10-input models.")
         if self.dtype != torch.float64:
             raise ValueError("VV10-input models require --precision float64.")
         rho_input = self.args.rho_input

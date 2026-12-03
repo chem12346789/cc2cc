@@ -5,6 +5,7 @@ Module for handling molecular data and generating datasets for machine learning 
 from itertools import product
 from collections import ChainMap, Counter
 from contextlib import ExitStack
+from types import SimpleNamespace
 import numpy as np
 
 import torch
@@ -104,9 +105,13 @@ class DataBase:
         if self.baseline != "b3lyp":
             raise ValueError(f"Unsupported training baseline: {self.baseline}")
         self.if_zmp_response = getattr(args, "if_zmp_response", False)
-        if self.if_zmp_response and args.rho_input not in ("zmp", "zmp_vv10"):
+        self.if_zmp_ov = getattr(args, "if_zmp_ov", False)
+        if (self.if_zmp_response or self.if_zmp_ov) and args.rho_input not in (
+            "zmp",
+            "zmp_vv10",
+        ):
             raise ValueError(
-                "--if_zmp_response requires --rho_input zmp or zmp_vv10."
+                "ZMP response and OV losses require --rho_input zmp or zmp_vv10."
             )
         self.input_mode = input_mode
         if args.precision == "float64":
@@ -127,6 +132,8 @@ class DataBase:
             "grid_weight_response",
             "grad_cc_train",
             "scale_zmp_response",
+            "scale_zmp_ov",
+            "zmp_ov_jacobian_factor",
         )
 
         loss_func_dict = {
@@ -239,6 +246,8 @@ class DataBase:
         for key, val in batch.items():
             if key in self.gpu_key or (
                 key.startswith("zmp_response_") and "_features_s" not in key
+            ) or (
+                key.startswith("zmp_ov_fock_s")
             ):
                 batch_gpu[key] = val.to(device=device, non_blocking=True)
             else:
@@ -310,6 +319,8 @@ class DataBase:
             data_dict.update(
                 self._load_zmp_response_data(data, name, data_dict["input"])
             )
+        if self.if_zmp_ov and not self.if_eval:
+            data_dict.update(self._load_zmp_ov_data(data, name, data_dict["input"]))
 
         if self.if_eval:
             data_dict["output"] = 0
@@ -472,6 +483,10 @@ class DataBase:
             data_dict["scale_zmp_response"] = (
                 data_weight * getattr(self.args, "loss_multiplier_zmp_response", 1.0)
             )
+        if self.if_zmp_ov and not self.if_eval:
+            data_dict["scale_zmp_ov"] = (
+                data_weight * getattr(self.args, "loss_multiplier_zmp_ov", 1.0)
+            )
 
         self.print(
             f"Adjusted scale: {scale:>6.3f}, grad {scale_grad:>6.3f}, atomic {scale_atomic:>6.3f}, abs {scale_abs:>6.3f}",
@@ -480,13 +495,66 @@ class DataBase:
         for key, value in data_dict.items():
             if key in self.gpu_key or (
                 key.startswith("zmp_response_") and "_features_s" not in key
+            ) or (
+                key.startswith("zmp_ov_fock_s")
             ):
                 if isinstance(value, np.ndarray):
                     self.print(f"key: {key}, shape: {value.shape}")
-                dtype = torch.float64 if key.startswith("zmp_response_") else self.dtype
+                dtype = (
+                    torch.float64
+                    if key.startswith(("zmp_response_", "zmp_ov_"))
+                    or key == "scale_zmp_ov"
+                    else self.dtype
+                )
                 data_dict[key] = torch.as_tensor(value, dtype=dtype, device="cpu")
 
         return num_data_used, data_dict
+
+    def _load_zmp_ov_data(self, data, name, processed_input):
+        if "zmp_constraint_mo_occ" not in data:
+            raise ValueError(f"{name}: missing ZMP orbital occupation metadata.")
+        if "zmp_constraint_baseline_vv10" not in data:
+            raise ValueError(f"{name}: missing ZMP baseline metadata.")
+        baseline_vv10 = bool(np.asarray(data["zmp_constraint_baseline_vv10"]).item())
+        if baseline_vv10 != (self.args.rho_input == "zmp_vv10"):
+            raise ValueError(f"{name}: ZMP OV baseline does not match rho_input.")
+
+        occupations = np.asarray(data["zmp_constraint_mo_occ"])
+        nspin = len(occupations)
+        if nspin not in (1, 2):
+            raise ValueError(f"{name}: invalid ZMP orbital spin count {nspin}.")
+        result = {"zmp_ov_jacobian_factor": 4.0 if nspin == 1 else 2.0}
+        for spin, occ in enumerate(occupations):
+            occupation = 2 if nspin == 1 else 1
+            if not np.all((occ == 0) | (occ == occupation)):
+                raise ValueError(f"{name}: ZMP OV requires integer occupations.")
+            file_key = f"zmp_feature_ov_file_s{spin}"
+            fock_key = f"zmp_fock_ov_s{spin}"
+            missing = [key for key in (file_key, fock_key) if key not in data]
+            if missing:
+                raise ValueError(
+                    f"{name}: missing ZMP OV data {missing}; regenerate with "
+                    "--zmp_feature_ov true."
+                )
+            path = DATA_PATH / str(data[file_key])
+            if not path.is_file():
+                raise FileNotFoundError(f"{name}: missing ZMP OV sidecar {path}.")
+            features = np.load(path, mmap_mode="c")
+            if features.ndim != 5:
+                raise ValueError(f"{name}: invalid ZMP OV sidecar shape {features.shape}.")
+            if features.shape[0] != processed_input.shape[0]:
+                raise ValueError(f"{name}: ZMP OV sidecar and input grid sizes differ.")
+            fock = np.asarray(data[fock_key], dtype=np.float64)
+            expected = (np.count_nonzero(occ == 0), np.count_nonzero(occ > 0))
+            if fock.shape != expected or features.shape[3:] != expected:
+                raise ValueError(f"{name}: ZMP OV orbital dimensions do not match.")
+            sample = features[:1]
+            self._process_zmp_response_features(
+                sample.reshape(*sample.shape[:3], -1), processed_input[:1]
+            )
+            result[f"zmp_ov_features_s{spin}"] = SimpleNamespace(array=features)
+            result[f"zmp_ov_fock_s{spin}"] = fock
+        return result
 
     def _load_zmp_response_data(self, data, name, processed_input):
         required = (

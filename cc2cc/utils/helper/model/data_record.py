@@ -17,6 +17,8 @@ TORCH_LIST = [
     "objective_atomic_raw",
     "zmp_response_abs_error",
     "objective_zmp_response_raw",
+    "zmp_ov_abs_error",
+    "objective_zmp_ov_raw",
 ]
 
 TIMING_COLUMNS = [

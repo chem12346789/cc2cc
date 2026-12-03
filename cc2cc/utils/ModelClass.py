@@ -98,7 +98,8 @@ class ModelClass:
             self.model.load_state_dict(self.state_dict, strict=True)
             self.state_dict = None
 
-        maybe_compile_model(self)
+        if not getattr(self.args, "if_zmp_ov", False):
+            maybe_compile_model(self)
 
         if init_train:
             if self.args.if_resume:
@@ -342,6 +343,55 @@ class ModelClass:
             torch.sum(torch.abs(target - prediction)),
         )
 
+    def loss_zmp_ov(self, batch, sum_output):
+        input_derivative = torch.autograd.grad(
+            outputs=sum_output,
+            inputs=batch["input"],
+            create_graph=True,
+        )[0].to(device=self.device, dtype=torch.float64)
+        if input_derivative.ndim == 2:
+            input_derivative = input_derivative.unsqueeze(2)
+
+        loss = torch.zeros((), dtype=torch.float64, device=self.device)
+        error = torch.zeros((), dtype=torch.float64, device=self.device)
+        block_size = getattr(self.args, "zmp_ov_block_size", 32)
+        if block_size <= 0:
+            raise ValueError("ZMP OV block size must be positive.")
+        spin = 0
+        while f"zmp_ov_features_s{spin}" in batch:
+            features = batch[f"zmp_ov_features_s{spin}"].array
+            fock = batch[f"zmp_ov_fock_s{spin}"]
+            correction = torch.zeros_like(fock, dtype=torch.float64, device=self.device)
+            for start in range(0, input_derivative.shape[0], block_size):
+                stop = min(start + block_size, input_derivative.shape[0])
+                feature_block = features[start:stop]
+                feature_block = self.database_train._process_zmp_response_features(
+                    feature_block.reshape(*feature_block.shape[:3], -1),
+                    batch["input"][start:stop],
+                ).reshape(
+                    stop - start,
+                    input_derivative.shape[1],
+                    input_derivative.shape[2],
+                    *fock.shape,
+                )
+                feature_block = torch.as_tensor(
+                    np.array(feature_block, dtype=np.float64, copy=True),
+                    dtype=torch.float64,
+                    device=self.device,
+                )
+                correction = correction + torch.einsum(
+                    "pfc,pfcai->ai",
+                    input_derivative[start:stop],
+                    feature_block,
+                )
+            residual = fock + correction / batch["zmp_ov_jacobian_factor"]
+            loss = loss + self.loss_fun(residual, torch.zeros_like(residual))
+            error = error + torch.sum(torch.abs(residual))
+            spin += 1
+        if spin == 0:
+            raise ValueError("Missing ZMP occupied-virtual feature sidecars in the batch.")
+        return batch["scale_zmp_ov"] * loss, error
+
     def loss_atomic(self, batch, sum_output, if_train=True):
         ae_output = sum_output.clone()
         for i_system, system_atom in enumerate(batch["atomic_systems"]):
@@ -399,6 +449,7 @@ class ModelClass:
                     and batch["grad_cc_train"].ndim != 0
                 )
                 or getattr(self.args, "if_zmp_response", False)
+                or getattr(self.args, "if_zmp_ov", False)
             )
             batch["weight"].requires_grad_(batch["input"].requires_grad)
 
@@ -438,6 +489,11 @@ class ModelClass:
                 data_record["objective_zmp_response_raw"] = tensor_to_numpy(
                     loss_zmp_response
                 )
+            if getattr(self.args, "if_zmp_ov", False):
+                loss_zmp_ov, zmp_ov_error = self.loss_zmp_ov(batch, sum_output)
+                tot_loss = tot_loss + loss_zmp_ov
+                data_record["zmp_ov_abs_error"] = tensor_to_numpy(zmp_ov_error)
+                data_record["objective_zmp_ov_raw"] = tensor_to_numpy(loss_zmp_ov)
         else:
             tot_loss = torch.tensor(0.0, device=self.device, dtype=self.dtype)
             energy_error = torch.abs(batch["energy_target"] - sum_output)
