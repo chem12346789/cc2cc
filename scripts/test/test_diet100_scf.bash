@@ -5,7 +5,7 @@
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
 #SBATCH --time=2400:00:00
-#SBATCH -a 39%1
+#SBATCH -a 0-7,9-40%3
 #SBATCH -J validate-diet100
 #SBATCH -o log/detail/test-diet100-%A-%a.log
 
@@ -19,8 +19,8 @@ case "${MODEL_INDEX:-0}" in
     # (2) export load_model_args="--load atom-518279 --load_epoch 2395" ;;
     # (3) export load_model_args="--load atom-377929 --load_epoch 2395" ;;
     # (4) export load_model_args="--load atom-378911 --load_epoch 2395" ;;
-    (0) export load_model_args="--load atom-82794 --load_epoch 1115" ;;
-    (1) export load_model_args="--load atom-82794 --load_epoch 4940" ;;
+    (0) export load_model_args="--load atom-3362260 --load_epoch 2395" ;;
+    (1) export load_model_args="--load atom-3037335 --load_epoch 2395" ;;
 esac
 
 export if_continue_args=1
