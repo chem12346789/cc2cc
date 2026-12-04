@@ -24,7 +24,9 @@ from cc2cc.utils.parser import (
     str2bool,
 )
 from cc2cc.utils.helper.chemistry.rotate import rotate
-from cc2cc.utils.reference.reference_vv10 import get_scf_dft_vv10_data
+from cc2cc.utils.helper.chemistry.tensor_helper import set_einsum_device
+from cc2cc.utils.helper.units import AU2KCALMOL
+from cc2cc.utils.reference.reference_vv10 import get_scf_vv10_data
 from cc2cc.generate_cc_data import cc
 from cc2cc.generate_pbe_data import generate_pbe_data
 
@@ -109,6 +111,8 @@ if __name__ == "__main__":
         parser.error("--baseline pbe does not support --zmp_response_vv10.")
 
     print_computer_info(args.device)
+    set_einsum_device(args.device)
+    print(f"parallel_einsum device: {args.device}", flush=True)
 
     gen_config = process_config(args.gen_config)
     train_str_list = config_list(gen_config, "train")
@@ -246,8 +250,19 @@ if __name__ == "__main__":
                     validate_cached_reference(
                         mol, grids, name, data, unrestricted=unrestricted
                     )
-                    scf_vv10_data = get_scf_dft_vv10_data(
-                        mol, grids, data, args, unrestricted=unrestricted, evaluate=True
+                    scf_vv10_data = get_scf_vv10_data(
+                        mol,
+                        grids,
+                        data["dm1_dft"],
+                        args,
+                        unrestricted=unrestricted,
+                        evaluate=True,
+                    )
+                    print("Energy relative to B3LYP total (kcal/mol):")
+                    print("  B3LYP baseline:                      0.0")
+                    print(
+                        "  Self-consistent SCF-VV10: "
+                        f"{(scf_vv10_data['e_scf_vv10'] - data['e_dft']) * AU2KCALMOL:>16.8f}"
                     )
                     scf_vv10_data["unrestricted"] = unrestricted
                     update_npz_fields_atomic(

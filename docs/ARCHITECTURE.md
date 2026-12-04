@@ -30,12 +30,30 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   explicit spin mode.
 - `reference/`: shared B3LYP, CCSD(T), HF, VV10, and ZMP reference modules,
   plus cached DFT reference data utilities.
+  HF exchange evaluates and contracts up to 65,536 grid points at a time; each
+  integral batch targets at most 12 GiB (one point may exceed that limit).
+  The grid-batch loop encloses the AO-block loop, so AO values and integrals
+  are prepared once per grid batch and reused across AO blocks. The integral
+  batch is released before allocating the next one.
+  Timestamped HF exchange logs mark integral, spin-density, contraction, and
+  cleanup starts and batch completion, without elapsed-time summaries.
+  HF completion also releases unused PyTorch CUDA allocator blocks left by
+  Hartree and kinetic contractions; live allocations are not released.
+  Other exchange calculations retain their existing per-point implementation.
 - `helper/units.py`: energy and dipole conversion factors.
 - `helper/chemistry/basis.py`: basis/ECP element tables and generation.
 - `helper/chemistry/`: basis/ECP generation, grid energy, geometry, tensor, and
   density helpers.
 - `helper/chemistry/tensor_helper.py`: public `parallel_einsum` and `w_einsum`
-  contractions shared by CCSD(T) modules.
+  contractions shared by CCSD(T) modules. They default to NumPy on CPU;
+  `set_einsum_device("cuda")` selects the PyTorch CUDA backend process-wide.
+  `gen_data.py` configures this from `--device` before generation. NumPy inputs
+  and outputs are preserved, including float64 precision, with transfers for
+  each GPU contraction; small contractions may be slower. Only contraction
+  plans are cached, not array values. CUDA dtype and operation support follow
+  PyTorch: integer and Boolean matrix products are unsupported. This
+  NumPy-returning interface is not differentiable. PyTorch/CUDA failures
+  propagate without CPU fallback; other entry points retain the CPU backend.
 - `helper/workflow/`: data records, run support, and schedulers.
 - `helper/runtime/`: environment, system information, timing, and opt-in XC
   profiling. Import helper modules from their subpackages.
@@ -76,7 +94,10 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
     Its integral is `Tr(V_pp D)` up to grid quadrature error; it is not a
     pointwise local potential times the electron density.
 - `reference/reference_zmp.py`: shared ZMP inversion, cache completion, VV10
-  gradient refresh, and diagnostic prints. Generation
+  gradient refresh, and diagnostic prints. Before ZMP completion,
+  `generate_cc_data.py` obtains B3LYP-based SCF- and post-VV10 labels from
+  `reference_b3lyp.py`, reports their CC-density comparisons, and saves them
+  to the incomplete CC/DFT archive. Generation
   evaluates `e_zmp` with the non-density-fitted B3LYP reference at the ZMP
   density, matching the exact Coulomb and exchange energy-density grids. It
   stores `grad_zmp` using `zmp_baseline_gradient(mdft, dm1_zmp)`: an analytic
@@ -88,8 +109,8 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   `e_post_vv10_zmp`. For B3LYP training, `--if_continue true` skips data
   generation. Evaluation continuation loads the archive in `gen_data.py` and
   refreshes SCF-VV10 data from the saved B3LYP density after verifying the
-  molecule, spin treatment, and grid. `get_scf_dft_vv10_data` returns the new
-  data without file I/O; the CC and other reference fields are preserved.
+  molecule, spin treatment, and grid. `get_scf_vv10_data` returns the new data
+  without file I/O; the CC and other reference fields are preserved.
   Shared molecule, spin, and grid checks live in
   `helper/runtime/archive.py::validate_cached_reference`, not the ZMP module.
   Completed training archives are also skipped with `--if_continue false`.
@@ -109,6 +130,9 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   native `_DFHF` mixin, as its dynamically generated DFRKS/DFUKS classes do.
   Their DIIS extrapolation uses all available Fock/error pairs, up to the
   configured `diis_space`; history starts on the second SCF cycle.
+  Both solvers retain the generalized eigensolver path even for singular Fock
+  matrices or zero input densities; numerical failures propagate rather than
+  replacing orbitals with zeros and allowing false convergence.
   Both Coulomb J and exchange K in the inversion use the standard
   `.density_fit()` auxiliary basis and shared `with_df` object. Dataset
   baseline energies and gradients instead use the non-density-fitted reference.
@@ -423,10 +447,10 @@ created, and failures may occur after earlier files have been updated.
     The helper separates `get_post_vv10_data()` and `get_scf_vv10_data()`.
     Shared B3LYP SCF and finite-difference helpers live in
     `utils/reference/reference_b3lyp.py`.
-    `get_vv10_data()` calls `get_scf_vv10_data()` by default; evaluation skips
-    energy-density components and gradient labels.
-    `"_zmp"` computes the explicit VV10 gradient at the supplied density and
-    skips SCF-VV10 and gradient checks.
+    `get_scf_vv10_data()` skips energy-density components and gradient labels
+    in evaluation mode. ZMP completion calls `get_post_vv10_data()` at the ZMP
+    density and adds the `_zmp` suffix to its output fields; it computes the
+    explicit VV10 gradient without SCF-VV10 or gradient checks for that density.
     Existing cached SCF-VV10 ZMP fields are preserved, not refreshed.
     The existing-cache branch uses the same helper when completing ZMP data.
     Comparisons report B3LYP and SCF-VV10
@@ -444,10 +468,15 @@ created, and failures may occur after earlier files have been updated.
     `zmp_vv10` evaluation uses the SCF-VV10 reference as well.
     `dft_post_vv10` uses `rho_cube_dft`, `e_post_vv10`, and
     `grad_post_vv10`; its grid target subtracts `exc_post_vv10_grid` from
-    `tol_delta_grids`. The post-DFT gradient uses the matching exact-integral
-    B3LYP reference, including orbital response. Evaluation stores the energy
-    and VV10 grid but skips the gradient. Existing archives must be regenerated
-    or completed to provide the required fields.
+    `tol_delta_grids`. Its gradient combines the cached B3LYP gradient with the
+    explicit fixed-density VV10 gradient, without VV10 orbital response.
+    Evaluation stores the energy and VV10 grid but skips the gradient.
+    Existing archives must be regenerated or completed to update these fields.
+    The standalone `check_post_vv10_gradient()` compares the relaxed B3LYP+VV10
+    and B3LYP gradients against finite differences, reconverging B3LYP at each
+    displaced geometry; it does not check the fixed-density label.
+    `tests/test_post_dft_vv10_gradient.py` also checks the explicit VV10 gradient
+    with a fixed AO density matrix and rebuilt displaced grids.
     ZMP results include `grad_post_vv10_zmp`, the sum of `grad_zmp` and the
     explicit fixed-density VV10 gradient, but omit SCF-VV10, finite-difference
     checks, and density comparisons; energy comparisons remain enabled.
@@ -537,6 +566,28 @@ created, and failures may occur after earlier files have been updated.
   array task: `MP_NUMBER=SLURM_ARRAY_TASK_ID` and `MP_TOTAL=SLURM_ARRAY_TASK_COUNT`.
   Use contiguous, zero-based arrays (for example `0-3%1`); there is no Bash
   worker loop or standalone fan-out.
+
+- `scripts/gen_data/gen_data_direct_gpu.bash`: on DGX1, generate the training
+  split in `gen_mol2.json` with `CUDA_VISIBLE_DEVICES=0 bash
+  scripts/gen_data/gen_data_direct_gpu.bash`. It uses the CUDA-enabled PySCF
+  environment and writes to `data/grids_dft_response`. The generator's
+  `--device cuda` runs `parallel_einsum` contractions (including those called
+  by `w_einsum`) on GPU via PyTorch. PySCF integrals, solver operations outside
+  these helpers, and fused W accumulation remain on CPU. Large contractions
+  must fit in GPU memory. Select a GPU in coordination with other users.
+  Generation uses `numactl --cpunodebind` and `--preferred` with the same
+  DGX1 GPU-to-NUMA mapping as training. Both GPU indices and launcher-supplied
+  GPU UUIDs are supported; unavailable NUMA binding aborts the launch.
+  For multiple partitions, use
+  `~/anaconda3/envs/pyscf-cuda12/bin/python scripts/direct_run_per_gpu.py
+  --script gen_data/gen_data_direct_gpu.bash --array 0-3%1 --gpus 0,3`;
+  arrays must be contiguous and zero-based. Launcher tasks default to 32 CPU
+  threads; standalone runs default to eight. `PYSCF_MAX_MEMORY` defaults to
+  120000 MB; use `NUMBER_OF_THREADS` for a
+  standalone run or the launcher's `--cpus-per-task` to change the thread count.
+  `PYSCF_MAX_MEMORY` and `PYSCF_TMPDIR` can be set for either launch method.
+  Inspect each task's final `Error molecule` list, since per-molecule errors
+  reported by `gen_data.py` do not make its process exit nonzero.
 
 - `scripts/direct_run_per_gpu.py`: background-by-default, single-host alternative without
   Slurm. For example:
@@ -629,9 +680,10 @@ out of importable Python modules.
 | Test data | `data/test` | `DFT2CC_DATA_TEST_DIR` |
 | Checkpoints | `checkpoints/checkpoint_<save_dir>` | `--load <save_dir> --load_epoch <epoch>` |
 
-- `scripts/gen_data/gen_data_direct.bash` regenerates CCSD(T) response-density data
-  in `data/grids_dft_response`, leaving existing `data/grids_dft` archives untouched.
-  Set `DFT2CC_DATA_DIR=grids_dft_response` when consuming the regenerated data.
+- `scripts/gen_data/gen_data_direct.bash` and
+  `scripts/gen_data/gen_data_direct_gpu.bash` generate CCSD(T) response-density
+  data in `data/grids_dft_response`, leaving existing `data/grids_dft` archives
+  untouched. Set `DFT2CC_DATA_DIR=grids_dft_response` when consuming the data.
 
 - Dataset names: `gmtkn-def2`, `gmtkn-diet30-def2`, `gmtkn-diet100-def2`, `dft-fitset-def2`
 - Basis names: `def2-QZVPPD`, `def2-TZVPPD`, `def2-QZVP(D)`
@@ -665,6 +717,92 @@ out of importable Python modules.
 - Interpret zero-valued loss columns with the run configuration and loss
   construction in `cc2cc/utils/ModelClass.py`; a CSV value alone does not show
   whether that component was active for the run.
+
+#### Updating `training_summary.md`
+- Retain existing run entries unless a log is confirmed corrupted. Treat logs
+  identified as corrupted by the user as excluded: remove their runs from all
+  summary tables and related findings, but do not modify or delete the source
+  logs.
+- If a run's source log is absent, do not update that run's summary entry;
+  retain its existing values and mark unavailable evidence as `unavailable`
+  rather than inferring it.
+- Blacklist these user-designated logs from future scans and summary updates:
+  `train-486544.log`, `train-482430.log`, `train-2717080.log`,
+  `train-2765168.log`, `train-2760299.log`, `train-481073.log`,
+  `train-488161.log`, and `train-3209615.log`. Exclude them even when they
+  match the date or epoch criteria.
+- For new additions, include a run only after its log records an epoch greater
+  than 250. Do not include lower-epoch or no-epoch runs in the summary tables.
+- Report `Train / eval samples` as real molecule counts, not counts inflated
+  by appended single-atom copies. For logged training counts, subtract
+  `append_mol0` times the number of single-atom systems; for example, 572
+  entries with `append_mol0=9` and 55 single-atom systems represent 77 real
+  molecules. Keep eval counts in real molecules as well.
+- For logs not identified by the user, call them corrupted only with objective
+  evidence of damage or internal inconsistency that prevents reliable
+  interpretation. Failure, interruption, missing data, unusual metrics, or
+  matching logs alone are not proof of corruption; report them as diagnostics
+  or anomalies.
+- Do not change the structure of `training_summary.md` unless asked.
+- Sort run tables by Split in ascending order, then Seed in ascending order,
+  then Run ID ascending as a tie-breaker. For tables without Split and Seed
+  columns, use the same run order as the run-settings table.
+- Re-scan every top-level regular `log/train-*.log` modified within the last
+  30 days; do not traverse `log/trash/`.
+- For eligible runs, include finished and running logs regardless of
+  completion status. Report unconfirmed status separately; do not infer
+  completion from a missing process.
+- For status, report `Running` or `Finished` based on process/termination
+  evidence; an exact timestamp is not required. Do not use `Unconfirmed`
+  solely because no terminal marker is present when current process status can
+  be checked.
+- For included runs that logged `DONE`, update matching checkpoint entries in
+  [`test_diet100_post_scf.bash`](../scripts/test/test_diet100_post_scf.bash),
+  [`test_diet100_scf.bash`](../scripts/test/test_diet100_scf.bash),
+  [`calculator_diet100_post_scf.bash`](../scripts/calculator/calculator_diet100_post_scf.bash),
+  and [`calculator_diet100_scf.bash`](../scripts/calculator/calculator_diet100_scf.bash).
+  Use verified available checkpoints and matching model IDs and epochs across
+  each test/calculator pair; preserve existing entries and do not launch jobs.
+- After completing and validating updates, report the changes. Stage and
+  commit only `training_summary.md` and the four scripts above, and only with
+  explicit approval. Do not commit unrelated files or push unless explicitly
+  requested.
+- Record each run's training-process PID in the outcomes table, linking to its
+  `PID:` log line. If the log or PID evidence is unavailable, say `unavailable`;
+  do not infer a PID from the run ID or filename.
+- Preserve original line numbers. For training logs, filter output with
+  `rg -iv 'warning|key|Loading|Adjusted' <log> | sed '/^$/d'` and note that
+  excluded lines were not analyzed.
+- Keep one row per included log in each focused table (run settings, loss
+  settings, effective weighting, and outcomes), with workspace-relative source
+  links. Record `loss_type`, `normal_type`, each `loss_multiplier*`, enabled
+  loss terms, `if_relative_weight*` switches, `append_mol0`, and
+  `mol0_weighting`. Energy loss is always included; derive E/Abs/At/G in that
+  order from the loss construction and logged `if_abs`, `if_atomic`, and
+  `if_grad` values. Treat `append_mol0` as extra copies beyond the original
+  entry and report `1 + append_mol0` total occurrences per single-atom system;
+  include `mol0_weighting` separately as its per-sample data weight.
+- Do not equate relative-weight flags with effective weighting: inspect the
+  logged `Adjusted scale` coefficients for the relevant components, summarize
+  nonzero/zero counts and ranges, and note data-dependent disabling. These
+  coefficients are printed before multiplication by `data_weight` and match
+  the broad `Adjusted` filter, so inspect their numbers separately and report
+  only summaries with workspace-relative source line links. Compare against
+  configured multipliers: a constant energy scale of 1 with multiplier 1 does
+  not demonstrate energy-relative weighting. Document discrepancies between
+  flags and scales rather than copying the flags into the effective-weighting
+  field.
+- Include distinct runtime terminations and numerical diagnostics separately;
+  distinguish missing completion markers from explicit failures.
+- Use descriptive link labels such as
+  `[input](../log/train-1232817.log#L12)` instead of nesting a filename
+  reference after the word input; keep standalone evidence labels short (for
+  example, `[L1027](../log/train-1232817.log#L1027)`).
+- Verify every cited log line exists and the tables cover all included logs.
+  Use relative Markdown links such as
+  `[L1027](../log/train-4113237.log#L1027)`, not absolute server paths.
+  In VS Code, Ctrl+click a link in the Markdown source or click it in the
+  preview to open the workspace file at that line.
 
 ## Full Environment Variables
 | Variable | Purpose |

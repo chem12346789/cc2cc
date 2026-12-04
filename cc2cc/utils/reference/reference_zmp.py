@@ -9,8 +9,7 @@ from cc2cc.utils.helper.runtime.archive import save_npz_atomic, validate_cached_
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH
 from cc2cc.utils.reference.reference_b3lyp import get_dft_energy, get_dft_grad
 from cc2cc.utils.reference.reference_vv10 import (
-    get_post_dft_vv10_data,
-    get_vv10_data,
+    get_post_vv10_data,
     post_vv10_fixed_density_gradient,
 )
 from cc2cc.utils.zmp.zmp import RZMP, UZMP
@@ -223,27 +222,27 @@ def update_zmp_vv10_gradient(mol, grids, name, *, unrestricted):
 
 
 def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
-    """Append ZMP data without discarding the cached CC/DFT references on failure."""
+    """Append ZMP data to cached CC/DFT and B3LYP-VV10 reference labels."""
     validate_cached_reference(mol, grids, name, data, unrestricted=unrestricted)
+    required_vv10 = (
+        "e_scf_vv10",
+        "dm1_scf_vv10",
+        "exc_scf_vv10_grid",
+        "rho_cube_scf_vv10",
+        "tol_scf_vv10_grids",
+        "grad_scf_vv10",
+        "grad2force_scf_vv10",
+        "grid_weight_response_scf_vv10",
+        "e_post_vv10",
+        "exc_post_vv10_grid",
+        "grad_post_vv10",
+    )
+    missing = [key for key in required_vv10 if key not in data]
+    if missing:
+        raise ValueError(f"{name}: missing B3LYP VV10 reference fields: {missing}.")
 
     print(f"Using cached CC/DFT references for {name}; completing ZMP.", flush=True)
     dm1_cc, dm1_dft = data["dm1_cc"], data["dm1_dft"]
-    data.update(
-        get_vv10_data(
-            mol,
-            grids,
-            dm1_dft,
-            data["e_dft"],
-            dm1_cc,
-            args,
-            unrestricted=unrestricted,
-        )
-    )
-    data.update(
-        get_post_dft_vv10_data(
-            mol, grids, data, args, unrestricted=unrestricted, evaluate=False
-        )
-    )
     mzmp, dm1_zmp = get_zmp(mol, dm1_cc, dm1_dft, grids, max_l=20)
     dft_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
     # Match the exact Coulomb and exchange integrals used by the grid labels.
@@ -271,16 +270,20 @@ def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
         np.sum(data["tol_delta_zmp_grids"] * grids.weights) - data["energy_train"]
     )
     print(f"Error ZMP (kcal/mol): {AU2KCALMOL * error_zmp}")
-    zmp_vv10_data = get_vv10_data(
+    zmp_vv10_data = get_post_vv10_data(
         mol,
         grids,
         dm1_zmp,
         e_zmp,
-        dm1_cc,
-        args,
-        suffix="_zmp",
         unrestricted=unrestricted,
     )
+    print("Energy relative to B3LYP total (kcal/mol):")
+    print("  B3LYP baseline:                      0.0")
+    print(
+        "  Post-DFT VV10: "
+        f"{(zmp_vv10_data['e_post_vv10'] - e_zmp) * AU2KCALMOL:>16.8f}"
+    )
+    zmp_vv10_data = {f"{key}_zmp": value for key, value in zmp_vv10_data.items()}
     zmp_vv10_data["grad_post_vv10_zmp"] += data["grad_zmp"]
     data.update(zmp_vv10_data)
     data.update(
