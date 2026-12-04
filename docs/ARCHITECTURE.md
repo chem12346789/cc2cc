@@ -76,7 +76,10 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
     Its integral is `Tr(V_pp D)` up to grid quadrature error; it is not a
     pointwise local potential times the electron density.
 - `reference/reference_zmp.py`: shared ZMP inversion, cache completion, VV10
-  gradient refresh, and diagnostic prints. Generation
+  gradient refresh, and diagnostic prints. Before ZMP completion,
+  `generate_cc_data.py` obtains B3LYP-based SCF- and post-VV10 labels from
+  `reference_b3lyp.py`, reports their CC-density comparisons, and saves them
+  to the incomplete CC/DFT archive. Generation
   evaluates `e_zmp` with the non-density-fitted B3LYP reference at the ZMP
   density, matching the exact Coulomb and exchange energy-density grids. It
   stores `grad_zmp` using `zmp_baseline_gradient(mdft, dm1_zmp)`: an analytic
@@ -88,8 +91,8 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   `e_post_vv10_zmp`. For B3LYP training, `--if_continue true` skips data
   generation. Evaluation continuation loads the archive in `gen_data.py` and
   refreshes SCF-VV10 data from the saved B3LYP density after verifying the
-  molecule, spin treatment, and grid. `get_scf_dft_vv10_data` returns the new
-  data without file I/O; the CC and other reference fields are preserved.
+  molecule, spin treatment, and grid. `get_scf_vv10_data` returns the new data
+  without file I/O; the CC and other reference fields are preserved.
   Shared molecule, spin, and grid checks live in
   `helper/runtime/archive.py::validate_cached_reference`, not the ZMP module.
   Completed training archives are also skipped with `--if_continue false`.
@@ -426,10 +429,10 @@ created, and failures may occur after earlier files have been updated.
     The helper separates `get_post_vv10_data()` and `get_scf_vv10_data()`.
     Shared B3LYP SCF and finite-difference helpers live in
     `utils/reference/reference_b3lyp.py`.
-    `get_vv10_data()` calls `get_scf_vv10_data()` by default; evaluation skips
-    energy-density components and gradient labels.
-    `"_zmp"` computes the explicit VV10 gradient at the supplied density and
-    skips SCF-VV10 and gradient checks.
+    `get_scf_vv10_data()` skips energy-density components and gradient labels
+    in evaluation mode. ZMP completion calls `get_post_vv10_data()` at the ZMP
+    density and adds the `_zmp` suffix to its output fields; it computes the
+    explicit VV10 gradient without SCF-VV10 or gradient checks for that density.
     Existing cached SCF-VV10 ZMP fields are preserved, not refreshed.
     The existing-cache branch uses the same helper when completing ZMP data.
     Comparisons report B3LYP and SCF-VV10
@@ -447,10 +450,13 @@ created, and failures may occur after earlier files have been updated.
     `zmp_vv10` evaluation uses the SCF-VV10 reference as well.
     `dft_post_vv10` uses `rho_cube_dft`, `e_post_vv10`, and
     `grad_post_vv10`; its grid target subtracts `exc_post_vv10_grid` from
-    `tol_delta_grids`. The post-DFT gradient uses the matching exact-integral
-    B3LYP reference, including orbital response. Evaluation stores the energy
-    and VV10 grid but skips the gradient. Existing archives must be regenerated
-    or completed to provide the required fields.
+    `tol_delta_grids`. Its gradient combines the cached B3LYP gradient with the
+    explicit fixed-density VV10 gradient, without VV10 orbital response.
+    Evaluation stores the energy and VV10 grid but skips the gradient.
+    Existing archives must be regenerated or completed to update these fields.
+    The standalone `check_post_vv10_gradient()` compares the relaxed B3LYP+VV10
+    and B3LYP gradients against finite differences, reconverging B3LYP at each
+    displaced geometry; it does not check the fixed-density label.
     ZMP results include `grad_post_vv10_zmp`, the sum of `grad_zmp` and the
     explicit fixed-density VV10 gradient, but omit SCF-VV10, finite-difference
     checks, and density comparisons; energy comparisons remain enabled.

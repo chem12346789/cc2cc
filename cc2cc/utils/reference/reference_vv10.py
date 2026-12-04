@@ -176,129 +176,18 @@ def post_vv10_fixed_density_gradient(mol, nlcgrids, dm):
     return gradient
 
 
-def get_scf_dft_vv10_data(mol, grids, data, args, *, unrestricted, evaluate):
-    """Compute SCF-VV10 data starting from the cached B3LYP density."""
-    return get_vv10_data(
-        mol,
-        grids,
-        data["dm1_dft"],
-        data["e_dft"],
-        data.get("dm1_cc"),
-        args,
-        evaluate=evaluate,
-        unrestricted=unrestricted,
-    )
-
-
-def get_post_dft_vv10_data(mol, grids, data, args, *, unrestricted, evaluate):
-    """Generate post-DFT VV10 labels for the cached B3LYP reference."""
-    mf_dft = None
-    if not evaluate and mol.natm > 1:
-        dft_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
-        mf_dft = dft_class(mol, xc="b3lyp")
-        mf_dft.conv_tol = 1e-12
-        mf_dft.conv_tol_grad = 1e-08
-        mf_dft.max_cycle = 200
-        mf_dft.verbose = 4
-        # Match the grid pruning used for the original B3LYP reference.
-        mf_dft.initialize_grids(mol, data["dm1_hf"])
-        mf_dft.kernel(dm0=data["dm1_dft"])
-        if args.check_convergence and not mf_dft.converged:
-            raise RuntimeError("Post-DFT VV10 B3LYP reference did not converge.")
-        if not (
-            np.allclose(mf_dft.make_rdm1(), data["dm1_dft"], rtol=0, atol=1e-6)
-            and np.isclose(mf_dft.e_tot, data["e_dft"], rtol=0, atol=1e-9)
-        ):
-            raise RuntimeError(
-                "Post-DFT VV10 B3LYP reference differs from the saved density or energy."
-            )
-    return get_post_vv10_data(
-        mol,
-        grids,
-        data["dm1_dft"],
-        data["e_dft"],
-        data.get("dm1_cc"),
-        args,
-        evaluate=evaluate,
-        unrestricted=unrestricted,
-        mf_dft=mf_dft,
-        compute_gradient=not evaluate,
-    )
-
-
-def get_vv10_data(
-    mol,
-    grids,
-    dm_dft,
-    e_dft,
-    dm_cc,
-    args,
-    suffix="",
-    *,
-    unrestricted=False,
-    evaluate=False,
-):
-    """Compute VV10 data using the calculation policy selected by suffix.
-
-    Energies are in Hartree and nuclear gradients in Hartree/Bohr.
-    The "_zmp" suffix evaluates the explicit VV10 gradient at the supplied
-    density and skips SCF-VV10, finite-difference checks, and density comparisons.
-    The caller combines that gradient with the ZMP baseline gradient.
-    Other suffixes use self-consistent B3LYP+VV10, including grid labels from
-    its converged density. Evaluation skips energy-density and gradient labels.
-    """
-    if suffix == "_zmp":
-        data = get_post_vv10_data(
-            mol,
-            grids,
-            dm_dft,
-            e_dft,
-            dm_cc,
-            args,
-            evaluate=True,
-            fixed_density=True,
-            unrestricted=unrestricted,
-        )
-        energy_key = "e_post_vv10"
-        label = "Post-DFT VV10"
-    else:
-        data = get_scf_vv10_data(
-            mol,
-            grids,
-            dm_dft,
-            dm_cc,
-            args,
-            evaluate,
-            unrestricted=unrestricted,
-        )
-        energy_key = "e_scf_vv10"
-        label = "Self-consistent SCF-VV10"
-    print("Energy relative to B3LYP total (kcal/mol):")
-    print("  B3LYP baseline:                      0.0")
-    print(f"  {label}: " f"{(data[energy_key] - e_dft) * AU2KCALMOL:>16.8f}")
-    if suffix:
-        data = {f"{key}{suffix}": value for key, value in data.items()}
-    return data
-
-
 def get_post_vv10_data(
     mol,
     grids,
     dm_dft,
     e_dft,
-    dm_cc,
-    args,
-    evaluate=False,
-    check_post_vv10_gradient=False,
-    fixed_density=False,
     *,
     unrestricted=None,
-    mf_dft=None,
     compute_gradient=True,
 ):
     """Compute post-DFT VV10 on the supplied RKS or UKS density.
 
-    An unconverged B3LYP reference requires ``args.check_convergence=False``.
+    The gradient is the explicit VV10 contribution at fixed density.
     """
     if unrestricted is None:
         unrestricted = np.ndim(dm_dft) == 3
@@ -319,49 +208,12 @@ def get_post_vv10_data(
         "exc_post_vv10_grid": exc_post_vv10_grid,
         "e_post_vv10": e_dft + enlc,
     }
+
     if compute_gradient and mol.natm == 1:
         data["grad_post_vv10"] = np.zeros((mol.natm, 3), dtype=np.float64)
-    elif compute_gradient and fixed_density:
-        data["grad_post_vv10"] = post_vv10_fixed_density_gradient(mol, grids, dm_dft)
     elif compute_gradient:
-        if mf_dft is None:
-            mf_dft = converged_b3lyp(mol, dm0=dm_dft, unrestricted=unrestricted)
-        if args.check_convergence and not mf_dft.converged:
-            raise RuntimeError("Post-DFT VV10 B3LYP reference did not converge.")
-        data["grad_post_vv10"] = post_dft_vv10_gradient(mf_dft, grids)
-        if not evaluate and check_post_vv10_gradient:
-            # Seed displaced SCFs from the same spin-broken solution.
-            dm_reference = mf_dft.make_rdm1()
-            data["grad_post_vv10_fd"] = post_vv10_finite_difference_gradient(
-                mol, args.grid_level, unrestricted=unrestricted, dm0=dm_reference
-            )
-            grad_error = np.max(
-                np.abs(data["grad_post_vv10"] - data["grad_post_vv10_fd"])
-            )
-            print(
-                "Post-DFT VV10 analytical/FD gradient max difference "
-                f"(Hartree/Bohr): {grad_error:.12e}"
-            )
-            grad_dft = mf_dft.nuc_grad_method()
-            grad_dft.grid_response = True
-            grad_dft_error = np.max(
-                np.abs(
-                    grad_dft.kernel()
-                    - b3lyp_finite_difference_gradient(
-                        mol, unrestricted=unrestricted, dm0=dm_reference
-                    )
-                )
-            )
-            print(
-                "DFT (B3LYP) analytical/FD gradient max difference "
-                f"(Hartree/Bohr): {grad_dft_error:.12e}"
-            )
-    if not evaluate and dm_cc is not None:
-        print(
-            "Integrated absolute density difference "
-            "(B3LYP/post-DFT VV10 vs CCSD, electrons): "
-            f"{diff_rho(mol, dm_dft, dm_cc, grids):.10e}"
-        )
+        data["grad_post_vv10"] = post_vv10_fixed_density_gradient(mol, grids, dm_dft)
+
     return data
 
 
@@ -369,7 +221,6 @@ def get_scf_vv10_data(
     mol,
     grids,
     dm_dft,
-    dm_cc,
     args,
     evaluate=False,
     *,
@@ -442,12 +293,6 @@ def get_scf_vv10_data(
             "(B3LYP vs SCF-VV10, electrons): "
             f"{diff_rho(mol, dm_dft, dm_scf_vv10, grids):.10e}"
         )
-        if dm_cc is not None:
-            print(
-                "Integrated absolute density difference "
-                "(SCF-VV10 vs CCSD, electrons): "
-                f"{diff_rho(mol, dm_scf_vv10, dm_cc, grids):.10e}"
-            )
     return data
 
 
@@ -482,3 +327,39 @@ def post_vv10_finite_difference_gradient(
         ),
         step,
     )
+
+
+def check_post_vv10_gradient(mf, grids, grid_level, *, unrestricted):
+    """Compare relaxed B3LYP+VV10 and B3LYP gradients with finite differences.
+
+    The finite differences reconverge B3LYP at displaced geometries. This
+    checks the relaxed gradient, not the fixed-density data-generation label.
+    """
+    if not mf.converged:
+        raise RuntimeError("Post-DFT VV10 B3LYP reference did not converge.")
+    mol = mf.mol
+    dm_reference = mf.make_rdm1()
+    analytical = post_dft_vv10_gradient(mf, grids)
+    numerical = post_vv10_finite_difference_gradient(
+        mol, grid_level, unrestricted=unrestricted, dm0=dm_reference
+    )
+    grad_error = np.max(np.abs(analytical - numerical))
+    print(
+        "Post-DFT VV10 analytical/FD gradient max difference "
+        f"(Hartree/Bohr): {grad_error:.12e}"
+    )
+    grad_dft = mf.nuc_grad_method()
+    grad_dft.grid_response = True
+    grad_dft_error = np.max(
+        np.abs(
+            grad_dft.kernel()
+            - b3lyp_finite_difference_gradient(
+                mol, unrestricted=unrestricted, dm0=dm_reference
+            )
+        )
+    )
+    print(
+        "DFT (B3LYP) analytical/FD gradient max difference "
+        f"(Hartree/Bohr): {grad_dft_error:.12e}"
+    )
+    return numerical
