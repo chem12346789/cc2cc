@@ -9,6 +9,8 @@ import numpy as np
 import pyscf.dft
 import pyscf.scf
 
+from cc2cc.utils.helper.units import AU2KCALMOL
+
 
 def dft_reference(
     mol,
@@ -73,6 +75,36 @@ def dft_reference(
     data["grad_dft_d3bj"] = gdft_d3bj.kernel()
     data.update(get_dft_grad(mol, grids, dm1_dft, unrestricted=unrestricted))
     return data
+
+
+def add_b3lyp_vv10_data(mol, grids, data, args, *, unrestricted):
+    """Append SCF- and post-DFT VV10 labels for the cached B3LYP reference."""
+    from cc2cc.utils.reference.reference_vv10 import get_post_vv10_data, get_scf_vv10_data
+
+    scf_vv10_data = get_scf_vv10_data(
+        mol,
+        grids,
+        data["dm1_dft"],
+        args,
+        unrestricted=unrestricted,
+    )
+    print("Energy relative to B3LYP total (kcal/mol):")
+    print("  B3LYP baseline:                      0.0")
+    print(
+        "  Self-consistent SCF-VV10: "
+        f"{(scf_vv10_data['e_scf_vv10'] - data['e_dft']) * AU2KCALMOL:>16.8f}"
+    )
+    data.update(scf_vv10_data)
+    post_vv10_data = get_post_vv10_data(
+        mol,
+        grids,
+        data["dm1_dft"],
+        data["e_dft"],
+        unrestricted=unrestricted,
+        compute_gradient=True,
+    )
+    post_vv10_data["grad_post_vv10"] += data["grad_dft"]
+    data.update(post_vv10_data)
 
 
 def converged_b3lyp(

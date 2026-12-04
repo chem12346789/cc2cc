@@ -152,6 +152,8 @@ runs share archive names.
 Training-data generation computes the CC reference energy, densities, gradient,
 and grid labels before DFT and ZMP. It atomically caches the complete non-ZMP
 CC/DFT data in `data_<name>.npz` with `zmp_complete=false` before VV10 and ZMP.
+After B3LYP VV10 succeeds, it updates the same cache with those VV10 labels
+before starting ZMP.
 If those later calculations fail, this archive remains usable for B3LYP DFT
 training (`--baseline b3lyp --rho_input dft`); it must not be used for ZMP training yet.
 Only successful completion of all ZMP labels and response sidecars replaces the
@@ -198,7 +200,8 @@ Training archives additionally contain:
 - SCF-VV10: `grad_scf_vv10`, `grad2force_scf_vv10`,
   `grid_weight_response_scf_vv10`, and DFT energy-density components with
   `dft` replaced by `scf_vv10`. `tol_scf_vv10_grids` includes the VV10 term.
-- Post-DFT VV10: `grad_post_vv10`, including B3LYP orbital response.
+- Post-DFT VV10: `grad_post_vv10`, the B3LYP gradient plus the explicit
+  fixed-density VV10 gradient; it excludes VV10 orbital response.
 - After ZMP completion: `zmp_complete`, `e_zmp`, `dm1_zmp`, `grad_zmp`,
   `exc_zmp_grids`, `exc_k_zmp_grids`, `hatree_zmp_grids`, `kin_zmp_grids`,
   `kinl_zmp_grids`, `nuc_zmp_grids`, `ecp_zmp_grids`, `tol_zmp_grids`,
@@ -230,9 +233,10 @@ enabled, completed training archives also contain:
 
 Here `{spin}` is `0` for restricted data and `0` or `1` for unrestricted data;
 the file fields name separate sidecars. The incomplete training cache contains
-`zmp_complete=false`, but not the VV10, ZMP, or constraint fields added during
-completion. Its `energy_train` uses the DFT reference; completed training data
-uses the ZMP reference instead.
+`zmp_complete=false` and may include B3LYP VV10 labels if their calculation
+succeeded, but not the ZMP or constraint fields added during completion.
+Its `energy_train` uses the DFT reference; completed training data uses the ZMP
+reference instead.
 
 The default VV10 path calls `get_scf_vv10_data()` for self-consistent B3LYP+VV10.
 It uses exact Coulomb/exchange integrals, tight SCF tolerances, and the supplied

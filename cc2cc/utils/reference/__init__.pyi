@@ -29,11 +29,10 @@ from .reference_cc import (
 )
 from .reference_hf import get_hf_energy as get_hf_energy, hf_reference as hf_reference
 from .reference_vv10 import (
+    check_post_vv10_gradient as check_post_vv10_gradient,
     eval_nlc_exc_density as eval_nlc_exc_density,
-    get_post_dft_vv10_data as get_post_dft_vv10_data,
     get_post_vv10_data as get_post_vv10_data,
     get_scf_vv10_data as get_scf_vv10_data,
-    get_vv10_data as get_vv10_data,
     post_dft_vv10_gradient as post_dft_vv10_gradient,
     post_vv10_finite_difference_gradient as post_vv10_finite_difference_gradient,
     post_vv10_total_energy as post_vv10_total_energy,
