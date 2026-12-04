@@ -30,6 +30,9 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   explicit spin mode.
 - `reference/`: shared B3LYP, CCSD(T), HF, VV10, and ZMP reference modules,
   plus cached DFT reference data utilities.
+  HF exchange evaluates and contracts up to 32 grid points at a time; each
+  integral batch targets at most 128 MiB (one point may exceed that limit).
+  Other exchange calculations retain their existing per-point implementation.
 - `helper/units.py`: energy and dipole conversion factors.
 - `helper/chemistry/basis.py`: basis/ECP element tables and generation.
 - `helper/chemistry/`: basis/ECP generation, grid energy, geometry, tensor, and

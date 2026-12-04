@@ -38,7 +38,13 @@ def parallel_einsum(subscripts, *tensors):
     """
     shapes = tuple(tensor.shape for tensor in tensors)
     expression = _contract_expression(subscripts, shapes)
-    return expression(*tensors, backend=_einsum_backend)
+    if _einsum_backend == "cupy":
+        import cupy
+
+        # opt_einsum skips backend conversion when its inputs are already mixed.
+        tensors = tuple(cupy.asarray(tensor) for tensor in tensors)
+        return expression(*tensors, backend="cupy").get()
+    return expression(*tensors, backend="numpy")
 
 
 @njit(parallel=True, cache=False)

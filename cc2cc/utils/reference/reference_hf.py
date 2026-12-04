@@ -72,6 +72,7 @@ def get_hf_energy(mol, grids, mf, dm1_hf, evaluate=False, *, unrestricted):
 
     print("Start K part from HF...")
     exc_k_hf_grids = np.zeros_like(grids.weights)
+    grid_batch_size = min(32, max(1, (128 * 1024**2) // (8 * mol.nao**2)))
     for i_slice, j_slice, k_slice, l_slice in block_loop_rdm2(mol.nao):
         # Exchange is spin-diagonal; RHF uses the spin-summed density.
         if unrestricted:
@@ -86,29 +87,32 @@ def get_hf_energy(mol, grids, mf, dm1_hf, evaluate=False, *, unrestricted):
             )
         else:
             dm12_hf = None
-        for i, coord in enumerate(grids.coords):
-            if i * 10 % len(grids.coords) == 0:
-                print(f"Progress: {(i*100)/len(grids.coords):.1f}%", flush=True)
-            ao_0_i = ao_value[0][i]
-            with mol.with_rinv_origin(coord):
-                rinv = mol.intor("int1e_rinv")
-                if unrestricted:
-                    exc_k_hf_grids[i] += -0.5 * parallel_einsum(
-                        "ijkl,i,j,kl->",
-                        dm12_hf,
-                        ao_0_i[i_slice],
-                        ao_0_i[j_slice],
-                        rinv[k_slice, l_slice],
-                    )
-                else:
-                    exc_k_hf_grids[i] += -0.25 * parallel_einsum(
-                        "ik,jl,i,j,kl->",
-                        dm1_hf[i_slice, k_slice],
-                        dm1_hf[j_slice, l_slice],
-                        ao_0_i[i_slice],
-                        ao_0_i[j_slice],
-                        rinv[k_slice, l_slice],
-                    )
+        progress = -1
+        for start in range(0, len(grids.coords), grid_batch_size):
+            stop = min(start + grid_batch_size, len(grids.coords))
+            percent = start * 100 // len(grids.coords)
+            if percent // 10 > progress:
+                print(f"Progress: {percent:.1f}%", flush=True)
+                progress = percent // 10
+            ao_batch = ao_value[0][start:stop]
+            rinv = mol.intor("int1e_grids", grids=grids.coords[start:stop])
+            if unrestricted:
+                exc_k_hf_grids[start:stop] += -0.5 * parallel_einsum(
+                    "ijkl,pi,pj,pkl->p",
+                    dm12_hf,
+                    ao_batch[:, i_slice],
+                    ao_batch[:, j_slice],
+                    rinv[:, k_slice, l_slice],
+                )
+            else:
+                exc_k_hf_grids[start:stop] += -0.25 * parallel_einsum(
+                    "ik,jl,pi,pj,pkl->p",
+                    dm1_hf[i_slice, k_slice],
+                    dm1_hf[j_slice, l_slice],
+                    ao_batch[:, i_slice],
+                    ao_batch[:, j_slice],
+                    rinv[:, k_slice, l_slice],
+                )
         gc.collect()
         torch.cuda.empty_cache()
     print("Exchange part done.\n")
