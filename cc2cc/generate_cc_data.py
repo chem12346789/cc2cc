@@ -104,10 +104,6 @@ def _generate_training_data(mol, grids, name, args, *, unrestricted, cached_data
         data_dict, mf = hf_reference(
             mol, grids, name, args, evaluate=False, unrestricted=unrestricted
         )
-        data_dict.update(
-            cc_reference(mol, grids, mf, evaluate=False, unrestricted=unrestricted)
-        )
-
         reference = dft_reference(
             mol,
             grids,
@@ -117,9 +113,12 @@ def _generate_training_data(mol, grids, name, args, *, unrestricted, cached_data
             unrestricted=unrestricted,
         )
         data_dict.update(reference)
+        add_b3lyp_vv10_data(mol, grids, data_dict, args, unrestricted=unrestricted)
+        data_dict.update(
+            cc_reference(mol, grids, mf, evaluate=False, unrestricted=unrestricted)
+        )
         data_dict["energy_train"] = data_dict["e_cc"] - data_dict["e_dft"]
         data_dict["grad_cc_train"] = data_dict["grad_cc"] - data_dict["grad_dft"]
-        add_b3lyp_vv10_data(mol, grids, data_dict, args, unrestricted=unrestricted)
 
         if "tol_cc_grids" in data_dict and "tol_dft_grids" in data_dict:
             data_dict["tol_delta_grids"] = (
@@ -128,7 +127,7 @@ def _generate_training_data(mol, grids, name, args, *, unrestricted, cached_data
 
         _save_data(DATA_PATH / f"data_{name}.npz", data_dict)
         print(
-            f"CACHED: {name} CC/DFT references; VV10 and ZMP are pending.", flush=True
+            f"CACHED: {name} CC/DFT/VV10 references; ZMP is pending.", flush=True
         )
         data_dict["zmp_complete"] = False
         _save_data(DATA_PATH / f"data_{name}.npz", data_dict)
