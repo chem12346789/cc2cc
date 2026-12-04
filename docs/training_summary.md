@@ -2,7 +2,7 @@
 
 ## Training run summary
 
-This summary retains earlier reported runs except those on the user blacklist. The 12 top-level regular logs modified within 30 days were re-scanned on 2026-12-03; one is on the user blacklist and was excluded. The four eligible recent logs all recorded an epoch greater than 250: two recorded `DONE`, and two had no terminal marker. These are log snapshots, not current process statuses or final results. The historical 16:58 and 17:30 snapshots remain in the tables; links may no longer resolve. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
+This summary retains earlier reported runs except those on the user blacklist. The five top-level regular logs modified within 30 days were re-scanned on 2026-12-04; none is on the user blacklist. The four eligible recent logs all recorded an epoch greater than 250: two recorded `DONE`, and two had no terminal marker. These are log snapshots, not current process statuses or final results. The historical 16:58 and 17:30 snapshots remain in the tables; links may no longer resolve. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
 
 ### Run and loss settings
 
@@ -54,8 +54,8 @@ Recent-run losses are as printed, without logged units. For the archived 16:58 r
 | [2771196](../log/train-2771196.log#L2) | [2771247](../log/train-2771196.log#L1360) | Running | 450: 1.76 / 6.41 ([epoch](../log/train-2771196.log#L1525)) | 4.71 ([best](../log/train-2771196.log#L1520)) |
 | [378911](../log/train-378911.log#L2) | [378938](../log/train-378911.log#L68) | Finished ([DONE](../log/train-378911.log#L2109)) | 2400: 10.7 / 7.84 ([epoch](../log/train-378911.log#L2104)) | 3.07 ([best](../log/train-378911.log#L1989)) |
 | [486832](../log/train-486832.log#L2) | [515207](../log/train-486832.log#L1453) | Running | 1115: 0.897 / 11.3 ([epoch](../log/train-486832.log#L1800)) | 7.71 ([best](../log/train-486832.log#L1723)) |
-| [3444212](../log/train-3444212.log#L2) | [3444234](../log/train-3444212.log#L68) | Running | 1615: 1.88 / 5.00 ([epoch](../log/train-3444212.log#L2037)) | 3.61 ([best](../log/train-3444212.log#L2002)) |
-| [3449770](../log/train-3449770.log#L2) | [3449913](../log/train-3449770.log#L68) | Running | 1650: 2.16 / 6.70 ([epoch](../log/train-3449770.log#L2062)) | 3.67 ([best](../log/train-3449770.log#L2058)) |
+| [3444212](../log/train-3444212.log#L2) | [3444234](../log/train-3444212.log#L68) | Running | 2055: 1.12 / 4.20 ([epoch](../log/train-3444212.log#L2143)) | 2.84 ([best](../log/train-3444212.log#L2122)) |
+| [3449770](../log/train-3449770.log#L2) | [3449913](../log/train-3449770.log#L68) | Running | 2125: 0.923 / 3.05 ([epoch](../log/train-3449770.log#L2173)) | 2.38 ([best](../log/train-3449770.log#L2157)) |
 | [3362260](../log/train-3362260.log#L2) | [3362273](../log/train-3362260.log#L68) | Finished ([DONE](../log/train-3362260.log#L2494)) | 2400: 8.73 / 7.70 ([epoch](../log/train-3362260.log#L2489)) | 3.29 ([best](../log/train-3362260.log#L2407)) |
 
 ### Diagnostics
@@ -68,6 +68,7 @@ Recent-run losses are as printed, without logged units. For the archived 16:58 r
 - In the 2026-12-02 scan, `Error molecule` lists appear in [377929](../log/train-377929.log#L128), [378911](../log/train-378911.log#L128), [2771196](../log/train-2771196.log#L133), and [486832](../log/train-486832.log#L147); their cause was not established.
 - The four recent `DONE` runs show sharp loss increases alongside the epoch-2400 learning-rate restart; [2770481](../log/train-2770481.log#L1372) also shows a similar change around the restart at epoch 160. These coincidences do not establish causation. No non-finite epoch losses were found in the filtered recent-log output; excluded lines were not analyzed.
 - Recent SwanLab upload failures followed by recovery appear in [377224](../log/train-377224.log#L1328), [518279](../log/train-518279.log#L1304), and [486832](../log/train-486832.log#L1647). Unsupported NVML power collection was reported by [377929](../log/train-377929.log#L1605) and [378911](../log/train-378911.log#L1751).
+- [3372608](../log/train-3372608.log#L68) was modified within the recent 30-day scan but did not log an epoch greater than 250 and is therefore excluded from the run tables. Its process exited with status 1 ([failure](../log/train-3372608.log#L161)); this is a distinct runtime termination, not a retained training run.
 
 ## How to update this file
 
