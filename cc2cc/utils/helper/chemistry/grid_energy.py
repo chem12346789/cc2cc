@@ -52,12 +52,9 @@ def block_loop_rdm2(nao):
     Generate slices for block processing of the 4-index 2-RDM.
     50 slices per dimension.
     """
-    n_slices = 125
+    n_slices = 100
     n_batchs = nao // n_slices + 1
     total_batches = n_batchs**4
-    print(
-        f"Total batches for rdm2: {total_batches}. n_batchs: {n_batchs}, n_slices: {n_slices}, will consume about {n_slices**4 * 8 / 1024**3:.2f} GB memory."
-    )
     for i_batch, j_batch, k_batch, l_batch in product(
         range(n_batchs),
         range(n_batchs),

@@ -30,8 +30,15 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   explicit spin mode.
 - `reference/`: shared B3LYP, CCSD(T), HF, VV10, and ZMP reference modules,
   plus cached DFT reference data utilities.
-  HF exchange evaluates and contracts up to 32 grid points at a time; each
-  integral batch targets at most 128 MiB (one point may exceed that limit).
+  HF exchange evaluates and contracts up to 65,536 grid points at a time; each
+  integral batch targets at most 12 GiB (one point may exceed that limit).
+  The grid-batch loop encloses the AO-block loop, so AO values and integrals
+  are prepared once per grid batch and reused across AO blocks. The integral
+  batch is released before allocating the next one.
+  Timestamped HF exchange logs mark integral, spin-density, contraction, and
+  cleanup starts and batch completion, without elapsed-time summaries.
+  HF completion also releases unused PyTorch CUDA allocator blocks left by
+  Hartree and kinetic contractions; live allocations are not released.
   Other exchange calculations retain their existing per-point implementation.
 - `helper/units.py`: energy and dipole conversion factors.
 - `helper/chemistry/basis.py`: basis/ECP element tables and generation.
@@ -39,12 +46,14 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   density helpers.
 - `helper/chemistry/tensor_helper.py`: public `parallel_einsum` and `w_einsum`
   contractions shared by CCSD(T) modules. They default to NumPy on CPU;
-  `set_einsum_device("cuda")` selects the CuPy backend process-wide.
+  `set_einsum_device("cuda")` selects the PyTorch CUDA backend process-wide.
   `gen_data.py` configures this from `--device` before generation. NumPy inputs
   and outputs are preserved, including float64 precision, with transfers for
   each GPU contraction; small contractions may be slower. Only contraction
-  plans are cached, not array values. CuPy/CUDA failures propagate without
-  CPU fallback; other entry points retain the default CPU backend.
+  plans are cached, not array values. CUDA dtype and operation support follow
+  PyTorch: integer and Boolean matrix products are unsupported. This
+  NumPy-returning interface is not differentiable. PyTorch/CUDA failures
+  propagate without CPU fallback; other entry points retain the CPU backend.
 - `helper/workflow/`: data records, run support, and schedulers.
 - `helper/runtime/`: environment, system information, timing, and opt-in XC
   profiling. Import helper modules from their subpackages.
@@ -555,14 +564,18 @@ created, and failures may occur after earlier files have been updated.
   scripts/gen_data/gen_data_direct_gpu.bash`. It uses the CUDA-enabled PySCF
   environment and writes to `data/grids_dft_response`. The generator's
   `--device cuda` runs `parallel_einsum` contractions (including those called
-  by `w_einsum`) on GPU via CuPy. PySCF integrals, solver operations outside
+  by `w_einsum`) on GPU via PyTorch. PySCF integrals, solver operations outside
   these helpers, and fused W accumulation remain on CPU. Large contractions
   must fit in GPU memory. Select a GPU in coordination with other users.
+  Generation uses `numactl --cpunodebind` and `--preferred` with the same
+  DGX1 GPU-to-NUMA mapping as training. Both GPU indices and launcher-supplied
+  GPU UUIDs are supported; unavailable NUMA binding aborts the launch.
   For multiple partitions, use
   `~/anaconda3/envs/pyscf-cuda12/bin/python scripts/direct_run_per_gpu.py
   --script gen_data/gen_data_direct_gpu.bash --array 0-3%1 --gpus 0,3`;
-  arrays must be contiguous and zero-based. Each task defaults to eight CPU
-  threads and `PYSCF_MAX_MEMORY=120000` MB; use `NUMBER_OF_THREADS` for a
+  arrays must be contiguous and zero-based. Launcher tasks default to 32 CPU
+  threads; standalone runs default to eight. `PYSCF_MAX_MEMORY` defaults to
+  120000 MB; use `NUMBER_OF_THREADS` for a
   standalone run or the launcher's `--cpus-per-task` to change the thread count.
   `PYSCF_MAX_MEMORY` and `PYSCF_TMPDIR` can be set for either launch method.
   Inspect each task's final `Error molecule` list, since per-molecule errors

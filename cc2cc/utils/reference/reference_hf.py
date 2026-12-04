@@ -36,6 +36,8 @@ def get_hf_energy(mol, grids, mf, dm1_hf, evaluate=False, *, unrestricted):
         return {}
 
     import gc
+    from time import strftime
+
     import torch
 
     from cc2cc.utils.helper.chemistry.grid_energy import (
@@ -46,56 +48,70 @@ def get_hf_energy(mol, grids, mf, dm1_hf, evaluate=False, *, unrestricted):
     )
     from cc2cc.utils.helper.chemistry.tensor_helper import parallel_einsum
 
-    print("Using backend: numpy for get_hf_energy\n")
+    print(
+        "Using NumPy arrays for get_hf_energy; "
+        "contractions use the selected device.\n"
+    )
     ao_value = pyscf.dft.numint.eval_ao(mol, grids.coords, deriv=2)
     ao_2_diag = ao_value[4] + ao_value[7] + ao_value[9]
     ao_value = ao_value[:4]
     ao_1 = ao_value[1:4]
 
     if unrestricted:
-        rho_alpha = pyscf.dft.numint.eval_rho(
-            mol, ao_value, dm1_hf[0], xctype="GGA"
-        )
-        rho_beta = pyscf.dft.numint.eval_rho(
-            mol, ao_value, dm1_hf[1], xctype="GGA"
-        )
+        rho_alpha = pyscf.dft.numint.eval_rho(mol, ao_value, dm1_hf[0], xctype="GGA")
+        rho_beta = pyscf.dft.numint.eval_rho(mol, ao_value, dm1_hf[1], xctype="GGA")
         if evaluate:
             return {}
         dm_total = dm1_hf[0] + dm1_hf[1]
         rho_total = rho_alpha[0] + rho_beta[0]
     else:
         dm_total = dm1_hf
-        rho_total = pyscf.dft.numint.eval_rho(
-            mol, ao_value, dm1_hf, xctype="GGA"
-        )[0]
+        rho_total = pyscf.dft.numint.eval_rho(mol, ao_value, dm1_hf, xctype="GGA")[0]
     ecp_hf_grids = ecp_energy_density(mol, ao_value[0], dm_total)
 
     print("Start K part from HF...")
     exc_k_hf_grids = np.zeros_like(grids.weights)
-    grid_batch_size = min(32, max(1, (128 * 1024**2) // (8 * mol.nao**2)))
-    for i_slice, j_slice, k_slice, l_slice in block_loop_rdm2(mol.nao):
-        # Exchange is spin-diagonal; RHF uses the spin-summed density.
-        if unrestricted:
-            dm12_hf = parallel_einsum(
-                "pr,qs->pqrs",
-                dm1_hf[0][i_slice, k_slice],
-                dm1_hf[0][j_slice, l_slice],
-            ) + parallel_einsum(
-                "pr,qs->pqrs",
-                dm1_hf[1][i_slice, k_slice],
-                dm1_hf[1][j_slice, l_slice],
+    grid_batch_size = min(65536, max(1, (12 * 1024**3) // (8 * mol.nao**2)))
+    progress = -1
+    for start in range(0, len(grids.coords), grid_batch_size):
+        stop = min(start + grid_batch_size, len(grids.coords))
+        percent = start * 100 // len(grids.coords)
+        if percent // 10 > progress:
+            print(f"Progress: {percent:.1f}%", flush=True)
+            progress = percent // 10
+        ao_batch = ao_value[0][start:stop]
+        print(
+            f"[HF exchange] grids {start}:{stop} integrals started "
+            f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+            flush=True,
+        )
+        rinv = mol.intor("int1e_grids", grids=grids.coords[start:stop])
+        for block, (i_slice, j_slice, k_slice, l_slice) in enumerate(
+            block_loop_rdm2(mol.nao), start=1
+        ):
+            # Exchange is spin-diagonal; RHF uses the spin-summed density.
+            if unrestricted:
+                print(
+                    f"[HF exchange] block {block} spin density started "
+                    f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+                    flush=True,
+                )
+                dm12_hf = parallel_einsum(
+                    "pr,qs->pqrs",
+                    dm1_hf[0][i_slice, k_slice],
+                    dm1_hf[0][j_slice, l_slice],
+                ) + parallel_einsum(
+                    "pr,qs->pqrs",
+                    dm1_hf[1][i_slice, k_slice],
+                    dm1_hf[1][j_slice, l_slice],
+                )
+            else:
+                dm12_hf = None
+            print(
+                f"[HF exchange] block {block} contraction started "
+                f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+                flush=True,
             )
-        else:
-            dm12_hf = None
-        progress = -1
-        for start in range(0, len(grids.coords), grid_batch_size):
-            stop = min(start + grid_batch_size, len(grids.coords))
-            percent = start * 100 // len(grids.coords)
-            if percent // 10 > progress:
-                print(f"Progress: {percent:.1f}%", flush=True)
-                progress = percent // 10
-            ao_batch = ao_value[0][start:stop]
-            rinv = mol.intor("int1e_grids", grids=grids.coords[start:stop])
             if unrestricted:
                 exc_k_hf_grids[start:stop] += -0.5 * parallel_einsum(
                     "ijkl,pi,pj,pkl->p",
@@ -113,9 +129,24 @@ def get_hf_energy(mol, grids, mf, dm1_hf, evaluate=False, *, unrestricted):
                     ao_batch[:, j_slice],
                     rinv[:, k_slice, l_slice],
                 )
-        gc.collect()
-        torch.cuda.empty_cache()
-    print("Exchange part done.\n")
+            print(
+                f"[HF exchange] block {block} cleanup started "
+                f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+                flush=True,
+            )
+            del dm12_hf
+            gc.collect()
+            torch.cuda.empty_cache()
+        del rinv
+        print(
+            f"[HF exchange] grids {start}:{stop} completed "
+            f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+            flush=True,
+        )
+    print(
+        f"Exchange part done. at {strftime('%Y-%m-%d %H:%M:%S')}\n",
+        flush=True,
+    )
 
     print("Start hatree part from HF...")
     int1e_grids = mol.intor("int1e_grids", grids=grids.coords)
@@ -146,6 +177,7 @@ def get_hf_energy(mol, grids, mf, dm1_hf, evaluate=False, *, unrestricted):
     nuc_hf_grids = nuclear_energy_density(mol, grids, rho_total)
     print("Nuclear part done.\n")
 
+    torch.cuda.empty_cache()
     return {
         "exc_k_hf_grids": exc_k_hf_grids,
         "hatree_hf_grids": hatree_hf_grids,

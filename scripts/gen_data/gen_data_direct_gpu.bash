@@ -43,6 +43,11 @@ if [[ -n "${FORCE_CUDA_VISIBLE_DEVICES:-}" ]]; then
 fi
 : "${CUDA_VISIBLE_DEVICES:?Select a GPU with CUDA_VISIBLE_DEVICES or use the direct GPU launcher}"
 
+source "${REPO_ROOT}/scripts/__lib__/test_job.sh"
+export GPU_NUMA_NODE_MAP="0:3,1:3,2:1,3:1,4:7,5:7,6:5,7:5"
+set_gpu_numa_node
+: "${NUMA_NODE:?NUMA binding is required for DGX1 generation}"
+
 export PID_THIS_RUN=$$
 export NUMBER_OF_GPU=1
 export LD_PRELOAD="${HOME}/.local/lib/libjemalloc.so${LD_PRELOAD:+:${LD_PRELOAD}}"
@@ -67,14 +72,15 @@ mkdir -p log "${DFT2CC_MAIN_PATH:-${REPO_ROOT}}/data/${DFT2CC_DATA_DIR}" "${PYSC
 
 log_file="log/gen_data-${PID_THIS_RUN}-${MP_NUMBER}.log"
 err_file="log/gen_data-${PID_THIS_RUN}-${MP_NUMBER}.err"
-printf 'Contractions use CUDA via CuPy; PySCF integrals and other reference operations remain on CPU.\n' >&2
+printf 'Contractions use CUDA via PyTorch; PySCF integrals and other reference operations remain on CPU.\n' >&2
 if [[ "${DIRECT_RUN_LOG_LINKS:-}" == "1" ]]; then
     printf '[TASK-LOG] model=%s task=%s log=%s err=%s\n' \
         "${MODEL_INDEX:-0}" "${MP_NUMBER}" "${PWD}/${log_file}" "${PWD}/${err_file}"
 else
     printf 'Generation logs: %s and %s\n' "${PWD}/${log_file}" "${PWD}/${err_file}"
 fi
-exec "${HOME}/anaconda3/envs/pyscf-cuda12/bin/python" -u gen_data.py \
+exec numactl --cpunodebind="${NUMA_NODE}" --preferred="${NUMA_NODE}" \
+    "${HOME}/anaconda3/envs/pyscf-cuda12/bin/python" -u gen_data.py \
     --basis "${basis_args}" --dataset "${DATASET}" --if_continue "${IF_CONTINUE}" \
     --if_eval "${IF_EVAL}" --name_mol_reverse 0 --md_number "${MD_NUMBER}" --device cuda \
     --mp_number "${MP_NUMBER}" --mp_total "${MP_TOTAL}" --grid_level 4 \
