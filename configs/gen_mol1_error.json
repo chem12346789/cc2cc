@@ -1,8 +1,9 @@
 {
     "train": [
-        "ADDON-As",
-        "ADDON-Se",
-        "HEAVYSB11-br"
+        "W4_11-sih",
+        "W4_11-ch",
+        "W4_11-hs",
+        "W4_11-oh"
     ],
     "eval": [
         "ALK8-li4_c"
