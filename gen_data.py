@@ -71,6 +71,12 @@ if __name__ == "__main__":
         help="Whether to check the convergence of the wave function. Default is True.",
     )
     parser.add_argument(
+        "--check_post_vv10_gradient",
+        type=str2bool,
+        default=False,
+        help="Check post-DFT VV10 analytical gradients against finite differences.",
+    )
+    parser.add_argument(
         "--zmp_feature_ov",
         type=str2bool,
         default=True,

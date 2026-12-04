@@ -20,6 +20,7 @@ export model_load_epoch_pairs=(
     "atom-518279:2395:scf_d3bj_ene:vv10 seed 2 77"
     "atom-377929:2395:scf_d3bj_ene:vv10 seed 0 84"
     "atom-378911:2395:scf_d3bj_ene:vv10 seed 0 91"
+    "atom-486832:2395:scf_d3bj_ene:post vv10 seed 1 91"
     "atom-3362260:2395:scf_d3bj_ene:vv10 seed 0 126"
     "atom-3037335:2395:scf_d3bj_ene:vv10 scaled seed 0 77"
     # "atom-2751839:2395:scf_d3bj_ene:zmp"
