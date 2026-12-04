@@ -311,6 +311,8 @@ def get_cc_energy(
 ):
     """Calculate CC energy-density components for training on the supplied grid."""
     import gc
+    from time import strftime
+
     import torch
     import pyscf.dft
 
@@ -322,7 +324,10 @@ def get_cc_energy(
     )
     from cc2cc.utils.helper.chemistry.tensor_helper import parallel_einsum
 
-    print("Using backend: numpy for get_dft_energy\n")
+    print(
+        "Using NumPy arrays for get_cc_energy; "
+        "contractions use the selected device.\n"
+    )
     ao_value = pyscf.dft.numint.eval_ao(mol, grids.coords, deriv=2)
     ao_2_diag = ao_value[4] + ao_value[7] + ao_value[9]
     ao_value = ao_value[:4]
@@ -343,42 +348,73 @@ def get_cc_energy(
 
     print("Start exchange part...")
     exc_cc_grids = np.zeros_like(grids.weights)
-    for i_slice, j_slice, k_slice, l_slice in block_loop_rdm2(mol.nao):
-        if unrestricted:
-            # The beta-alpha block is the pair-transposed alpha-beta block.
-            dm12_cc = (
-                0.5 * dm2_cc[0][i_slice, j_slice, k_slice, l_slice]
-                + 0.5 * dm2_cc[1][i_slice, j_slice, k_slice, l_slice]
-                + 0.5
-                * dm2_cc[1].transpose(2, 3, 0, 1)[
-                    i_slice, j_slice, k_slice, l_slice
-                ]
-                + 0.5 * dm2_cc[2][i_slice, j_slice, k_slice, l_slice]
-            )
-        else:
-            dm12_cc = 0.5 * dm2_cc[i_slice, j_slice, k_slice, l_slice]
-        dm12_cc = dm12_cc - 0.5 * parallel_einsum(
-            "pq,rs->pqrs",
-            dm_total[i_slice, j_slice],
-            dm_total[k_slice, l_slice],
+    grid_batch_size = min(65536, max(1, (12 * 1024**3) // (8 * mol.nao**2)))
+    progress = -1
+    for start in range(0, len(grids.coords), grid_batch_size):
+        stop = min(start + grid_batch_size, len(grids.coords))
+        percent = start * 100 // len(grids.coords)
+        if percent // 10 > progress:
+            print(f"Progress: {percent:.1f}%", flush=True)
+            progress = percent // 10
+        ao_batch = ao_value[0][start:stop]
+        print(
+            f"[CC exchange] grids {start}:{stop} integrals started "
+            f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+            flush=True,
         )
-
-        for i, coord in enumerate(grids.coords):
-            if i * 10 % len(grids.coords) == 0:
-                print(f"Progress: {(i*100)/len(grids.coords):.1f}%", flush=True)
-            ao_0_i = ao_value[0][i]
-            with mol.with_rinv_origin(coord):
-                rinv = mol.intor("int1e_rinv")
-                exc_cc_grids[i] += parallel_einsum(
-                    "ijkl,i,j,kl->",
-                    dm12_cc,
-                    ao_0_i[i_slice],
-                    ao_0_i[j_slice],
-                    rinv[k_slice, l_slice],
+        rinv = mol.intor("int1e_grids", grids=grids.coords[start:stop])
+        for block, (i_slice, j_slice, k_slice, l_slice) in enumerate(
+            block_loop_rdm2(mol.nao), start=1
+        ):
+            print(
+                f"[CC exchange] block {block} density started "
+                f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+                flush=True,
+            )
+            if unrestricted:
+                # The beta-alpha block is the pair-transposed alpha-beta block.
+                dm12_cc = (
+                    0.5 * dm2_cc[0][i_slice, j_slice, k_slice, l_slice]
+                    + 0.5 * dm2_cc[1][i_slice, j_slice, k_slice, l_slice]
+                    + 0.5
+                    * dm2_cc[1].transpose(2, 3, 0, 1)[
+                        i_slice, j_slice, k_slice, l_slice
+                    ]
+                    + 0.5 * dm2_cc[2][i_slice, j_slice, k_slice, l_slice]
                 )
-        del dm12_cc
-        gc.collect()
-        torch.cuda.empty_cache()
+            else:
+                dm12_cc = 0.5 * dm2_cc[i_slice, j_slice, k_slice, l_slice]
+            dm12_cc = dm12_cc - 0.5 * parallel_einsum(
+                "pq,rs->pqrs",
+                dm_total[i_slice, j_slice],
+                dm_total[k_slice, l_slice],
+            )
+            print(
+                f"[CC exchange] block {block} contraction started "
+                f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+                flush=True,
+            )
+            exc_cc_grids[start:stop] += parallel_einsum(
+                "ijkl,pi,pj,pkl->p",
+                dm12_cc,
+                ao_batch[:, i_slice],
+                ao_batch[:, j_slice],
+                rinv[:, k_slice, l_slice],
+            )
+            print(
+                f"[CC exchange] block {block} cleanup started "
+                f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+                flush=True,
+            )
+            del dm12_cc
+            gc.collect()
+            torch.cuda.empty_cache()
+        del rinv
+        print(
+            f"[CC exchange] grids {start}:{stop} completed "
+            f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+            flush=True,
+        )
     print("Exchange part done.\n")
 
     print("Start hatree part...")
@@ -419,6 +455,7 @@ def get_cc_energy(
     tol_cc_grids = (
         exc_cc_grids + hatree_cc_grids + kin_cc_grids + nuc_cc_grids + ecp_cc_grids
     )
+    torch.cuda.empty_cache()
     return {
         "exc_cc_grids": exc_cc_grids,
         "hatree_cc_grids": hatree_cc_grids,

@@ -30,16 +30,20 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   explicit spin mode.
 - `reference/`: shared B3LYP, CCSD(T), HF, VV10, and ZMP reference modules,
   plus cached DFT reference data utilities.
-  HF exchange evaluates and contracts up to 65,536 grid points at a time; each
-  integral batch targets at most 12 GiB (one point may exceed that limit).
+  HF, B3LYP exact exchange, and CC exchange-correlation evaluate and contract
+  up to 65,536 grid points at a time; each integral batch targets at most
+  12 GiB (one point may exceed that limit). This is not a total-memory cap;
+  density blocks and contraction intermediates require additional memory.
   The grid-batch loop encloses the AO-block loop, so AO values and integrals
   are prepared once per grid batch and reused across AO blocks. The integral
   batch is released before allocating the next one.
-  Timestamped HF exchange logs mark integral, spin-density, contraction, and
+  Timestamped exchange logs mark integral, density-block, contraction, and
   cleanup starts and batch completion, without elapsed-time summaries.
-  HF completion also releases unused PyTorch CUDA allocator blocks left by
-  Hartree and kinetic contractions; live allocations are not released.
-  Other exchange calculations retain their existing per-point implementation.
+  HF, DFT, and CC grid-energy completion also release unused PyTorch CUDA
+  allocator blocks left by Hartree and kinetic contractions; live allocations
+  are not released. PBE skips the exact-exchange batches. Restricted B3LYP
+  keeps its factored density contraction; CC retains the full 2-RDM spin
+  blocks and the existing Hartree subtraction.
 - `helper/units.py`: energy and dipole conversion factors.
 - `helper/chemistry/basis.py`: basis/ECP element tables and generation.
 - `helper/chemistry/`: basis/ECP generation, grid energy, geometry, tensor, and

@@ -180,6 +180,8 @@ def get_dft_energy(
         return {}
 
     import gc
+    from time import strftime
+
     import torch
 
     from cc2cc.utils.helper.chemistry.grid_energy import (
@@ -190,7 +192,10 @@ def get_dft_energy(
     )
     from cc2cc.utils.helper.chemistry.tensor_helper import parallel_einsum
 
-    print("Using backend: numpy for get_dft_energy\n")
+    print(
+        "Using NumPy arrays for get_dft_energy; "
+        "contractions use the selected device.\n"
+    )
     ao_value = pyscf.dft.numint.eval_ao(mol, grids.coords, deriv=2)
     ao_2_diag = ao_value[4] + ao_value[7] + ao_value[9]
     ao_value = ao_value[:4]
@@ -219,46 +224,77 @@ def get_dft_energy(
 
     print("Start K part...")
     exc_k_dft_grids = np.zeros_like(grids.weights)
-    exchange_blocks = block_loop_rdm2(mol.nao) if xc == "b3lyp" else ()
-    for i_slice, j_slice, k_slice, l_slice in exchange_blocks:
-        dm12 = None
-        if unrestricted:
-            dm12 = parallel_einsum(
-                "pr,qs->pqrs",
-                dm1_dft[0][i_slice, k_slice],
-                dm1_dft[0][j_slice, l_slice],
-            ) + parallel_einsum(
-                "pr,qs->pqrs",
-                dm1_dft[1][i_slice, k_slice],
-                dm1_dft[1][j_slice, l_slice],
+    if xc == "b3lyp":
+        grid_batch_size = min(65536, max(1, (12 * 1024**3) // (8 * mol.nao**2)))
+        progress = -1
+        for start in range(0, len(grids.coords), grid_batch_size):
+            stop = min(start + grid_batch_size, len(grids.coords))
+            percent = start * 100 // len(grids.coords)
+            if percent // 10 > progress:
+                print(f"Progress: {percent:.1f}%", flush=True)
+                progress = percent // 10
+            ao_batch = ao_value[0][start:stop]
+            print(
+                f"[DFT exchange] grids {start}:{stop} integrals started "
+                f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+                flush=True,
             )
-        for i, coord in enumerate(grids.coords):
-            if i * 10 % len(grids.coords) == 0:
-                print(f"Progress: {(i*100)/len(grids.coords):.1f}%", flush=True)
-            ao_0_i = ao_value[0][i]
-            with mol.with_rinv_origin(coord):
-                rinv = mol.intor("int1e_rinv")
+            rinv = mol.intor("int1e_grids", grids=grids.coords[start:stop])
+            for block, (i_slice, j_slice, k_slice, l_slice) in enumerate(
+                block_loop_rdm2(mol.nao), start=1
+            ):
+                dm12 = None
                 if unrestricted:
-                    exc_k_dft_grids[i] += -0.1 * parallel_einsum(
-                        "ijkl,i,j,kl->",
+                    print(
+                        f"[DFT exchange] block {block} spin density started "
+                        f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+                        flush=True,
+                    )
+                    dm12 = parallel_einsum(
+                        "pr,qs->pqrs",
+                        dm1_dft[0][i_slice, k_slice],
+                        dm1_dft[0][j_slice, l_slice],
+                    ) + parallel_einsum(
+                        "pr,qs->pqrs",
+                        dm1_dft[1][i_slice, k_slice],
+                        dm1_dft[1][j_slice, l_slice],
+                    )
+                print(
+                    f"[DFT exchange] block {block} contraction started "
+                    f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+                    flush=True,
+                )
+                if unrestricted:
+                    exc_k_dft_grids[start:stop] += -0.1 * parallel_einsum(
+                        "ijkl,pi,pj,pkl->p",
                         dm12,
-                        ao_0_i[i_slice],
-                        ao_0_i[j_slice],
-                        rinv[k_slice, l_slice],
+                        ao_batch[:, i_slice],
+                        ao_batch[:, j_slice],
+                        rinv[:, k_slice, l_slice],
                     )
                 else:
-                    exc_k_dft_grids[i] += -0.05 * parallel_einsum(
-                        "ik,jl,i,j,kl->",
+                    exc_k_dft_grids[start:stop] += -0.05 * parallel_einsum(
+                        "ik,jl,pi,pj,pkl->p",
                         dm1_dft[i_slice, k_slice],
                         dm1_dft[j_slice, l_slice],
-                        ao_0_i[i_slice],
-                        ao_0_i[j_slice],
-                        rinv[k_slice, l_slice],
+                        ao_batch[:, i_slice],
+                        ao_batch[:, j_slice],
+                        rinv[:, k_slice, l_slice],
                     )
-        if unrestricted:
-            del dm12
-        gc.collect()
-        torch.cuda.empty_cache()
+                print(
+                    f"[DFT exchange] block {block} cleanup started "
+                    f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+                    flush=True,
+                )
+                del dm12
+                gc.collect()
+                torch.cuda.empty_cache()
+            del rinv
+            print(
+                f"[DFT exchange] grids {start}:{stop} completed "
+                f"at {strftime('%Y-%m-%d %H:%M:%S')}",
+                flush=True,
+            )
     print("Exchange part done.\n")
 
     print("Start hatree part...")
@@ -299,6 +335,7 @@ def get_dft_energy(
         + nuc_dft_grids
         + ecp_dft_grids
     )
+    torch.cuda.empty_cache()
     return {
         "exc_dft_grids": exc_dft_grids,
         "exc_k_dft_grids": exc_k_dft_grids,
