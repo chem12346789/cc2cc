@@ -110,6 +110,8 @@ if __name__ == "__main__":
         parser.error("--baseline pbe does not support --zmp_response_vv10.")
 
     print_computer_info(args.device)
+    set_einsum_device(args.device)
+    print(f"parallel_einsum device: {args.device}", flush=True)
 
     gen_config = process_config(args.gen_config)
     train_str_list = config_list(gen_config, "train")
