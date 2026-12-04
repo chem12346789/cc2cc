@@ -7,7 +7,10 @@ from unittest.mock import Mock, patch
 import numpy as np
 import pyscf
 
-from cc2cc.utils.reference.reference_b3lyp import converged_b3lyp
+from cc2cc.utils.reference.reference_b3lyp import (
+    converged_b3lyp,
+    finite_difference_gradient,
+)
 from cc2cc.utils.Grids import Grid
 import cc2cc.utils.reference.reference_vv10 as vv10
 from cc2cc.utils.reference.reference_vv10 import post_dft_vv10_gradient
@@ -22,6 +25,31 @@ class TestPostDftVv10Gradient(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         pyscf.lib.num_threads(cls.original_threads)
+
+    def test_fixed_density_gradient(self):
+        cases = (
+            (0, "H 0 0 0; H 0 0 1.4", False),
+            (1, "He 0 0 0; H 0.3 0 1.5", True),
+        )
+        for spin, atoms, unrestricted in cases:
+            with self.subTest(unrestricted=unrestricted):
+                mol = pyscf.M(
+                    atom=atoms, basis="sto-3g", unit="Bohr", spin=spin, verbose=0
+                )
+                dft_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
+                dm = dft_class(mol).get_init_guess()
+                dm_tot = dm.sum(axis=0) if unrestricted else dm
+                grids = Grid(mol, 0, 7)
+
+                def energy(displaced):
+                    displaced_grids = grids.copy().reset(displaced)
+                    displaced_grids.build(with_non0tab=False, sort_grids=False)
+                    exc = vv10.eval_nlc_exc_density(displaced, displaced_grids, dm_tot)
+                    return np.dot(exc, displaced_grids.weights)
+
+                analytical = vv10.post_vv10_fixed_density_gradient(mol, grids, dm)
+                numerical = finite_difference_gradient(mol, energy, 1e-3)
+                np.testing.assert_allclose(analytical, numerical, rtol=0, atol=1e-6)
 
     def test_gradient_with_grid_response(self):
         cases = (
