@@ -74,7 +74,7 @@ if __name__ == "__main__":
         "--check_post_vv10_gradient",
         type=str2bool,
         default=False,
-        help="Check post-DFT VV10 analytical gradients against finite differences.",
+        help="Check fixed-density and relaxed VV10 gradients for cached training data.",
     )
     parser.add_argument(
         "--zmp_feature_ov",

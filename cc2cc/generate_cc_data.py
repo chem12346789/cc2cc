@@ -14,11 +14,14 @@ from cc2cc.utils.reference.reference_b3lyp import (
     add_b3lyp_vv10_data,
     converged_b3lyp,
     dft_reference,
+    finite_difference_gradient,
     get_dft_input,
 )
 from cc2cc.utils.reference.reference_vv10 import (
     check_post_vv10_gradient,
+    eval_nlc_exc_density,
     get_post_vv10_data,
+    post_vv10_fixed_density_gradient,
     get_scf_vv10_data,
 )
 from cc2cc.utils.reference.reference_zmp import complete_zmp_data
@@ -27,10 +30,23 @@ from cc2cc.utils.reference.reference_zmp import complete_zmp_data
 def _run_post_vv10_gradient_check(mol, grids, dm_dft, args, *, unrestricted):
     if not args.check_post_vv10_gradient:
         return
-    mf = converged_b3lyp(mol, dm0=dm_dft, unrestricted=unrestricted)
-    check_post_vv10_gradient(
-        mf, grids, args.grid_level, unrestricted=unrestricted
+    dm_tot = dm_dft if dm_dft.ndim == 2 else dm_dft.sum(axis=0)
+
+    def energy(displaced):
+        displaced_grids = grids.copy().reset(displaced)
+        displaced_grids.build(with_non0tab=False, sort_grids=False)
+        exc = eval_nlc_exc_density(displaced, displaced_grids, dm_tot)
+        return np.dot(exc, displaced_grids.weights)
+
+    analytical = post_vv10_fixed_density_gradient(mol, grids, dm_dft)
+    numerical = finite_difference_gradient(mol, energy, 1e-3)
+    grad_error = np.max(np.abs(analytical - numerical))
+    print(
+        "Post-DFT VV10 fixed-density analytical/FD gradient max difference "
+        f"(Hartree/Bohr): {grad_error:.12e}"
     )
+    mf = converged_b3lyp(mol, dm0=dm_dft, unrestricted=unrestricted)
+    check_post_vv10_gradient(mf, grids, args.grid_level, unrestricted=unrestricted)
 
 
 def cc(
@@ -73,9 +89,6 @@ def _generate_evaluation_data(mol, grids, name, args, *, unrestricted):
         unrestricted=unrestricted,
     )
     data.update(reference)
-    _run_post_vv10_gradient_check(
-        mol, grids, data["dm1_dft"], args, unrestricted=unrestricted
-    )
     data["energy_train"] = data["e_cc"] - data["e_dft"]
     data.update(
         get_dft_input(mol, grids, reference["dm1_dft"], unrestricted=unrestricted)
@@ -113,6 +126,9 @@ def _generate_training_data(mol, grids, name, args, *, unrestricted, cached_data
         validate_cached_reference(
             mol, grids, name, cached_data, unrestricted=unrestricted
         )
+        _run_post_vv10_gradient_check(
+            mol, grids, cached_data["dm1_dft"], args, unrestricted=unrestricted
+        )
         if bool(cached_data.get("zmp_complete", False)):
             print(f"SKIP: {name} ZMP data already complete.", flush=True)
             return
@@ -130,9 +146,6 @@ def _generate_training_data(mol, grids, name, args, *, unrestricted, cached_data
             unrestricted=unrestricted,
         )
         data_dict.update(reference)
-        _run_post_vv10_gradient_check(
-            mol, grids, data_dict["dm1_dft"], args, unrestricted=unrestricted
-        )
         add_b3lyp_vv10_data(mol, grids, data_dict, args, unrestricted=unrestricted)
         data_dict.update(
             cc_reference(mol, grids, mf, evaluate=False, unrestricted=unrestricted)
@@ -146,9 +159,7 @@ def _generate_training_data(mol, grids, name, args, *, unrestricted, cached_data
             )
 
         _save_data(DATA_PATH / f"data_{name}.npz", data_dict)
-        print(
-            f"CACHED: {name} CC/DFT/VV10 references; ZMP is pending.", flush=True
-        )
+        print(f"CACHED: {name} CC/DFT/VV10 references; ZMP is pending.", flush=True)
         data_dict["zmp_complete"] = False
         _save_data(DATA_PATH / f"data_{name}.npz", data_dict)
 

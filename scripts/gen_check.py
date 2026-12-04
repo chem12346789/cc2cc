@@ -12,8 +12,9 @@ Evaluation SCF-VV10 grid and cube features are required and validated.
 Moving-grid force-training data is checked for training archives only.
 Force residuals include the SCF-VV10 mapping and use --force-threshold,
 separately from kcal/mol energy errors.
-Generation can optionally compare analytical post-DFT VV10 gradients with
-finite differences using gen_data.py --check_post_vv10_gradient.
+Generation can optionally compare fixed-density and relaxed post-DFT VV10
+gradients from cached training references with finite differences using
+gen_data.py --check_post_vv10_gradient.
 """
 
 import argparse

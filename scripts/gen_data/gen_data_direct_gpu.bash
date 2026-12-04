@@ -88,5 +88,6 @@ exec numactl --cpunodebind="${NUMA_NODE}" --preferred="${NUMA_NODE}" \
     --zmp_constraint_metadata true \
     --gen_config "${GEN_CONFIG}" \
     --check_convergence "${CONVERGENCE}" \
+    --check_post_vv10_gradient true \
     >"${log_file}" \
     2>"${err_file}"
