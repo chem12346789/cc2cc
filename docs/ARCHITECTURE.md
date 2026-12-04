@@ -35,7 +35,13 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
 - `helper/chemistry/`: basis/ECP generation, grid energy, geometry, tensor, and
   density helpers.
 - `helper/chemistry/tensor_helper.py`: public `parallel_einsum` and `w_einsum`
-  contractions shared by CCSD(T) modules.
+  contractions shared by CCSD(T) modules. They default to NumPy on CPU;
+  `set_einsum_device("cuda")` selects the CuPy backend process-wide.
+  `gen_data.py` configures this from `--device` before generation. NumPy inputs
+  and outputs are preserved, including float64 precision, with transfers for
+  each GPU contraction; small contractions may be slower. Only contraction
+  plans are cached, not array values. CuPy/CUDA failures propagate without
+  CPU fallback; other entry points retain the default CPU backend.
 - `helper/workflow/`: data records, run support, and schedulers.
 - `helper/runtime/`: environment, system information, timing, and opt-in XC
   profiling. Import helper modules from their subpackages.
@@ -538,6 +544,24 @@ created, and failures may occur after earlier files have been updated.
   Use contiguous, zero-based arrays (for example `0-3%1`); there is no Bash
   worker loop or standalone fan-out.
 
+- `scripts/gen_data/gen_data_direct_gpu.bash`: on DGX1, generate the training
+  split in `gen_mol2.json` with `CUDA_VISIBLE_DEVICES=0 bash
+  scripts/gen_data/gen_data_direct_gpu.bash`. It uses the CUDA-enabled PySCF
+  environment and writes to `data/grids_dft_response`. The generator's
+  `--device cuda` runs `parallel_einsum` contractions (including those called
+  by `w_einsum`) on GPU via CuPy. PySCF integrals, solver operations outside
+  these helpers, and fused W accumulation remain on CPU. Large contractions
+  must fit in GPU memory. Select a GPU in coordination with other users.
+  For multiple partitions, use
+  `~/anaconda3/envs/pyscf-cuda12/bin/python scripts/direct_run_per_gpu.py
+  --script gen_data/gen_data_direct_gpu.bash --array 0-3%1 --gpus 0,3`;
+  arrays must be contiguous and zero-based. Each task defaults to eight CPU
+  threads and `PYSCF_MAX_MEMORY=120000` MB; use `NUMBER_OF_THREADS` for a
+  standalone run or the launcher's `--cpus-per-task` to change the thread count.
+  `PYSCF_MAX_MEMORY` and `PYSCF_TMPDIR` can be set for either launch method.
+  Inspect each task's final `Error molecule` list, since per-molecule errors
+  reported by `gen_data.py` do not make its process exit nonzero.
+
 - `scripts/direct_run_per_gpu.py`: background-by-default, single-host alternative without
   Slurm. For example:
   `python scripts/direct_run_per_gpu.py --script test/test_diet100.bash --gpus 0,1`.
@@ -629,9 +653,10 @@ out of importable Python modules.
 | Test data | `data/test` | `DFT2CC_DATA_TEST_DIR` |
 | Checkpoints | `checkpoints/checkpoint_<save_dir>` | `--load <save_dir> --load_epoch <epoch>` |
 
-- `scripts/gen_data/gen_data_direct.bash` regenerates CCSD(T) response-density data
-  in `data/grids_dft_response`, leaving existing `data/grids_dft` archives untouched.
-  Set `DFT2CC_DATA_DIR=grids_dft_response` when consuming the regenerated data.
+- `scripts/gen_data/gen_data_direct.bash` and
+  `scripts/gen_data/gen_data_direct_gpu.bash` generate CCSD(T) response-density
+  data in `data/grids_dft_response`, leaving existing `data/grids_dft` archives
+  untouched. Set `DFT2CC_DATA_DIR=grids_dft_response` when consuming the data.
 
 - Dataset names: `gmtkn-def2`, `gmtkn-diet30-def2`, `gmtkn-diet100-def2`, `dft-fitset-def2`
 - Basis names: `def2-QZVPPD`, `def2-TZVPPD`, `def2-QZVP(D)`

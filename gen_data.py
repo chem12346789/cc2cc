@@ -24,6 +24,7 @@ from cc2cc.utils.parser import (
     str2bool,
 )
 from cc2cc.utils.helper.chemistry.rotate import rotate
+from cc2cc.utils.helper.chemistry.tensor_helper import set_einsum_device
 from cc2cc.utils.reference.reference_vv10 import get_scf_dft_vv10_data
 from cc2cc.generate_cc_data import cc
 from cc2cc.generate_pbe_data import generate_pbe_data
@@ -109,6 +110,8 @@ if __name__ == "__main__":
         parser.error("--baseline pbe does not support --zmp_response_vv10.")
 
     print_computer_info(args.device)
+    set_einsum_device(args.device)
+    print(f"parallel_einsum device: {args.device}", flush=True)
 
     gen_config = process_config(args.gen_config)
     train_str_list = config_list(gen_config, "train")

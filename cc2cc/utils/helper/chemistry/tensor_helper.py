@@ -5,6 +5,21 @@ from numba import get_num_threads, njit, prange, set_num_threads
 from pyscf import lib
 
 
+_einsum_backend = "numpy"
+
+
+def set_einsum_device(device):
+    """Select the process-wide backend for NumPy reference contractions."""
+    global _einsum_backend
+    if device not in ("cpu", "cuda"):
+        raise ValueError(f"Unsupported einsum device: {device}")
+    if device == "cuda":
+        import cupy
+
+        cupy.cuda.Device().use()
+    _einsum_backend = "cupy" if device == "cuda" else "numpy"
+
+
 @lru_cache(maxsize=128)
 def _contract_expression(subscripts, shapes):
     return oe.contract_expression(
@@ -16,14 +31,14 @@ def _contract_expression(subscripts, shapes):
 
 
 def parallel_einsum(subscripts, *tensors):
-    """Contract NumPy arrays using cached optimal plans and eligible BLAS kernels.
+    """Contract NumPy arrays on the selected device and return NumPy results.
 
-    Only plans are cached, never input arrays or results. BLAS thread counts
-    remain controlled by the installed BLAS runtime.
+    Only plans are cached, never input arrays or results. The CuPy backend
+    transfers inputs to the current CUDA device and results back to the CPU.
     """
     shapes = tuple(tensor.shape for tensor in tensors)
     expression = _contract_expression(subscripts, shapes)
-    return expression(*tensors, backend="numpy")
+    return expression(*tensors, backend=_einsum_backend)
 
 
 @njit(parallel=True, cache=False)
@@ -60,7 +75,7 @@ def w_einsum(
     subscripts, *tensors,
     out=None, scale=None, subtract=False,
 ):
-    """Keep BLAS contractions and fuse parallel W scaling/accumulation."""
+    """Contract on the selected device and fuse W scaling/accumulation on CPU."""
     result = parallel_einsum(subscripts, *tensors)
     if scale is not None and out is None:
         scaled = result * scale
