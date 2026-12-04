@@ -479,6 +479,8 @@ created, and failures may occur after earlier files have been updated.
     The standalone `check_post_vv10_gradient()` compares the relaxed B3LYP+VV10
     and B3LYP gradients against finite differences, reconverging B3LYP at each
     displaced geometry; it does not check the fixed-density label.
+    `tests/test_post_dft_vv10_gradient.py` also checks the explicit VV10 gradient
+    with a fixed AO density matrix and rebuilt displaced grids.
     ZMP results include `grad_post_vv10_zmp`, the sum of `grad_zmp` and the
     explicit fixed-density VV10 gradient, but omit SCF-VV10, finite-difference
     checks, and density comparisons; energy comparisons remain enabled.

@@ -149,13 +149,12 @@ Restricted CCSD(T) requires `mol.spin == 0`. `gen_data.py` passes
 `cc()` itself does not load archives or handle continuation flags.
 Output filenames do not include the method, so restricted and unrestricted
 runs share archive names.
-Training-data generation computes the CC reference energy, densities, gradient,
-and grid labels before DFT and ZMP. It atomically caches the complete non-ZMP
-CC/DFT data in `data_<name>.npz` with `zmp_complete=false` before VV10 and ZMP.
-After B3LYP VV10 succeeds, it updates the same cache with those VV10 labels
-before starting ZMP.
-If those later calculations fail, this archive remains usable for B3LYP DFT
-training (`--baseline b3lyp --rho_input dft`); it must not be used for ZMP training yet.
+Training-data generation computes B3LYP and VV10 before the CC reference,
+so a VV10 failure stops the run before the more expensive CC calculation.
+After CC succeeds, it atomically caches the non-ZMP CC/DFT/VV10 data in
+`data_<name>.npz` with `zmp_complete=false` before starting ZMP.
+If ZMP fails, this archive remains usable for B3LYP DFT training
+(`--baseline b3lyp --rho_input dft`); it must not be used for ZMP training yet.
 Only successful completion of all ZMP labels and response sidecars replaces the
 archive with `zmp_complete=true`. Divergence or failure to meet the ZMP
 convergence criteria raises an error without saving ZMP results.
