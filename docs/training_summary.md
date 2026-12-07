@@ -2,7 +2,7 @@
 
 ## Training run summary
 
-This summary retains earlier reported runs except those on the user blacklist. The 14 top-level regular logs modified within 30 days were re-scanned on 2026-12-04; seven were on the blacklist and excluded. The seven eligible present logs all recorded an epoch greater than 250: four recorded `DONE`, and three had matching running processes at the snapshot. These are log snapshots, not final results. Historical entries whose source logs are absent remain unchanged. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
+This summary retains earlier reported runs except those on the user blacklist. The 14 top-level regular logs modified within 30 days were re-scanned on 2026-12-07; seven were on the blacklist and excluded. The seven eligible present logs all recorded an epoch greater than 250 and all recorded `DONE` at the snapshot. These are log snapshots, not final results. Historical entries whose source logs are absent remain unchanged. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
 
 ### Run and loss settings
 
@@ -42,16 +42,16 @@ For the seven eligible present runs, printed energy scales range from 0.617 to 5
 
 ### Outcomes
 
-Recent-run losses are as printed, without logged units. For the archived 16:58 runs, the prior analysis identifies `Loss` and `Eval` as mean absolute energy errors in kcal/mol based on current logging code, although the exact source version used by each run was not established. Best evaluation is the best logged value, not necessarily the final checkpoint. The four recent runs reaching epoch 2400 show a learning-rate restart to `3e-4`; their final losses are not the preceding epoch-2395 losses.
+Recent-run losses are as printed, without logged units. For the archived 16:58 runs, the prior analysis identifies `Loss` and `Eval` as mean absolute energy errors in kcal/mol based on current logging code, although the exact source version used by each run was not established. Best evaluation is the best logged value, not necessarily the final checkpoint. The seven eligible present runs all reached epoch 2400 and show a learning-rate restart to `3e-4`; their final losses are not the preceding epoch-2395 losses.
 
 | Run | PID | Status at snapshot | Last epoch: train / eval | Best eval |
 | --- | --- | --- | --- | --- |
 | [3037335](../log/train-3037335.log#L2) | [3037353](../log/train-3037335.log#L68) | Finished ([DONE](../log/train-3037335.log#L1911)) | 2400: 6.69 / 16.6 ([epoch](../log/train-3037335.log#L1906)) | 4.41 ([best](../log/train-3037335.log#L1514)) |
 | [377224](../log/train-377224.log#L2) | [377261](../log/train-377224.log#L68) | Finished ([DONE](../log/train-377224.log#L1920)) | 2400: 9.79 / 11.0 ([epoch](../log/train-377224.log#L1915)) | 4.51 ([best](../log/train-377224.log#L1480)) |
-| [2770481](../log/train-2770481.log#L2) | [2770540](../log/train-2770481.log#L73) | Running | 2170: 0.481 / 6.40 ([epoch](../log/train-2770481.log#L1848)) | 4.85 ([best](../log/train-2770481.log#L1597)) |
+| [2770481](../log/train-2770481.log#L2) | [2770540](../log/train-2770481.log#L73) | Finished ([DONE](../log/train-2770481.log#L1933)) | 2400: 15.9 / 23.8 ([epoch](../log/train-2770481.log#L1928)) | 4.85 ([best](../log/train-2770481.log#L1597)) |
 | [518279](../log/train-518279.log#L2) | [518367](../log/train-518279.log#L68) | Finished ([DONE](../log/train-518279.log#L1921)) | 2400: 15.0 / 27.2 ([epoch](../log/train-518279.log#L1916)) | 3.73 ([best](../log/train-518279.log#L1712)) |
 | [377929](../log/train-377929.log#L2) | [378234](../log/train-377929.log#L68) | Finished ([DONE](../log/train-377929.log#L2000)) | 2400: 10.8 / 17.3 ([epoch](../log/train-377929.log#L1995)) | 4.32 ([best](../log/train-377929.log#L1763)) |
-| [2771196](../log/train-2771196.log#L2) | [2771247](../log/train-2771196.log#L73) | Running | 2065: 0.957 / 14.5 ([epoch](../log/train-2771196.log#L1887)) | 4.71 ([best](../log/train-2771196.log#L1520)) |
+| [2771196](../log/train-2771196.log#L2) | [2771247](../log/train-2771196.log#L73) | Finished ([DONE](../log/train-2771196.log#L2026)) | 2400: 25.8 / 82.9 ([epoch](../log/train-2771196.log#L2021)) | 4.71 ([best](../log/train-2771196.log#L1520)) |
 | [378911](../log/train-378911.log#L2) | [378938](../log/train-378911.log#L68) | Finished ([DONE](../log/train-378911.log#L2109)) | 2400: 10.7 / 7.84 ([epoch](../log/train-378911.log#L2104)) | 3.07 ([best](../log/train-378911.log#L1989)) |
 | [486832](../log/train-486832.log#L2) | [515207](../log/train-486832.log#L87) | Finished ([DONE](../log/train-486832.log#L2164)) | 2400: 9.92 / 13.3 ([epoch](../log/train-486832.log#L2159)) | 2.36 ([best](../log/train-486832.log#L2084)) |
 | [3444212](../log/train-3444212.log#L2) | [3444234](../log/train-3444212.log#L68) | Running | 2055: 1.12 / 4.20 ([epoch](../log/train-3444212.log#L2143)) | 2.84 ([best](../log/train-3444212.log#L2122)) |

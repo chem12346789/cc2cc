@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #SBATCH --array=0%1
-#SBATCH --cpus-per-task=32
+#SBATCH --cpus-per-task=16
 
 set -euo pipefail
 
@@ -56,7 +56,7 @@ export LD_LIBRARY_PATH="${HOME}/anaconda3/envs/pyscf-cuda12/lib${LD_LIBRARY_PATH
 export DFT2CC_CUBE_USE=3
 export PYSCF_TMPDIR="${PYSCF_TMPDIR:-${TMPDIR:-${HOME}/tmp}}"
 
-export NUMBER_OF_THREADS="${SLURM_CPUS_PER_TASK:-${NUMBER_OF_THREADS:-8}}"
+export NUMBER_OF_THREADS="${SLURM_CPUS_PER_TASK:-${NUMBER_OF_THREADS:-16}}"
 export PYSCF_MAX_MEMORY="${PYSCF_MAX_MEMORY:-120000}"
 export OMP_NUM_THREADS="${NUMBER_OF_THREADS}"
 export MKL_NUM_THREADS="${NUMBER_OF_THREADS}"

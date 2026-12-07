@@ -20,6 +20,8 @@ export model_load_epoch_pairs=(
     "atom-377929-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 84"
     "atom-378911-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 91"
     "atom-486832-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 1 91"
+    "atom-2770481-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 1 77"
+    "atom-2771196-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 2 84"
     "atom-3362260-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 126"
     "atom-3037335-post-b3lyp:2395:scf_d3bj_ene:vv10 scaled seed 0 77"
     # "atom-2751839:2395:scf_d3bj_ene:zmp"

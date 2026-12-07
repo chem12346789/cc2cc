@@ -22,7 +22,9 @@ case "${MODEL_INDEX:-0}" in
     # (1) export load_model_args="--load atom-518279 --load_epoch 2395 --test_mode post-b3lyp" ;;
     # (2) export load_model_args="--load atom-377929 --load_epoch 2395 --test_mode post-b3lyp" ;;
     # (3) export load_model_args="--load atom-378911 --load_epoch 2395 --test_mode post-b3lyp" ;;
-    # (0) export load_model_args="--load atom-486832 --load_epoch 2395 --test_mode post-b3lyp" ;;
+    (4) export load_model_args="--load atom-486832 --load_epoch 2395 --test_mode post-b3lyp" ;;
+    (5) export load_model_args="--load atom-2770481 --load_epoch 2395 --test_mode post-b3lyp" ;;
+    (6) export load_model_args="--load atom-2771196 --load_epoch 2395 --test_mode post-b3lyp" ;;
     # (0) export load_model_args="--load atom-3362260 --load_epoch 2395 --test_mode post-b3lyp" ;;
     # (1) export load_model_args="--load atom-3037335 --load_epoch 2395 --test_mode post-b3lyp" ;;
     (*) echo "Unknown MODEL_INDEX: ${MODEL_INDEX}" >&2; exit 1 ;;
