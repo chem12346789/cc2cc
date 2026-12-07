@@ -15,15 +15,17 @@ export model_load_epoch_pairs=(
     "atom-82794-post-b3lyp:4940:scf_d3bj_ene:best before"
     "atom-82794-post-b3lyp:10005:scf_d3bj_ene:best before"
     # ==================================================
-    "atom-377224-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 77"
-    "atom-518279-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 2 77"
-    "atom-377929-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 84"
-    "atom-378911-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 91"
-    "atom-486832-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 1 91"
+    "atom-3037335-post-b3lyp:2395:scf_d3bj_ene:post vv10 scaled seed 0 77"
+    "atom-377224-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 0 77"
     "atom-2770481-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 1 77"
+    "atom-518279-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 2 77"
+    "atom-377929-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 0 84"
     "atom-2771196-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 2 84"
-    "atom-3362260-post-b3lyp:2395:scf_d3bj_ene:vv10 seed 0 126"
-    "atom-3037335-post-b3lyp:2395:scf_d3bj_ene:vv10 scaled seed 0 77"
+    "atom-378911-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 0 91"
+    "atom-486832-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 1 91"
+    "atom-3444212-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 0 105"
+    "atom-3449770-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 1 105"
+    "atom-3362260-post-b3lyp:2395:scf_d3bj_ene:post vv10 seed 0 126"
     # "atom-2751839:2395:scf_d3bj_ene:zmp"
     # ==================================================
     # "atom-3259973:2395:scf_d3bj_ene:vv10"
@@ -66,6 +68,7 @@ note_width=13
 for pair in "${model_load_epoch_pairs[@]}"; do
     IFS=: read -r model_load load_epoch energy_column note <<< "$pair"
     model="${model_load#atom-}"
+    model="${model%-post-b3lyp}"
     ((${#model} > model_width)) && model_width=${#model}
     ((${#load_epoch} > epoch_width)) && epoch_width=${#load_epoch}
     ((${#energy_column} > dispersion_width)) && dispersion_width=${#energy_column}
@@ -94,7 +97,9 @@ for pair in "${model_load_epoch_pairs[@]}"; do
     fi
 
     "${PYTHON_BIN}" collect_info.py --model_load "$model_load" --epoch "$load_epoch" --energy_column "$energy_column" --basis "$basis_args" --verbose 0 --frequency 30m --max_checks 0 --data_set gmtkn-diet100-def2 "$@" >"$log_file" 2>&1
-    awk -v model="${model_load#atom-}" -v epoch="$load_epoch" -v energy_column="$energy_column" -v note="$note" -v table_format="$table_format" '
+    model="${model_load#atom-}"
+    model="${model%-post-b3lyp}"
+    awk -v model="$model" -v epoch="$load_epoch" -v energy_column="$energy_column" -v note="$note" -v table_format="$table_format" '
         /summary/ { summary = $0 }
         /^Converged tests: / { converged = $3 }
         END {
