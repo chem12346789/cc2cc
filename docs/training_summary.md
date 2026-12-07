@@ -2,7 +2,7 @@
 
 ## Training run summary
 
-This summary retains earlier reported runs except those on the user blacklist. The 14 top-level regular logs modified within 30 days were re-scanned on 2026-12-07; seven were on the blacklist and excluded. The seven eligible present logs all recorded an epoch greater than 250 and all recorded `DONE` at the snapshot. These are log snapshots, not final results. Historical entries whose source logs are absent remain unchanged. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
+This summary retains earlier reported runs except those on the user blacklist. The five top-level regular logs modified within 30 days were re-scanned on 2026-12-07. Four eligible present logs all recorded an epoch greater than 250 and all recorded `DONE` at the snapshot; `3372608` failed without logging an epoch above 250. These are log snapshots, not final results. Historical entries whose source logs are absent remain unchanged. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
 
 ### Run and loss settings
 
@@ -24,7 +24,7 @@ The seven eligible present runs use the `transformer+dense_mix_e3nn_4_correct` m
 
 ### Effective weighting
 
-For the seven eligible present runs, printed energy scales range from 0.617 to 5398.218 and nonzero atomic scales from 26.589 to 272327.325. Energy and atomic scales are data-dependent; gradient and absolute-grid scales are constant at 1.000 and 0.010. Counts combine train and evaluation initialization records and precede multiplication by `data_weight`; each run has 30 zero atomic scales. For scale definitions and zero behavior, see current [loss-scale construction](../cc2cc/utils/DataBase.py#L461). Range endpoints appear in [energy minimum](../log/train-377224.log#L1104), [energy maximum](../log/train-377224.log#L373), [atomic minimum](../log/train-377224.log#L1181), and [atomic maximum](../log/train-377224.log#L569).
+For the four eligible present runs, printed energy scales range from 0.617 to 5398.218 and nonzero atomic scales from 26.589 to 272327.325. Energy and atomic scales are data-dependent; gradient and absolute-grid scales are constant at 1.000 and 0.010. Counts combine train and evaluation initialization records and precede multiplication by `data_weight`; each run has 30 zero atomic scales. For scale definitions and zero behavior, see current [loss-scale construction](../cc2cc/utils/DataBase.py#L461). Range endpoints appear in [energy minimum](../log/train-377224.log#L1104), [energy maximum](../log/train-377224.log#L373), [atomic minimum](../log/train-377224.log#L1181), and [atomic maximum](../log/train-377224.log#L569).
 
 | Run | Energy nonzero / total | Atomic nonzero / total | Example scale |
 | --- | --- | --- | --- |
@@ -42,7 +42,7 @@ For the seven eligible present runs, printed energy scales range from 0.617 to 5
 
 ### Outcomes
 
-Recent-run losses are as printed, without logged units. For the archived 16:58 runs, the prior analysis identifies `Loss` and `Eval` as mean absolute energy errors in kcal/mol based on current logging code, although the exact source version used by each run was not established. Best evaluation is the best logged value, not necessarily the final checkpoint. The seven eligible present runs all reached epoch 2400 and show a learning-rate restart to `3e-4`; their final losses are not the preceding epoch-2395 losses.
+Recent-run losses are as printed, without logged units. For the archived 16:58 runs, the prior analysis identifies `Loss` and `Eval` as mean absolute energy errors in kcal/mol based on current logging code, although the exact source version used by each run was not established. Best evaluation is the best logged value, not necessarily the final checkpoint. The four eligible present runs all reached epoch 2400 and show a learning-rate restart to `3e-4`; their final losses are not the preceding epoch-2395 losses.
 
 | Run | PID | Status at snapshot | Last epoch: train / eval | Best eval |
 | --- | --- | --- | --- | --- |
@@ -54,8 +54,8 @@ Recent-run losses are as printed, without logged units. For the archived 16:58 r
 | [2771196](../log/train-2771196.log#L2) | [2771247](../log/train-2771196.log#L73) | Finished ([DONE](../log/train-2771196.log#L2026)) | 2400: 25.8 / 82.9 ([epoch](../log/train-2771196.log#L2021)) | 4.71 ([best](../log/train-2771196.log#L1520)) |
 | [378911](../log/train-378911.log#L2) | [378938](../log/train-378911.log#L68) | Finished ([DONE](../log/train-378911.log#L2109)) | 2400: 10.7 / 7.84 ([epoch](../log/train-378911.log#L2104)) | 3.07 ([best](../log/train-378911.log#L1989)) |
 | [486832](../log/train-486832.log#L2) | [515207](../log/train-486832.log#L87) | Finished ([DONE](../log/train-486832.log#L2164)) | 2400: 9.92 / 13.3 ([epoch](../log/train-486832.log#L2159)) | 2.36 ([best](../log/train-486832.log#L2084)) |
-| [3444212](../log/train-3444212.log#L2) | [3444234](../log/train-3444212.log#L68) | Running | 2055: 1.12 / 4.20 ([epoch](../log/train-3444212.log#L2143)) | 2.84 ([best](../log/train-3444212.log#L2122)) |
-| [3449770](../log/train-3449770.log#L2) | [3449913](../log/train-3449770.log#L68) | Running | 2125: 0.923 / 3.05 ([epoch](../log/train-3449770.log#L2173)) | 2.38 ([best](../log/train-3449770.log#L2157)) |
+| [3444212](../log/train-3444212.log#L2) | [3444234](../log/train-3444212.log#L68) | Finished ([DONE](../log/train-3444212.log#L2276)) | 2400: 16.3 / 11.6 ([epoch](../log/train-3444212.log#L2271)) | 2.84 ([best](../log/train-3444212.log#L2122)) |
+| [3449770](../log/train-3449770.log#L2) | [3449913](../log/train-3449770.log#L68) | Finished ([DONE](../log/train-3449770.log#L2311)) | 2400: 12.4 / 10.9 ([epoch](../log/train-3449770.log#L2306)) | 2.26 ([best](../log/train-3449770.log#L2195)) |
 | [3362260](../log/train-3362260.log#L2) | [3362273](../log/train-3362260.log#L68) | Finished ([DONE](../log/train-3362260.log#L2494)) | 2400: 8.73 / 7.70 ([epoch](../log/train-3362260.log#L2489)) | 3.29 ([best](../log/train-3362260.log#L2407)) |
 
 ### Diagnostics
@@ -70,7 +70,7 @@ Recent-run losses are as printed, without logged units. For the archived 16:58 r
 - Run [2770481](../log/train-2770481.log#L1629) increased sharply from Loss/Eval 0.293 / 6.08 at epoch 1115 to 19.9 / 44.6 at [epoch 1120](../log/train-2770481.log#L1630), alongside the first cycle restart to `3e-4`.
 - Run [2771196](../log/train-2771196.log#L1686) reported unsupported NVML power collection, but continued recording epochs.
 - Recent SwanLab upload failures followed by recovery appear in [377224](../log/train-377224.log#L1328), [518279](../log/train-518279.log#L1304), and [486832](../log/train-486832.log#L1647). Unsupported NVML power collection was reported by [377929](../log/train-377929.log#L1605) and [378911](../log/train-378911.log#L1751).
-- [3372608](../log/train-3372608.log#L68) was modified within the recent 30-day scan but did not log an epoch greater than 250 and is therefore excluded from the run tables. Its process exited with status 1 ([failure](../log/train-3372608.log#L161)); this is a distinct runtime termination, not a retained training run.
+- [3372608](../log/train-3372608.log#L68) was modified within the recent 30-day scan but did not log an epoch greater than 250 and is therefore excluded from the run tables. Its process exited with status 1 ([failure](../log/train-3372608.log#L161)); this is a distinct runtime termination, not a retained training run. The archived traceback reports missing archive key `rho_cube_scf_vv10` ([traceback](../log/train-3372608.log#L160)).
 - [gen_data-2435145-0](../log/gen_data-2435145-0.log#L1) is a 2026-12-04 `gen_mol2.json` data-generation run, not a training run, and is excluded from the training-run counts above. It uses `b3lyp`, `gmtkn-def2`, `def2-QZVPPD`, grid level 4, and CUDA/float64; it begins processing `W4_11-alcl_def2-QZVPPD` ([arguments](../log/gen_data-2435145-0.log#L1), [molecule](../log/gen_data-2435145-0.log#L53)).
 - This log records converged SCF and CCSD calculations, but the CCSD(T) gradient stage warns that its Krylov true residual (`6.845e-09`) exceeds the requested tolerance (`1.0e-09`) and the solution may be inaccurate ([CCSD convergence](../log/gen_data-2435145-0.log#L347), [residual warning](../log/gen_data-2435145-0.log#L446)). The B3LYP force comparison is near numerical zero (`5.03e-16`), and the NLC energy check difference is zero ([force comparison](../log/gen_data-2435145-0.log#L1180), [NLC check](../log/gen_data-2435145-0.log#L1200)).
 - ZMP runs for lambda 1, 2, 4, and 8 report final convergence ([1](../log/gen_data-2435145-0.log#L1209), [2](../log/gen_data-2435145-0.log#L1220), [4](../log/gen_data-2435145-0.log#L1231), [8](../log/gen_data-2435145-0.log#L1242)); at lambda 8, the Hartree difference from the CCSD target is `363.3760 kcal/mol`. The captured log ends immediately after lambda 16 starts, so its outcome and overall data-generation completion are unknown ([lambda 16 start](../log/gen_data-2435145-0.log#L1252)).
