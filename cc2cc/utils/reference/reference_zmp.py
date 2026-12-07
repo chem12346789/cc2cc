@@ -5,7 +5,10 @@ import pyscf.dft
 
 from cc2cc.utils.helper.units import AU2KCALMOL
 from cc2cc.utils.helper.chemistry.density_metrics import diff_rho, diff_I_value
-from cc2cc.utils.helper.runtime.archive import save_npz_atomic, validate_cached_reference
+from cc2cc.utils.helper.runtime.archive import (
+    save_npz_atomic,
+    validate_cached_reference,
+)
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH
 from cc2cc.utils.reference.reference_b3lyp import get_dft_energy, get_dft_grad
 from cc2cc.utils.reference.reference_vv10 import (
@@ -16,7 +19,7 @@ from cc2cc.utils.zmp.zmp import RZMP, UZMP
 from cc2cc.utils.zmp.zmp_constraints import get_zmp_constraint_data
 from cc2cc.utils.helper.chemistry.tensor_helper import parallel_einsum
 
-LEVEL_SHIFT = 2
+LEVEL_SHIFT = 4
 MAX_CYCLE = 25000
 RHO_REL_TOL = 1e-2
 I_VALUE_REL_TOL = 1e-4

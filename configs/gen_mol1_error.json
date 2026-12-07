@@ -1,8 +1,7 @@
 {
     "train": [
-        "W4_11-sih",
-        "W4_11-hs",
-        "W4_11-oh"
+        "ADDON-Ge",
+        "RG18-kr"
     ],
     "eval": [
         "ALK8-li4_c"
