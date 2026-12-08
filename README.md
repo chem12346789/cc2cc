@@ -249,6 +249,10 @@ python -m scripts.gen_zmp_sidecars data/grids_dft/data_<name>.npz --block-size 3
 python -m scripts.gen_check --train --check-zmp-response --check-zmp-ov
 ```
 
+`scripts/work/sync.sh` excludes `zmp_sidecars/` in every dataset transfer
+direction. Legacy sidecars stored directly in the dataset directory are not
+excluded, and already copied files are not deleted.
+
 The rebuild command accepts multiple archive paths and uses the saved grid,
 orbital basis, and response projection without HF/CC/DFT SCF or ZMP inversion.
 It preserves NPZ archives and existing sidecars, including files used by running
