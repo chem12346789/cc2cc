@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --array=0-1%2
+#SBATCH --array=0-2%3
 # CLUSTER-ONLY: This script is configured for this cluster; do not run it elsewhere.
 
 if [[ "$(hostname)" == "user-MZ73-LM1-000" ]]; then
@@ -46,7 +46,7 @@ export BLIS_NUM_THREADS=${NUMBER_OF_THREADS}
 export OMP_WAIT_POLICY=PASSIVE
 
 # Output directories
-export DFT2CC_DATA_DIR="grids_dft_response"
+export DFT2CC_DATA_DIR="grids_dft"
 mkdir -p log
 
 # Run generation
