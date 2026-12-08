@@ -1,7 +1,11 @@
 {
     "train": [
         "ADDON-Ge",
-        "RG18-kr"
+        "ALKBDE10-ca",
+        "RG18-kr",
+        "ADDON-As",
+        "ADDON-Se",
+        "HEAVYSB11-br"
     ],
     "eval": [
         "ALK8-li4_c"

@@ -15,6 +15,8 @@ separately from kcal/mol energy errors.
 Generation can optionally compare fixed-density and relaxed post-DFT VV10
 gradients from cached training references with finite differences using
 gen_data.py --check_post_vv10_gradient.
+ZMP generation returns the previous stage without claiming convergence when
+both density difference and I-value exceed their respective best values.
 """
 
 import argparse

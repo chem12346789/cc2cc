@@ -1,5 +1,7 @@
 """ZMP inversion and projected analytic baseline gradients."""
 
+import warnings
+
 import numpy as np
 import pyscf.dft
 
@@ -20,11 +22,11 @@ from cc2cc.utils.zmp.zmp_constraints import get_zmp_constraint_data
 from cc2cc.utils.helper.chemistry.tensor_helper import parallel_einsum
 
 LEVEL_SHIFT = 4
-MAX_CYCLE = 25000
+MAX_CYCLE = 2500
 RHO_REL_TOL = 1e-2
 I_VALUE_REL_TOL = 1e-4
 I_VALUE_ABS_TOL = 1e-10
-DIIS_SPACE = 1024
+DIIS_SPACE = 256
 HARTREE_REL_TOL = 10
 NUCLEAR_REL_TOL = 10
 
@@ -41,8 +43,8 @@ def get_zmp(
 ):
     """Invert a restricted/unrestricted density and print per-stage diagnostics.
 
-    Raise an error if the density diverges or no stage meets the convergence
-    criteria within the specified lambda range.
+    Roll back to the previous stage if both density metrics exceed their
+    previous best values. Print a warning if convergence is not achieved.
     """
     if dm_tar is None:
         return None, None
@@ -70,19 +72,21 @@ def get_zmp(
     hartree_dft, nuc_dft = energy_grids(dm_dft)
     tar_dipole = mzmp.dip_moment(mol=mol, dm=dm_tar, unit="A.U.")
     dft_dipole = mzmp.dip_moment(mol=mol, dm=dm_dft, unit="A.U.")
-    dft_difference = diff_rho(mol, dm_dft, dm_tar, grids)
+    dft_rho_difference = diff_rho(mol, dm_dft, dm_tar, grids)
     dft_i_value = diff_I_value(mol, dm_dft, dm_tar, grids)
     dft_difference_dipole = np.linalg.norm(dft_dipole - tar_dipole)
-    best_difference = None
+    best_rho_difference = float("inf")
+    best_i_value = float("inf")
     dm = None
 
     for exponent in range(start_l, max_l + 1):
+        previous_mzmp, previous_dm = mzmp.copy(), dm
         mzmp.diis_space = DIIS_SPACE
         mzmp.level_shift = LEVEL_SHIFT**exponent
         print(f"Running ZMP with lambda_ZMP = {2**exponent}")
         mzmp.zscf(2**exponent)
         dm = mzmp.make_rdm1()
-        zmp_difference = diff_rho(mol, dm, dm_tar, grids)
+        zmp_rho_difference = diff_rho(mol, dm, dm_tar, grids)
         zmp_i_value = diff_I_value(mol, dm, dm_tar, grids)
         zmp_dipole = mzmp.dip_moment(mol=mol, dm=dm, unit="A.U.")
         zmp_difference_dipole = np.linalg.norm(zmp_dipole - tar_dipole)
@@ -105,7 +109,7 @@ def get_zmp(
                 f"{error_zmp:>12.4f}"
             )
         for label, unit, dft_value, zmp_value in (
-            ("rho diff", "electrons", dft_difference, zmp_difference),
+            ("rho diff", "electrons", dft_rho_difference, zmp_rho_difference),
             ("I value", "dimensionless", dft_i_value, zmp_i_value),
             (
                 "dipole diff",
@@ -119,18 +123,22 @@ def get_zmp(
                 f"{zmp_value:>12.3e}"
             )
 
-        if best_difference is None or zmp_difference < best_difference:
-            best_difference = zmp_difference
-        elif zmp_difference > best_difference * 10:
-            raise RuntimeError(
-                "ZMP did not converge: rho difference increased significantly, "
-                "may be diverged."
+        if zmp_rho_difference > best_rho_difference and zmp_i_value > best_i_value:
+            warnings.warn(
+                "ZMP density did not converge: rho difference and I value both "
+                "exceeded their best values; rolling back to "
+                f"lambda_ZMP = {2**(exponent - 1)}.",
+                RuntimeWarning,
+                stacklevel=2,
             )
+            return previous_mzmp, previous_dm
+        best_rho_difference = min(best_rho_difference, zmp_rho_difference)
+        best_i_value = min(best_i_value, zmp_i_value)
 
         if (
             exponent > 12
             and (
-                zmp_difference <= RHO_REL_TOL * dft_difference
+                zmp_rho_difference <= RHO_REL_TOL * dft_rho_difference
                 or zmp_i_value <= I_VALUE_REL_TOL * dft_i_value
                 or zmp_i_value <= I_VALUE_ABS_TOL
             )
@@ -145,7 +153,7 @@ def get_zmp(
         ):
             print(
                 f"ZMP density converged at lambda_ZMP = {2**exponent}: "
-                f"rho diff = {zmp_difference:.3e}, I value = {zmp_i_value:.3e}",
+                f"rho diff = {zmp_rho_difference:.3e}, I value = {zmp_i_value:.3e}",
             )
             return mzmp, dm
 
