@@ -134,6 +134,11 @@ if __name__ == "__main__":
             name_mol_list = eval_str_list
         evaluate = True
     else:
+        train_exclude = set(gen_name_args(
+            config_list(gen_config, "train_exclude"), args.dataset,
+            args.name_mol_reverse, if_exclude=True,
+        ))
+        train_str_list = [name for name in train_str_list if name not in train_exclude]
         if args.mp_total != 0:
             name_mol_list = train_str_list[args.mp_number :: args.mp_total]
         else:

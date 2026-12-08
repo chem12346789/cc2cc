@@ -397,9 +397,20 @@ def main():
         name for split in splits for name in config_list(config, split)
     ]
     names = gen_name_args(configured_names, args.dataset)
-    training_names = set(
-        gen_name_args(config_list(config, "train"), args.dataset)
-    ) if "train" in splits else set()
+    training_names = set()
+    if "train" in splits:
+        training_names.update(gen_name_args(config_list(config, "train"), args.dataset))
+        training_names.difference_update(
+            gen_name_args(
+                config_list(config, "train_exclude"), args.dataset, if_exclude=True
+            )
+        )
+    evaluation_names = set(
+        gen_name_args(config_list(config, "eval"), args.dataset)
+    ) if "eval" in splits else set()
+    names = [
+        name for name in names if name in training_names or name in evaluation_names
+    ]
     checked = missing = invalid = outlier_molecules = 0
     outliers_by_label = {}
     force_outliers_by_label = {}

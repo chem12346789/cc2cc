@@ -5,6 +5,14 @@
         "molecule0-APPENDIX",
         "molecule1-W4_11"
     ],
+    "train_exclude": [
+        "ADDON-Ge",
+        "ALKBDE10-ca",
+        "RG18-kr",
+        "ADDON-As",
+        "ADDON-Se",
+        "HEAVYSB11-br"
+    ],
     "eval": [
         "molecule5-W4_11",
         "ALK8-li4_c",

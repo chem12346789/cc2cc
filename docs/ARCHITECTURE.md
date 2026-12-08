@@ -572,7 +572,8 @@ created, and failures may occur after earlier files have been updated.
   `sbatch scripts/gen_data/gen_data_direct.bash`. Slurm runs one generator per
   array task: `MP_NUMBER=SLURM_ARRAY_TASK_ID` and `MP_TOTAL=SLURM_ARRAY_TASK_COUNT`.
   Use contiguous, zero-based arrays (for example `0-3%1`); there is no Bash
-  worker loop or standalone fan-out.
+  worker loop or standalone fan-out. Generation and `scripts.gen_check` apply
+  `train_exclude` from the generation config before selecting training molecules.
 
 - `scripts/gen_data/gen_data_direct_gpu.bash`: on DGX1, generate the training
   split in `gen_mol2.json` with `CUDA_VISIBLE_DEVICES=0 bash
