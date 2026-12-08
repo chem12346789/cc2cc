@@ -214,6 +214,8 @@ class DataBase:
         self.dataset = BasicDataset(
             name_list, mol_info_dict, self.load_data, self.args.append_mol0
         )
+        if not self.dataset:
+            raise ValueError("No usable molecules remain after loading the dataset.")
         if args.distributed:
             self.sampler = torch.utils.data.distributed.DistributedSampler(
                 self.dataset, shuffle=shuffle
@@ -269,6 +271,13 @@ class DataBase:
                 data = ChainMap(data_addon, data)
             else:
                 self.print(f"\nLoading data {name:<40}")
+            if (
+                not self.if_eval
+                and self.args.rho_input in ("zmp", "zmp_vv10")
+                and not bool(data.get("zmp_complete", True))
+            ):
+                self.print(f"Skipping {name}: ZMP data is incomplete (zmp_complete=false).")
+                return 0, {}
             return self._load_data(mol_info, name, data)
 
     def _load_data(self, mol_info, name, data):

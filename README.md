@@ -236,6 +236,11 @@ the file fields name separate sidecars. The incomplete training cache contains
 succeeded, but not the ZMP or constraint fields added during completion.
 Its `energy_train` uses the DFT reference; completed training data uses the ZMP
 reference instead.
+Both dataset loaders skip archives marked `zmp_complete=false` when training
+with `--rho_input zmp` or `zmp_vv10`, reporting the molecule and reason in verbose
+output. DFT training and evaluation are unaffected; legacy archives without this
+flag retain their existing loading behavior. If no usable molecules remain,
+loading raises an explicit error.
 
 The default VV10 path calls `get_scf_vv10_data()` for self-consistent B3LYP+VV10.
 It uses exact Coulomb/exchange integrals, tight SCF tolerances, and the supplied
