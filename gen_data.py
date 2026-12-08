@@ -27,6 +27,7 @@ from cc2cc.utils.helper.chemistry.rotate import rotate
 from cc2cc.utils.helper.chemistry.tensor_helper import set_einsum_device
 from cc2cc.utils.helper.units import AU2KCALMOL
 from cc2cc.utils.reference.reference_vv10 import get_scf_vv10_data
+from cc2cc.utils.reference.reference_zmp import backfill_zmp_constraints
 from cc2cc.generate_cc_data import cc
 from cc2cc.generate_pbe_data import generate_pbe_data
 
@@ -276,7 +277,9 @@ if __name__ == "__main__":
                     )
                     print(f"UPDATED: {name} SCF-VV10 evaluation data.", flush=True)
                 else:
-                    print(f"SKIP: {name} training continuation is disabled.", flush=True)
+                    backfill_zmp_constraints(
+                        mol, grids, name, args, unrestricted=unrestricted
+                    )
             else:
                 cached_data = None
                 if not evaluate and data_path.is_file():

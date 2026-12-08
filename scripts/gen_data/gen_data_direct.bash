@@ -19,7 +19,7 @@ export CONVERGENCE=0
 export DATASET="gmtkn-def2"
 export basis_args="def2-QZVPPD"
 export MD_NUMBER=0
-export IF_CONTINUE=0
+export IF_CONTINUE=1
 export IF_EVAL=0
 
 # Slurm array task
@@ -60,8 +60,7 @@ exec ~/anaconda3/envs/pyscf/bin/python gen_data.py \
     --basis "${basis_args}" --dataset "${DATASET}" --if_continue "${IF_CONTINUE}" \
     --if_eval "${IF_EVAL}" --name_mol_reverse 0 --md_number "${MD_NUMBER}" --device cpu \
     --mp_number "${MP_NUMBER}" --mp_total "${MP_TOTAL}" --grid_level 4 \
-    --zmp_feature_ov false --zmp_observable_response false \
-    \
+    --zmp_feature_ov true --zmp_observable_response true --zmp_response_vv10 true \
     --zmp_constraint_metadata true \
     --gen_config "${GEN_CONFIG}" \
     --check_convergence "${CONVERGENCE}" \

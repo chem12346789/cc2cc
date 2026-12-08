@@ -187,9 +187,13 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   `--zmp_constraint_metadata true --zmp_feature_ov false
   --zmp_observable_response false` includes fixed-reference metadata when
   generating datasets without the other ZMP constraints. An incomplete archive
-  can be finished with `--if_continue false`. To regenerate a completed archive
-  with different constraints, move it and its sidecars to a backup directory
-  first; HF, CC, and DFT are rerun.
+  can be finished with `--if_continue false`. For a completed B3LYP training
+  archive with saved grid-layout metadata, `--if_continue true` backfills the
+  requested constraints from its saved densities without rerunning HF, CC, DFT
+  SCF, or ZMP inversion. Existing constraint types are regenerated together to keep
+  their orbital bases consistent; old sidecars are retained. The source molecule
+  and grid layout must match. Use `scripts.gen_check --check-zmp-response` and/or
+  `--check-zmp-ov` to check the resulting fields and sidecars.
   `--zmp_response_block_size` (default 32 centers) bounds transient Jacobian
   blocks, not disk size or model autograd memory. Training with
   `--if_zmp_response true` requires `--rho_input zmp` or `zmp_vv10` and these
@@ -201,9 +205,8 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   UKS, the per-spin projections are averaged into one shared model potential
   before summing the spin response contributions. For `zmp_vv10`, generate
   response data with `--zmp_response_vv10 true`; this adds the post-DFT VV10
-  potential to the baseline Fock before constructing the response. Existing
-  completed archives and their sidecars must be moved to a backup directory
-  before regeneration with `--if_continue false`.
+  potential to the baseline Fock before constructing the response. Backfilling
+  with a different VV10 setting regenerates the existing constraint types.
   Generating constraints alone does not change existing training losses.
 - `--zmp_ov_loss true` is no longer supported and is rejected. Programmatic
   callers can set `args.if_zmp_ov = True` and `args.loss_multiplier_zmp_ov`

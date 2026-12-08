@@ -1,5 +1,7 @@
 """ZMP inversion and projected analytic baseline gradients."""
 
+import copy
+import uuid
 import warnings
 
 import numpy as np
@@ -9,9 +11,10 @@ from cc2cc.utils.helper.units import AU2KCALMOL
 from cc2cc.utils.helper.chemistry.density_metrics import diff_rho, diff_I_value
 from cc2cc.utils.helper.runtime.archive import (
     save_npz_atomic,
+    update_npz_fields_atomic,
     validate_cached_reference,
 )
-from cc2cc.utils.helper.runtime.env_var import DATA_PATH
+from cc2cc.utils.helper.runtime.env_var import DATA_PATH, EDGE_LEN
 from cc2cc.utils.reference.reference_b3lyp import get_dft_energy, get_dft_grad
 from cc2cc.utils.reference.reference_vv10 import (
     get_post_vv10_data,
@@ -230,6 +233,120 @@ def update_zmp_vv10_gradient(mol, grids, name, *, unrestricted):
     data["grad_post_vv10_zmp"] = data["grad_zmp"] + vv10_gradient
     save_npz_atomic(data_path, data)
     print(f"UPDATED: {name} ZMP+VV10 gradient label.", flush=True)
+
+
+def backfill_zmp_constraints(mol, grids, name, args, *, unrestricted):
+    """Generate requested constraints from an existing completed ZMP reference."""
+    if args.zmp_response_vv10 and not args.zmp_observable_response:
+        raise ValueError("--zmp_response_vv10 requires --zmp_observable_response true.")
+    if not (
+        args.zmp_feature_ov or args.zmp_observable_response
+        or args.zmp_constraint_metadata
+    ):
+        print(f"SKIP: {name} no ZMP constraints requested.", flush=True)
+        return
+
+    path = DATA_PATH / f"data_{name}.npz"
+    if not path.is_file():
+        raise ValueError(f"{name}: no training archive to continue.")
+    source_stat = path.stat()
+    with np.load(path, allow_pickle=False) as data:
+        validate_cached_reference(mol, grids, name, data, unrestricted=unrestricted)
+        if not bool(data.get("zmp_complete", False)):
+            raise ValueError(
+                f"{name}: ZMP data is incomplete; cannot backfill constraints."
+            )
+        required = (
+            "dm1_hf", "dm1_zmp", "dm1_cc", "zmp_constraint_grid_level",
+            "zmp_constraint_cube_type", "zmp_constraint_cube_size",
+            "zmp_constraint_edge_len", "zmp_constraint_input_level",
+        )
+        missing = [key for key in required if key not in data]
+        if missing:
+            raise ValueError(f"{name}: missing ZMP backfill fields {missing}.")
+        if (
+            int(data["zmp_constraint_grid_level"]) != grids.level
+            or str(data["zmp_constraint_cube_type"]) != grids.cube_type
+            or int(data["zmp_constraint_cube_size"]) != grids.cube_size
+            or int(data["zmp_constraint_input_level"]) != grids.input_level
+            or not np.isclose(
+                float(data["zmp_constraint_edge_len"]), EDGE_LEN, rtol=0, atol=1e-15
+            )
+        ):
+            raise ValueError(f"{name}: saved ZMP grid layout differs from the current run.")
+
+        nspin = 2 if unrestricted else 1
+        has_response = any(
+            key.startswith(("zmp_observable_", "zmp_potential_feature_file_s"))
+            for key in data.files
+        )
+        has_ov = any(key.startswith("zmp_feature_ov_file_s") for key in data.files)
+        effective = copy.copy(args)
+        effective.zmp_observable_response |= has_response
+        effective.zmp_feature_ov |= has_ov
+        if has_response and not args.zmp_observable_response:
+            effective.zmp_response_vv10 = bool(data["zmp_constraint_baseline_vv10"])
+            effective.zmp_response_gap_floor = float(data["zmp_response_gap_floor"])
+
+        required_keys = [
+            "zmp_constraint_mo_coeff", "zmp_constraint_mo_occ",
+            "zmp_constraint_baseline_vv10",
+        ]
+        if effective.zmp_observable_response:
+            required_keys.extend(("zmp_observable_reference", "zmp_observable_target"))
+        for spin in range(nspin):
+            if effective.zmp_observable_response:
+                required_keys.extend((
+                    f"zmp_potential_feature_file_s{spin}",
+                    f"zmp_observable_response_s{spin}",
+                    f"zmp_baseline_potential_coeff_s{spin}",
+                ))
+            if effective.zmp_feature_ov:
+                required_keys.extend((
+                    f"zmp_feature_ov_file_s{spin}", f"zmp_fock_ov_s{spin}",
+                ))
+        complete = all(key in data for key in required_keys)
+        if complete:
+            complete = all(
+                (DATA_PATH / str(data[key])).is_file()
+                for key in required_keys
+                if key.startswith(
+                    ("zmp_potential_feature_file_s", "zmp_feature_ov_file_s")
+                )
+            )
+        if complete and effective.zmp_observable_response:
+            complete = (
+                "zmp_constraint_baseline_vv10" in data
+                and bool(data["zmp_constraint_baseline_vv10"]) == effective.zmp_response_vv10
+                and "zmp_response_gap_floor" in data
+                and float(data["zmp_response_gap_floor"]) == effective.zmp_response_gap_floor
+            )
+        if complete:
+            print(f"SKIP: {name} requested ZMP constraints already exist.", flush=True)
+            return
+
+        mf_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
+        mf = mf_class(mol, xc="b3lyp")
+        mf.initialize_grids(mol, data["dm1_hf"])
+        prefix = DATA_PATH / f"data_{name}_zmp_{uuid.uuid4().hex}"
+        sidecars = [
+            prefix.with_name(prefix.name + f"_{kind}_s{spin}.npy")
+            for spin in range(nspin)
+            for kind in ("potential_feature", "feature_ov")
+        ]
+        committed = False
+        try:
+            fields = get_zmp_constraint_data(
+                mf, grids, data["dm1_zmp"], data["dm1_cc"], prefix, effective
+            )
+            update_npz_fields_atomic(path, fields, expected_stat=source_stat)
+            committed = True
+        finally:
+            if not committed:
+                for sidecar in sidecars:
+                    sidecar.unlink(missing_ok=True)
+                    sidecar.with_name(sidecar.name + ".partial").unlink(missing_ok=True)
+    print(f"UPDATED: {name} ZMP constraints.", flush=True)
 
 
 def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
