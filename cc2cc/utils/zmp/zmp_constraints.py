@@ -1,10 +1,13 @@
 """Fixed-reference orbital and compact observable constraints for generation."""
 
 from pathlib import Path
+import os
+import tempfile
 
 import numpy as np
 
-from cc2cc.utils.helper.runtime.env_var import EDGE_LEN
+from cc2cc.utils.helper.runtime.env_var import EDGE_LEN, EDGE_SIZE
+from cc2cc.utils.helper.runtime.archive import zmp_sidecar_path
 from cc2cc.utils.helper.chemistry.tensor_helper import parallel_einsum
 
 
@@ -140,7 +143,6 @@ def get_zmp_constraint_data(mf, grids, dm_zmp, dm_target, cache_prefix, args):
         return data
 
     prefix = Path(cache_prefix)
-    pending = []
     for spin, (c, n, f, e) in enumerate(zip(coeffs, occs, focks, energies)):
         occupied = n > 0
         co, cv = c[:, occupied], c[:, ~occupied]
@@ -149,8 +151,6 @@ def get_zmp_constraint_data(mf, grids, dm_zmp, dm_target, cache_prefix, args):
         fock_ov = cv.T @ f @ co
         data[f"zmp_fock_ov_s{spin}"] = fock_ov
         data[f"zmp_gap_s{spin}"] = gaps
-        maps = {}
-        shape = (len(grids.coords), grids.input_level, grids.cube_size)
         if response:
             potential_ov = parallel_einsum("pa,kpq,qi->kai", cv, operators, co)
             projection = np.linalg.pinv(
@@ -162,54 +162,156 @@ def get_zmp_constraint_data(mf, grids, dm_zmp, dm_target, cache_prefix, args):
                 "mai,kai,ai->mk", potential_ov, potential_ov,
                 1 / np.maximum(gaps, gap_floor),
             )
-            path = prefix.with_name(prefix.name + f"_potential_feature_s{spin}.npy")
-            maps["potential"] = np.lib.format.open_memmap(
-                str(path) + ".partial", mode="w+", dtype=np.float64,
-                shape=shape + (len(operators),),
+            data[f"zmp_potential_feature_file_s{spin}"] = (
+                f"zmp_sidecars/{prefix.name}_potential_feature_s{spin}.npy"
             )
-            pending.append((maps["potential"], path))
-            data[f"zmp_potential_feature_file_s{spin}"] = path.name
         if feature_ov:
-            path = prefix.with_name(prefix.name + f"_feature_ov_s{spin}.npy")
-            maps["ov"] = np.lib.format.open_memmap(
-                str(path) + ".partial", mode="w+", dtype=np.float64,
-                shape=shape + gaps.shape,
+            data[f"zmp_feature_ov_file_s{spin}"] = (
+                f"zmp_sidecars/{prefix.name}_feature_ov_s{spin}.npy"
             )
-            pending.append((maps["ov"], path))
-            data[f"zmp_feature_ov_file_s{spin}"] = path.name
-        for start in range(0, len(grids.coords), block_size):
-            stop = min(start + block_size, len(grids.coords))
-            cube = grids.gen_cube(mol, dm_zmp, grids.coords[start:stop])
-            generate = cube.gen_cube_rho_rks if restricted else cube.gen_cube_rho_uks
-            _, chain, ao = generate(mf._numint, dm_zmp, ao_deriv=1)
-            chain = chain.reshape(
-                (grids.input_level, 4, -1) if restricted
-                else (grids.input_level, 2, 4, -1)
-            )
-            if not restricted:
-                chain = chain[:, spin]
-            ao_occ = ao[:4] @ co
-            ao_vir = ao[:4] @ cv
-            # The gradient channel differentiates both AO factors; the value
-            # channel is already included by the first contraction.
-            jac = parallel_einsum(
-                "fdg,dga,gi->fgai", chain, ao_vir, ao_occ[0],
-            )
-            jac += parallel_einsum(
-                "fdg,ga,dgi->fgai", chain[:, 1:], ao_vir[0], ao_occ[1:],
-            )
-            jac *= 2 * occupation
-            jac = jac.reshape(
-                grids.input_level, stop - start, grids.cube_size, *gaps.shape
-            ).transpose(1, 0, 2, 3, 4)
-            if feature_ov:
-                maps["ov"][start:stop] = jac
-            if response:
-                maps["potential"][start:stop] = parallel_einsum(
-                    "ka,cfqa->cfqk", projection,
-                    jac.reshape(*jac.shape[:3], -1),
-                ) / (2 * occupation)
-    for array, path in pending:
-        array.flush()
-        Path(str(path) + ".partial").replace(path)
+    paths = {
+        key: prefix.parent / value for key, value in data.items()
+        if key.startswith(("zmp_feature_ov_file_s", "zmp_potential_feature_file_s"))
+    }
+    _write_zmp_sidecars(mol, grids, mf._numint, data, paths, block_size)
     return data
+
+
+def _write_zmp_sidecars(mol, grids, ni, data, paths, block_size, *, overwrite=True):
+    coeffs = data["zmp_constraint_mo_coeff"]
+    occs = data["zmp_constraint_mo_occ"]
+    restricted = len(occs) == 1
+    dm = data["zmp_constraint_dm"]
+    dm_zmp = dm[0] if restricted else dm
+    occupation = 2.0 if restricted else 1.0
+    shape = (len(grids.coords), grids.input_level, grids.cube_size)
+    pending = []
+    try:
+        for spin, (c, n) in enumerate(zip(coeffs, occs)):
+            co, cv = c[:, n > 0], c[:, n == 0]
+            maps = {}
+            for kind, key in (
+                ("ov", f"zmp_feature_ov_file_s{spin}"),
+                ("potential", f"zmp_potential_feature_file_s{spin}"),
+            ):
+                if key not in paths:
+                    continue
+                if kind == "potential":
+                    potential_ov = data[f"zmp_potential_ov_s{spin}"]
+                    projection = np.linalg.pinv(
+                        potential_ov.reshape(len(potential_ov), -1).T,
+                        rcond=float(data["zmp_response_projection_rcond"]),
+                    )
+                    trailing = (len(potential_ov),)
+                else:
+                    trailing = (cv.shape[1], co.shape[1])
+                path = paths[key]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(
+                    dir=path.parent, prefix=path.name + ".", suffix=".partial",
+                    delete=False,
+                ) as handle:
+                    temporary = Path(handle.name)
+                pending.append((temporary, path))
+                maps[kind] = np.lib.format.open_memmap(
+                    temporary, mode="w+", dtype=np.float64, shape=shape + trailing,
+                )
+            if not maps:
+                continue
+            for start in range(0, len(grids.coords), block_size):
+                stop = min(start + block_size, len(grids.coords))
+                cube = grids.gen_cube(mol, dm_zmp, grids.coords[start:stop])
+                generate = cube.gen_cube_rho_rks if restricted else cube.gen_cube_rho_uks
+                _, chain, ao = generate(ni, dm_zmp, ao_deriv=1)
+                chain = chain.reshape(
+                    (grids.input_level, 4, -1) if restricted
+                    else (grids.input_level, 2, 4, -1)
+                )
+                if not restricted:
+                    chain = chain[:, spin]
+                ao_occ = ao[:4] @ co
+                ao_vir = ao[:4] @ cv
+                # The gradient channel differentiates both AO factors; the value
+                # channel is already included by the first contraction.
+                jac = parallel_einsum(
+                    "fdg,dga,gi->fgai", chain, ao_vir, ao_occ[0],
+                )
+                jac += parallel_einsum(
+                    "fdg,ga,dgi->fgai", chain[:, 1:], ao_vir[0], ao_occ[1:],
+                )
+                jac *= 2 * occupation
+                jac = jac.reshape(
+                    grids.input_level, stop - start, grids.cube_size,
+                    cv.shape[1], co.shape[1],
+                ).transpose(1, 0, 2, 3, 4)
+                if "ov" in maps:
+                    maps["ov"][start:stop] = jac
+                if "potential" in maps:
+                    maps["potential"][start:stop] = parallel_einsum(
+                        "ka,cfqa->cfqk", projection,
+                        jac.reshape(*jac.shape[:3], -1),
+                    ) / (2 * occupation)
+            for array in maps.values():
+                array.flush()
+        for temporary, path in pending:
+            if overwrite:
+                temporary.replace(path)
+            else:
+                # Publish without replacing a file another job has just created.
+                os.link(temporary, path)
+    finally:
+        for temporary, _ in pending:
+            temporary.unlink(missing_ok=True)
+
+
+def regenerate_zmp_sidecars(archive_path, *, block_size=32):
+    """Rebuild missing recorded sidecars using saved orbitals, without SCF or NPZ writes."""
+    from pyscf import dft, gto
+    from cc2cc.utils.Grids import Grid
+
+    if block_size <= 0:
+        raise ValueError("ZMP sidecar block size must be positive.")
+    archive_path = Path(archive_path)
+    with np.load(archive_path, allow_pickle=False) as archive:
+        data = {
+            key: archive[key] for key in archive.files
+            if key.startswith(("zmp_constraint_", "zmp_potential_", "zmp_feature_ov_file_s"))
+            or key == "zmp_response_projection_rcond"
+        }
+    keys = [
+        key for key in data
+        if key.startswith(("zmp_feature_ov_file_s", "zmp_potential_feature_file_s"))
+    ]
+    if not keys:
+        raise ValueError(
+            f"{archive_path}: no recorded ZMP sidecars; backfill constraint metadata "
+            "with gen_data.py --if_continue true first."
+        )
+    paths = {
+        key: archive_path.parent / "zmp_sidecars" / Path(str(data[key])).name
+        for key in keys
+        if not zmp_sidecar_path(archive_path.parent, data[key]).is_file()
+    }
+    if not paths:
+        print(f"SKIP: {archive_path} recorded ZMP sidecars already exist.", flush=True)
+        return
+    if not np.isclose(float(data["zmp_constraint_edge_len"]), EDGE_LEN, rtol=0, atol=1e-15):
+        raise ValueError("Saved ZMP cube spacing differs from DFT2CC_EDGE_LEN.")
+    cube_type = str(data["zmp_constraint_cube_type"])
+    cube_size = int(data["zmp_constraint_cube_size"])
+    if cube_size != {"cube": EDGE_SIZE**3, "cube5": 5, "center": 1}[cube_type]:
+        raise ValueError("Saved ZMP cube size differs from the local cube layout.")
+    mol = gto.Mole().loads(str(data["zmp_constraint_mol"]))
+    # Initialize only the PySCF container: use saved centers, never rebuild the grid.
+    grids = Grid.__new__(Grid)
+    dft.gen_grid.Grids.__init__(grids, mol)
+    grids.level = int(data["zmp_constraint_grid_level"])
+    grids.input_level = int(data["zmp_constraint_input_level"])
+    grids.cube_type = cube_type
+    grids.cube_size = cube_size
+    grids.coords = data["zmp_constraint_coords"]
+    grids.weights = data["zmp_constraint_weights"]
+    _write_zmp_sidecars(
+        mol, grids, dft.numint.NumInt(), data, paths, block_size, overwrite=False
+    )
+    print(f"REBUILT: {archive_path} ({len(paths)} ZMP sidecars).", flush=True)

@@ -123,13 +123,14 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   post-DFT VV10 energy and grid correction; evaluation uses the self-consistent
   SCF-VV10 reference. Its force baseline adds the explicit
   fixed-density VV10 gradient to `grad_zmp`, matching the energy baseline.
-  Generation stops at an SCF-converged stage once the integrated
-  density error is at most 10% of the DFT error and the I-value error is at
-  most 0.1% of the DFT error, both measured against the target density.
-  These thresholds are based on the 16 runs in `log/gen_data-*.log`, which
-  first satisfy both at lambda 128--1024, before later stagnation or divergence.
-  Comparisons use scaled DFT errors rather than division; a zero DFT error
-  requires zero ZMP error. The existing divergence fallback is unchanged.
+  After exponent 12, inversion stops when the integrated density error is at
+  most 1% of the DFT error, the I-value is at most 0.01% of the DFT I-value,
+  or the I-value is at most 1e-10, provided the integrated absolute Hartree
+  and nuclear errors are each below 10 kcal/mol. If both density metrics exceed
+  their previous best values, inversion warns and returns the preceding stage;
+  otherwise it returns the last stage if no stage meets the criteria. Completion
+  rechecks the returned density against the density-error criteria and warns,
+  but continues, if they are not met.
   `zmp/zmp.py` implements the inversion SCF equations. RZMP and UZMP use PySCF's
   native `_DFHF` mixin, as its dynamically generated DFRKS/DFUKS classes do.
   Their DIIS extrapolation uses all available Fock/error pairs, up to the
@@ -183,7 +184,15 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   Metadata includes the determinant, MO basis/occupations, baseline Fock,
   overlap, serialized molecule/basis/ECP and density-fitting auxiliary molecule,
   both quadrature grids and cube layout.
-  Sidecar filenames are relative to the dataset directory; keep them together.
+  Sidecar filenames are relative to the dataset directory. New OV and compact
+  response arrays live under `zmp_sidecars/`, separately from portable NPZ
+  references. `python -m scripts.gen_zmp_sidecars <archive.npz> ...` reconstructs
+  missing recorded arrays from the saved orbitals, grid centers, and projection
+  matrices, without rebuilding a reference or modifying the archive. Existing
+  arrays are never replaced. Loaders, backfill, and `gen_check` still accept
+  legacy flat paths and find locally reconstructed legacy arrays in
+  `zmp_sidecars/`. No files are automatically moved or rebuilt during training;
+  running jobs can keep their existing paths and memory maps.
   `--zmp_constraint_metadata true --zmp_feature_ov false
   --zmp_observable_response false` includes fixed-reference metadata when
   generating datasets without the other ZMP constraints. An incomplete archive

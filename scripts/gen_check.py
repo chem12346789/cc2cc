@@ -16,8 +16,11 @@ Generation can optionally compare fixed-density and relaxed post-DFT VV10
 gradients from cached training references with finite differences using
 gen_data.py --check_post_vv10_gradient.
 Optional ZMP checks validate requested constraint fields and sidecar shapes.
+Sidecars may be in zmp_sidecars/ or at their legacy recorded paths.
 ZMP generation returns the previous stage without claiming convergence when
 both density difference and I-value exceed their respective best values.
+The returned density is checked against the ZMP density-error criteria;
+failure emits a warning but does not stop completion.
 """
 
 import argparse
@@ -33,6 +36,7 @@ if not sys.path or sys.path[0] != repo_root:
 import numpy as np
 
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH, EDGE_SIZE
+from cc2cc.utils.helper.runtime.archive import zmp_sidecar_path
 from cc2cc.utils.helper.units import AU2KCALMOL
 from cc2cc.utils.parser import config_list, gen_name_args, process_config
 
@@ -99,7 +103,7 @@ def check_zmp_constraints(path, *, response=False, ov=False):
                     raise ValueError(f"{path}: invalid ZMP OV Fock data for spin {spin}")
                 sidecars.append((f"zmp_feature_ov_file_s{spin}", dimensions))
             for key, trailing_shape in sidecars:
-                sidecar_path = path.parent / str(data[key])
+                sidecar_path = zmp_sidecar_path(path.parent, data[key])
                 if not sidecar_path.is_file():
                     raise ValueError(f"{path}: missing ZMP sidecar {sidecar_path}")
                 sidecar = np.load(sidecar_path, mmap_mode="r", allow_pickle=False)

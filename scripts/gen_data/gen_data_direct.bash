@@ -10,8 +10,8 @@ else
 fi
 
 # Generation settings
-export GEN_CONFIG="gen_mol1.json"
-# export GEN_CONFIG="gen_mol1_error.json"
+# export GEN_CONFIG="gen_mol1.json"
+export GEN_CONFIG="gen_mol1_error.json"
 # export GEN_CONFIG="gen_s66_51_59_60.json"
 export CONVERGENCE=0
 
@@ -19,7 +19,7 @@ export CONVERGENCE=0
 export DATASET="gmtkn-def2"
 export basis_args="def2-QZVPPD"
 export MD_NUMBER=0
-export IF_CONTINUE=1
+export IF_CONTINUE=0
 export IF_EVAL=0
 
 # Slurm array task
@@ -35,7 +35,7 @@ export DFT2CC_CUBE_USE=3
 export PYSCF_TMPDIR=~/raid/tmp
 
 # Resource limits
-export NUMBER_OF_THREADS=24
+export NUMBER_OF_THREADS=64
 export PYSCF_MAX_MEMORY=120000
 export OMP_NUM_THREADS=${NUMBER_OF_THREADS}
 export MKL_NUM_THREADS=${NUMBER_OF_THREADS}
@@ -60,7 +60,8 @@ exec ~/anaconda3/envs/pyscf/bin/python gen_data.py \
     --basis "${basis_args}" --dataset "${DATASET}" --if_continue "${IF_CONTINUE}" \
     --if_eval "${IF_EVAL}" --name_mol_reverse 0 --md_number "${MD_NUMBER}" --device cpu \
     --mp_number "${MP_NUMBER}" --mp_total "${MP_TOTAL}" --grid_level 4 \
-    --zmp_feature_ov true --zmp_observable_response true --zmp_response_vv10 true \
+    --zmp_feature_ov false --zmp_observable_response false \
+    \
     --zmp_constraint_metadata true \
     --gen_config "${GEN_CONFIG}" \
     --check_convergence "${CONVERGENCE}" \

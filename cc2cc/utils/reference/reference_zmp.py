@@ -13,6 +13,7 @@ from cc2cc.utils.helper.runtime.archive import (
     save_npz_atomic,
     update_npz_fields_atomic,
     validate_cached_reference,
+    zmp_sidecar_path,
 )
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH, EDGE_LEN
 from cc2cc.utils.reference.reference_b3lyp import get_dft_energy, get_dft_grad
@@ -24,7 +25,7 @@ from cc2cc.utils.zmp.zmp import RZMP, UZMP
 from cc2cc.utils.zmp.zmp_constraints import get_zmp_constraint_data
 from cc2cc.utils.helper.chemistry.tensor_helper import parallel_einsum
 
-LEVEL_SHIFT = 2
+LEVEL_SHIFT = 3
 MAX_CYCLE = 2500
 RHO_REL_TOL = 1e-2
 I_VALUE_REL_TOL = 1e-4
@@ -32,6 +33,14 @@ I_VALUE_ABS_TOL = 1e-10
 DIIS_SPACE = 256
 HARTREE_REL_TOL = 10
 NUCLEAR_REL_TOL = 10
+
+
+def _density_converged(rho_difference, dft_rho_difference, i_value, dft_i_value):
+    return (
+        rho_difference <= RHO_REL_TOL * dft_rho_difference
+        or i_value <= I_VALUE_REL_TOL * dft_i_value
+        or i_value <= I_VALUE_ABS_TOL
+    )
 
 
 def get_zmp(
@@ -140,10 +149,8 @@ def get_zmp(
 
         if (
             exponent > 12
-            and (
-                zmp_rho_difference <= RHO_REL_TOL * dft_rho_difference
-                or zmp_i_value <= I_VALUE_REL_TOL * dft_i_value
-                or zmp_i_value <= I_VALUE_ABS_TOL
+            and _density_converged(
+                zmp_rho_difference, dft_rho_difference, zmp_i_value, dft_i_value
             )
             and (
                 error_zmp_dict.get("Hartree") is not None
@@ -308,7 +315,7 @@ def backfill_zmp_constraints(mol, grids, name, args, *, unrestricted):
         complete = all(key in data for key in required_keys)
         if complete:
             complete = all(
-                (DATA_PATH / str(data[key])).is_file()
+                zmp_sidecar_path(DATA_PATH, data[key]).is_file()
                 for key in required_keys
                 if key.startswith(
                     ("zmp_potential_feature_file_s", "zmp_feature_ov_file_s")
@@ -330,7 +337,7 @@ def backfill_zmp_constraints(mol, grids, name, args, *, unrestricted):
         mf.initialize_grids(mol, data["dm1_hf"])
         prefix = DATA_PATH / f"data_{name}_zmp_{uuid.uuid4().hex}"
         sidecars = [
-            prefix.with_name(prefix.name + f"_{kind}_s{spin}.npy")
+            prefix.parent / "zmp_sidecars" / (prefix.name + f"_{kind}_s{spin}.npy")
             for spin in range(nspin)
             for kind in ("potential_feature", "feature_ov")
         ]
@@ -372,6 +379,26 @@ def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
     print(f"Using cached CC/DFT references for {name}; completing ZMP.", flush=True)
     dm1_cc, dm1_dft = data["dm1_cc"], data["dm1_dft"]
     mzmp, dm1_zmp = get_zmp(mol, dm1_cc, dm1_dft, grids, max_l=20)
+
+    dft_rho_difference = diff_rho(mol, dm1_dft, dm1_cc, grids)
+    zmp_rho_difference = diff_rho(mol, dm1_zmp, dm1_cc, grids)
+    dft_i_value = diff_I_value(mol, dm1_dft, dm1_cc, grids)
+    zmp_i_value = diff_I_value(mol, dm1_zmp, dm1_cc, grids)
+    print(
+        "Final ZMP density check: "
+        f"rho diff = {zmp_rho_difference:.3e} (DFT = {dft_rho_difference:.3e}), "
+        f"I value = {zmp_i_value:.3e} (DFT = {dft_i_value:.3e})."
+    )
+    if not _density_converged(
+        zmp_rho_difference, dft_rho_difference, zmp_i_value, dft_i_value
+    ):
+        warnings.warn(
+            f"{name}: final ZMP density does not meet the density-error criteria; "
+            "continuing with this density.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
     dft_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
     # Match the exact Coulomb and exchange integrals used by the grid labels.
     mdft = dft_class(mol, xc="b3lyp")
