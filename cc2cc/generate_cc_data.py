@@ -1,9 +1,7 @@
 import numpy as np
 
 import pyscf
-import pyscf.dft
 
-from cc2cc.utils.helper.chemistry.density_metrics import diff_rho
 from cc2cc.utils.helper.units import AU2KCALMOL
 from cc2cc.utils.helper.runtime.archive import save_npz_atomic as _save_data
 from cc2cc.utils.helper.runtime.archive import validate_cached_reference
@@ -129,9 +127,9 @@ def _generate_training_data(mol, grids, name, args, *, unrestricted, cached_data
         _run_post_vv10_gradient_check(
             mol, grids, cached_data["dm1_dft"], args, unrestricted=unrestricted
         )
-        if bool(cached_data.get("zmp_complete", False)):
-            print(f"SKIP: {name} ZMP data already complete.", flush=True)
-            return
+        # if bool(cached_data.get("zmp_complete", False)):
+        #     print(f"SKIP: {name} ZMP data already complete.", flush=True)
+        #     return
         data_dict = cached_data
     else:
         data_dict, mf = hf_reference(

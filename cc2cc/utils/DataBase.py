@@ -14,6 +14,7 @@ from torch.utils.data import DataLoader
 
 from cc2cc.utils.mol import gen_mole
 from cc2cc.utils.helper.runtime.env_var import CUBE_MIDDLE, DATA_PATH, EDGE_SIZE
+from cc2cc.utils.helper.runtime.archive import zmp_sidecar_path
 from cc2cc.utils.helper.model.data_processing import CUBE_INDEX
 from cc2cc.utils.helper.units import AU2KCALMOL
 
@@ -545,7 +546,7 @@ class DataBase:
                     f"{name}: missing ZMP OV data {missing}; regenerate with "
                     "--zmp_feature_ov true."
                 )
-            path = DATA_PATH / str(data[file_key])
+            path = zmp_sidecar_path(DATA_PATH, data[file_key])
             if not path.is_file():
                 raise FileNotFoundError(f"{name}: missing ZMP OV sidecar {path}.")
             features = np.load(path, mmap_mode="c")
@@ -608,7 +609,7 @@ class DataBase:
                     "--zmp_observable_response true."
                 )
 
-            feature_path = DATA_PATH / str(data[file_key])
+            feature_path = zmp_sidecar_path(DATA_PATH, data[file_key])
             if not feature_path.is_file():
                 raise FileNotFoundError(
                     f"{name}: missing ZMP response sidecar {feature_path}."

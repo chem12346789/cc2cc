@@ -156,8 +156,10 @@ After CC succeeds, it atomically caches the non-ZMP CC/DFT/VV10 data in
 If ZMP fails, this archive remains usable for B3LYP DFT training
 (`--baseline b3lyp --rho_input dft`); it must not be used for ZMP training yet.
 Only successful completion of all ZMP labels and response sidecars replaces the
-archive with `zmp_complete=true`. Divergence or failure to meet the ZMP
-convergence criteria raises an error without saving ZMP results.
+archive with `zmp_complete=true`. If both density metrics worsen beyond their
+best values, ZMP warns and returns the previous stage; if the allowed range is
+exhausted, it returns the last stage. The final density-error check warns on
+failure but does not prevent completion.
 For B3LYP training, `--if_continue true` skips data generation.
 `--if_continue true --if_eval 1` loads the existing evaluation archive in
 `gen_data.py` and refreshes its SCF-VV10 density, energy, and features starting
@@ -241,6 +243,34 @@ with `--rho_input zmp` or `zmp_vv10`, reporting the molecule and reason in verbo
 output. DFT training and evaluation are unaffected; legacy archives without this
 flag retain their existing loading behavior. If no usable molecules remain,
 loading raises an explicit error.
+
+New OV and observable-response sidecars are stored in the dataset's
+`zmp_sidecars/` subdirectory; archives remain at the dataset root. Transfer the
+NPZ archives without `zmp_sidecars/` (or legacy `*_feature_ov_s*.npy` and
+`*_potential_feature_s*.npy` files), then rebuild missing sidecars locally:
+
+```bash
+python -m scripts.gen_zmp_sidecars data/grids_dft/data_<name>.npz --block-size 32
+python -m scripts.gen_check --train --check-zmp-response --check-zmp-ov
+```
+
+`scripts/work/sync.sh` excludes `zmp_sidecars/` in every dataset transfer
+direction. Legacy sidecars stored directly in the dataset directory are not
+excluded, and already copied files are not deleted.
+
+The rebuild command accepts multiple archive paths and uses the saved grid,
+orbital basis, and response projection without HF/CC/DFT SCF or ZMP inversion.
+It preserves NPZ archives and existing sidecars, including files used by running
+jobs. Legacy flat sidecars remain readable; missing legacy files are rebuilt
+under `zmp_sidecars/` without moving originals. No regeneration happens during
+training. Both sidecar types are rebuilt when recorded in the archive; missing
+response/OV metadata still requires `gen_data.py --if_continue true` backfill.
+For that backfill, use `--zmp_response_vv10 false` for `rho_input=zmp` and `true`
+for `zmp_vv10`; local reconstruction retains the saved baseline unchanged.
+Match `DFT2CC_EDGE_SIZE` and `DFT2CC_EDGE_LEN` to the source dataset, and select the
+matching generation config when checking. Rebuilding can require substantial
+disk space and CPU time; run it explicitly on the destination, not alongside
+an active writer for the same archive.
 
 The default VV10 path calls `get_scf_vv10_data()` for self-consistent B3LYP+VV10.
 It uses exact Coulomb/exchange integrals, tight SCF tolerances, and the supplied

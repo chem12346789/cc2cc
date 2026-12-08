@@ -5,9 +5,19 @@ import os
 import shutil
 import stat
 import tempfile
+from pathlib import Path
 from zipfile import ZipFile
 
 import numpy as np
+
+
+def zmp_sidecar_path(directory, filename):
+    """Resolve recorded paths, including locally rebuilt legacy sidecars."""
+    directory = Path(directory)
+    recorded = directory / str(filename)
+    if recorded.is_file():
+        return recorded
+    return directory / "zmp_sidecars" / recorded.name
 
 
 def validate_cached_reference(mol, grids, name, data, *, unrestricted):
