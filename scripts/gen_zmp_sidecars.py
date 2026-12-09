@@ -19,9 +19,14 @@ def main():
     parser.add_argument("--mp-number", type=int, default=0)
     parser.add_argument("--mp-total", type=int, default=1)
     parser.add_argument("--block-size", type=int, default=32)
-    parser.add_argument(
+    ov_args = parser.add_mutually_exclusive_group()
+    ov_args.add_argument(
         "--skip-feature-ov", action="store_true",
         help="Skip all OV feature sidecars to save disk space; keep potential-response sidecars.",
+    )
+    ov_args.add_argument(
+        "--compact-feature-ov", action="store_true",
+        help="Build compact OV training factors instead of dense Jacobians; keep potential response.",
     )
     args = parser.parse_args()
     if bool(args.archives) == (args.gen_config is not None):
@@ -31,11 +36,14 @@ def main():
     if not 0 <= args.mp_number < args.mp_total:
         parser.error("expected 0 <= --mp-number < --mp-total")
 
+    options = {
+        "block_size": args.block_size,
+        "skip_feature_ov": args.skip_feature_ov,
+        "compact_feature_ov": args.compact_feature_ov,
+    }
     if args.gen_config is None:
         for path in args.archives:
-            regenerate_zmp_sidecars(
-                path, block_size=args.block_size, skip_feature_ov=args.skip_feature_ov
-            )
+            regenerate_zmp_sidecars(path, **options)
         return
 
     config = process_config(args.gen_config)
@@ -48,9 +56,7 @@ def main():
     for name in names[args.mp_number :: args.mp_total]:
         path = DATA_PATH / f"data_{name}_{args.basis}.npz"
         try:
-            regenerate_zmp_sidecars(
-                path, block_size=args.block_size, skip_feature_ov=args.skip_feature_ov
-            )
+            regenerate_zmp_sidecars(path, **options)
         except (OSError, ValueError, KeyError, EOFError, BadZipFile) as error:
             failed += 1
             print(f"ERROR: {path}: {error}", file=sys.stderr, flush=True)

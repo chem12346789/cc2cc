@@ -175,8 +175,8 @@ def add_args(parser: argparse.ArgumentParser):
     parser.add_argument(
         "--zmp_ov_block_size",
         type=int,
-        default=32,
-        help="Number of grid centers loaded per streamed ZMP OV block.",
+        default=256,
+        help="Number of grid centers per in-memory AO evaluation tile for ZMP OV.",
     )
     parser.add_argument(
         "--load",

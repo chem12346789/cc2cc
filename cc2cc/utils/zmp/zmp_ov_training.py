@@ -1,4 +1,4 @@
-"""GPU-resident Gaussian factors for full-grid occupied-virtual ZMP training."""
+"""Factorized occupied-virtual contractions and fixed-reference grid caches."""
 
 from __future__ import annotations
 
@@ -6,8 +6,68 @@ from types import SimpleNamespace
 
 import numpy as np
 import torch
+from pyscf.dft import numint
 
-from cc2cc.utils.helper.runtime.env_var import EDGE_LEN, EDGE_SIZE
+from cc2cc.utils.helper.model.data_processing import CUBE_INDEX
+from cc2cc.utils.helper.runtime.env_var import CUBE_MIDDLE, EDGE_LEN, EDGE_SIZE
+
+
+def zmp_ov_cube_offsets(cube_type):
+    if cube_type == "center":
+        return np.zeros((1, 3), dtype=np.float64)
+    indices = (
+        CUBE_INDEX["cube5"] if cube_type == "cube5"
+        else np.indices((EDGE_SIZE,) * 3).reshape(3, -1).T
+    )
+    return (indices - CUBE_MIDDLE) * EDGE_LEN
+
+
+def _ao_values(grid, co, start, stop):
+    coords = (grid.coords[start:stop, None, :] + grid.offsets).reshape(-1, 3)
+    ao = torch.as_tensor(
+        numint.eval_ao(grid.mol, coords, deriv=1),
+        dtype=torch.float64,
+        device=co.device,
+    )
+    return ao, ao @ co
+
+
+class ZmpOvCorrection(torch.autograd.Function):
+    """Apply the OV map and its adjoint without retaining AO tiles or Jacobians."""
+
+    @staticmethod
+    def forward(ctx, density_gradient, coeff, nocc, grid, tile_size):
+        co, cv = coeff[:, :nocc], coeff[:, nocc:]
+        ctx.save_for_backward(co, cv)
+        ctx.gradient_shape = density_gradient.shape
+        ctx.grid = grid
+        ctx.tile_size = tile_size
+        # Project to the virtual orbitals after integration, not at every sample.
+        correction = torch.zeros_like(co, dtype=torch.float64, device=co.device)
+        for start in range(0, len(density_gradient), tile_size):
+            stop = min(start + tile_size, len(density_gradient))
+            ao, occ = _ao_values(grid, co, start, stop)
+            weight = density_gradient[start:stop].reshape(-1, 4)
+            correction.addmm_(torch.einsum("gd,dgp->gp", weight, ao).T, occ[0])
+            correction.addmm_(
+                ao[0].T, torch.einsum("gd,dgi->gi", weight[:, 1:], occ[1:])
+            )
+        return cv.T @ correction
+
+    @staticmethod
+    def backward(ctx, grad_correction):
+        co, cv = ctx.saved_tensors
+        grad_ao = cv @ grad_correction
+        gradient = torch.empty(
+            ctx.gradient_shape, dtype=torch.float64, device=co.device
+        )
+        for start in range(0, len(gradient), ctx.tile_size):
+            stop = min(start + ctx.tile_size, len(gradient))
+            ao, occ = _ao_values(ctx.grid, co, start, stop)
+            direct = torch.einsum("dgp,gp->gd", ao, occ[0] @ grad_ao.T)
+            direct[:, 1:] += torch.einsum("dgi,gi->gd", occ[1:], ao[0] @ grad_ao)
+            gradient[start:stop] = direct.reshape_as(gradient[start:stop])
+        return gradient, None, None, None, None
 
 
 class GaussianOrbitalCache:
