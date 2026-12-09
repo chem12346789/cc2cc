@@ -15,10 +15,13 @@ from torch.utils.data import DataLoader
 
 from cc2cc.utils.mol import gen_mole
 from cc2cc.utils.helper.runtime.env_var import CUBE_MIDDLE, DATA_PATH, EDGE_SIZE
-from cc2cc.utils.helper.runtime.archive import zmp_sidecar_path
 from cc2cc.utils.helper.model.data_processing import CUBE_INDEX
 from cc2cc.utils.helper.units import AU2KCALMOL
-from cc2cc.utils.zmp.zmp_constraints import load_zmp_ov_chain, zmp_cube_layout
+from cc2cc.utils.zmp.zmp_constraints import (
+    load_zmp_ov_chain,
+    zmp_cube_layout,
+    zmp_response_projection,
+)
 from cc2cc.utils.zmp.zmp_ov_training import zmp_ov_cube_offsets
 
 MAX_ERROR_ENERGY = 0.01  # kcal/mol per atom, if the error energy is larger than this value, we set the absolute loss multiplier to 0 to avoid the numerical instability in training.
@@ -331,7 +334,7 @@ class DataBase:
             data_dict.update(
                 self._load_zmp_response_data(data, name, data_dict["input"])
             )
-        if self.if_zmp_ov and not self.if_eval:
+        elif self.if_zmp_ov and not self.if_eval:
             data_dict.update(self._load_zmp_ov_data(data, name, data_dict["input"]))
 
         if self.if_eval:
@@ -525,11 +528,12 @@ class DataBase:
     def _load_zmp_ov_data(self, data, name, processed_input):
         if "zmp_constraint_mo_occ" not in data:
             raise ValueError(f"{name}: missing ZMP orbital occupation metadata.")
-        if "zmp_constraint_baseline_vv10" not in data:
-            raise ValueError(f"{name}: missing ZMP baseline metadata.")
-        baseline_vv10 = bool(np.asarray(data["zmp_constraint_baseline_vv10"]).item())
-        if baseline_vv10 != (self.args.rho_input == "zmp_vv10"):
-            raise ValueError(f"{name}: ZMP OV baseline does not match rho_input.")
+        if self.if_zmp_ov:
+            if "zmp_constraint_baseline_vv10" not in data:
+                raise ValueError(f"{name}: missing ZMP baseline metadata.")
+            baseline_vv10 = bool(data["zmp_constraint_baseline_vv10"])
+            if baseline_vv10 != (self.args.rho_input == "zmp_vv10"):
+                raise ValueError(f"{name}: ZMP OV baseline does not match rho_input.")
 
         occupations = np.asarray(data["zmp_constraint_mo_occ"])
         if occupations.ndim != 2 or len(occupations) not in (1, 2):
@@ -593,21 +597,24 @@ class DataBase:
                 "--zmp_response_vv10 true."
             )
 
-        response_data = {
+        response_data = self._load_zmp_ov_data(data, name, processed_input)
+        response_data.update({
             "zmp_response_reference": np.asarray(
                 data["zmp_observable_reference"], dtype=np.float64
             ),
             "zmp_response_target": np.asarray(
                 data["zmp_observable_target"], dtype=np.float64
             ),
-        }
+        })
         nspin = len(data["zmp_constraint_mo_coeff"])
         for spin in range(nspin):
-            file_key = f"zmp_potential_feature_file_s{spin}"
             response_key = f"zmp_observable_response_s{spin}"
             baseline_key = f"zmp_baseline_potential_coeff_s{spin}"
             missing = [
-                key for key in (file_key, response_key, baseline_key) if key not in data
+                key for key in (
+                    f"zmp_potential_ov_s{spin}", "zmp_response_projection_rcond",
+                    response_key, baseline_key,
+                ) if key not in data
             ]
             if missing:
                 raise ValueError(
@@ -615,14 +622,8 @@ class DataBase:
                     "--zmp_observable_response true."
                 )
 
-            feature_path = zmp_sidecar_path(DATA_PATH, data[file_key])
-            if not feature_path.is_file():
-                raise FileNotFoundError(
-                    f"{name}: missing ZMP response sidecar {feature_path}."
-                )
-            features = np.load(feature_path, mmap_mode="c")
-            response_data[f"zmp_response_features_s{spin}"] = (
-                self._process_zmp_response_features(features, processed_input)
+            response_data[f"zmp_response_projection_s{spin}"] = zmp_response_projection(
+                data, spin, response_data[f"zmp_ov_fock_s{spin}"].shape
             )
             response_data[f"zmp_response_matrix_s{spin}"] = np.asarray(
                 data[response_key], dtype=np.float64
@@ -645,22 +646,3 @@ class DataBase:
                 (indices[:, 0], indices[:, 1], indices[:, 2]), (EDGE_SIZE,) * 3
             )
         return slice(None)
-
-    def _process_zmp_response_features(self, features, processed_input):
-        if features.ndim != 4:
-            raise ValueError(
-                "ZMP response feature sidecars must have axes "
-                "(center, feature, cube_sample, observable)."
-            )
-        samples = self._zmp_cube_samples(features.shape[2], processed_input)
-        features = features[:, : processed_input.shape[1], samples, :]
-        if features.shape[:3] != (
-            processed_input.shape[0],
-            processed_input.shape[1],
-            processed_input.shape[2] if processed_input.ndim == 3 else 1,
-        ):
-            raise ValueError(
-                f"ZMP response sidecar shape {features.shape[:3]} does not match "
-                f"model input shape {processed_input.shape}."
-            )
-        return features

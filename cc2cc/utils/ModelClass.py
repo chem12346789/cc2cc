@@ -264,78 +264,47 @@ class ModelClass:
             torch.sum(torch.abs(target - force)),
         )
 
-    def loss_zmp_response(self, batch, sum_output):
-        input_derivative = torch.autograd.grad(
+    def _zmp_input_derivative(self, batch, sum_output):
+        return torch.autograd.grad(
             outputs=sum_output,
             inputs=batch["input"],
             create_graph=True,
         )[0].to(device=self.device, dtype=torch.float64)
-        model = (
-            self.model.module
-            if isinstance(self.model, DistributedDataParallel)
-            else self.model
-        )
-        vv10_derivative = None
-        if getattr(model, "requires_vv10_input", False):
-            vv10_derivative = input_derivative[:, -1]
-            input_derivative = input_derivative[:, :-1].reshape(
-                -1, model.cube_input_level, model.cube_size
-            )
-        elif input_derivative.ndim == 2:
-            input_derivative = input_derivative.unsqueeze(2)
 
-        prediction = batch["zmp_response_reference"].clone()
-        ncenter = input_derivative.shape[0]
-        block_size = 2048
-        model_coefficients = []
-        spin_responses = []
-        spin = 0
-        while f"zmp_response_features_s{spin}" in batch:
-            features = batch[f"zmp_response_features_s{spin}"]
-            vv10_features = batch.get(f"zmp_response_vv10_features_s{spin}")
-            if vv10_features is not None and vv10_derivative is None:
-                raise ValueError("VV10 response features require a VV10-input model.")
-            model_coeff = torch.zeros_like(
-                batch[f"zmp_response_baseline_s{spin}"],
-                dtype=torch.float64,
-                device=self.device,
+    def loss_zmp_response(self, batch, sum_output, *, corrections=None):
+        vv10_derivative = None
+        if corrections is None:
+            input_derivative = self._zmp_input_derivative(batch, sum_output)
+            model = (
+                self.model.module
+                if isinstance(self.model, DistributedDataParallel)
+                else self.model
             )
-            for start in range(0, ncenter, block_size):
-                stop = min(start + block_size, ncenter)
-                feature_block = torch.as_tensor(
-                    np.array(features[start:stop], dtype=np.float64, copy=True),
+            if getattr(model, "requires_vv10_input", False):
+                vv10_derivative = input_derivative[:, -1]
+                input_derivative = input_derivative[:, :-1].reshape(
+                    -1, model.cube_input_level, model.cube_size
+                )
+            corrections = self._zmp_ov_corrections(batch, input_derivative)
+
+        model_coefficients = []
+        for spin, correction in enumerate(corrections):
+            projection = batch[f"zmp_response_projection_s{spin}"]
+            model_coeff = torch.mv(projection, correction.reshape(-1))
+            if vv10_derivative is not None:
+                vv10_features = torch.as_tensor(
+                    batch[f"zmp_response_vv10_features_s{spin}"],
                     dtype=torch.float64,
                     device=self.device,
                 )
-                model_coeff = model_coeff + torch.einsum(
-                    "pfc,pfck->k",
-                    input_derivative[start:stop, :feature_block.shape[1]],
-                    feature_block,
-                )
-                if vv10_features is not None:
-                    vv10_block = torch.as_tensor(
-                        np.array(vv10_features[start:stop], dtype=np.float64, copy=True),
-                        dtype=torch.float64,
-                        device=self.device,
-                    )
-                    model_coeff = model_coeff + torch.einsum(
-                        "p,pk->k",
-                        vv10_derivative[start:stop],
-                        vv10_block,
-                    )
+                model_coeff = model_coeff + torch.mv(vv10_features.T, vv10_derivative)
             model_coefficients.append(model_coeff)
-            spin_responses.append(
-                (
-                    batch[f"zmp_response_matrix_s{spin}"],
-                    batch[f"zmp_response_baseline_s{spin}"],
-                )
-            )
-            spin += 1
 
-        if not model_coefficients:
-            raise ValueError("Missing ZMP response feature sidecars in the batch.")
         model_coeff = torch.stack(model_coefficients).mean(dim=0)
-        for response, baseline in spin_responses:
+        prediction = batch["zmp_response_reference"]
+        for spin in range(len(corrections)):
+            response = batch[f"zmp_response_matrix_s{spin}"]
+            baseline = batch[f"zmp_response_baseline_s{spin}"]
             prediction = prediction + torch.mv(response, model_coeff + baseline)
 
         target = batch["zmp_response_target"]
@@ -344,20 +313,13 @@ class ModelClass:
             torch.sum(torch.abs(target - prediction)),
         )
 
-    def loss_zmp_ov(self, batch, sum_output):
+    def _zmp_ov_corrections(self, batch, input_derivative):
         tile_size = getattr(self.args, "zmp_ov_block_size", 256)
         if tile_size <= 0:
             raise ValueError("ZMP OV orbital tile size must be positive.")
-        if self.args.loss_type not in ("MSELoss", "L1Loss"):
-            raise ValueError(f"Unsupported ZMP OV loss: {self.args.loss_type}.")
         if "zmp_ov_grid" not in batch:
             raise ValueError("Missing compact ZMP occupied-virtual sidecar in the batch.")
 
-        input_derivative = torch.autograd.grad(
-            outputs=sum_output,
-            inputs=batch["input"],
-            create_graph=True,
-        )[0].to(device=self.device, dtype=torch.float64)
         if input_derivative.ndim == 2:
             input_derivative = input_derivative.unsqueeze(2)
         grid = batch["zmp_ov_grid"]
@@ -367,17 +329,25 @@ class ModelClass:
             device=self.device,
         )
         density_gradients = torch.einsum("cfq,cfqsd->scqd", input_derivative, chain)
+        return tuple(
+            ZmpOvCorrection.apply(
+                density_gradient, batch[f"zmp_ov_mo_coeff_s{spin}"],
+                batch[f"zmp_ov_fock_s{spin}"].shape[1], grid, tile_size,
+            )
+            for spin, density_gradient in enumerate(density_gradients)
+        )
 
+    def loss_zmp_ov(self, batch, sum_output, *, corrections=None):
+        if self.args.loss_type not in ("MSELoss", "L1Loss"):
+            raise ValueError(f"Unsupported ZMP OV loss: {self.args.loss_type}.")
+        if corrections is None:
+            corrections = self._zmp_ov_corrections(
+                batch, self._zmp_input_derivative(batch, sum_output)
+            )
         loss = torch.zeros((), dtype=torch.float64, device=self.device)
         error = torch.zeros((), dtype=torch.float64, device=self.device)
-        for spin, density_gradient in enumerate(density_gradients):
-            fock = batch[f"zmp_ov_fock_s{spin}"]
-            # Contract the unscaled orbital products directly: no 2 * occupation factor.
-            correction = ZmpOvCorrection.apply(
-                density_gradient, batch[f"zmp_ov_mo_coeff_s{spin}"], fock.shape[1],
-                grid, tile_size,
-            )
-            residual = fock + correction
+        for spin, correction in enumerate(corrections):
+            residual = batch[f"zmp_ov_fock_s{spin}"] + correction
             if self.args.loss_type == "MSELoss":
                 loss = loss + residual.square().sum()
             else:
@@ -472,9 +442,16 @@ class ModelClass:
                 tot_loss = tot_loss + loss_grad
                 data_record["force_abs_error_sum"] = tensor_to_numpy(grad_error)
                 data_record["objective_force_raw"] = tensor_to_numpy(loss_grad)
-            if getattr(self.args, "if_zmp_response", False):
+            if_zmp_response = getattr(self.args, "if_zmp_response", False)
+            if_zmp_ov = getattr(self.args, "if_zmp_ov", False)
+            corrections = None
+            if if_zmp_response and if_zmp_ov:
+                corrections = self._zmp_ov_corrections(
+                    batch, self._zmp_input_derivative(batch, sum_output)
+                )
+            if if_zmp_response:
                 loss_zmp_response, zmp_response_error = self.loss_zmp_response(
-                    batch, sum_output
+                    batch, sum_output, corrections=corrections
                 )
                 tot_loss = tot_loss + loss_zmp_response
                 data_record["zmp_response_abs_error"] = tensor_to_numpy(
@@ -483,8 +460,10 @@ class ModelClass:
                 data_record["objective_zmp_response_raw"] = tensor_to_numpy(
                     loss_zmp_response
                 )
-            if getattr(self.args, "if_zmp_ov", False):
-                loss_zmp_ov, zmp_ov_error = self.loss_zmp_ov(batch, sum_output)
+            if if_zmp_ov:
+                loss_zmp_ov, zmp_ov_error = self.loss_zmp_ov(
+                    batch, sum_output, corrections=corrections
+                )
                 tot_loss = tot_loss + loss_zmp_ov
                 data_record["zmp_ov_abs_error"] = tensor_to_numpy(zmp_ov_error)
                 data_record["objective_zmp_ov_raw"] = tensor_to_numpy(loss_zmp_ov)

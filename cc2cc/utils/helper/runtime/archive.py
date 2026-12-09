@@ -52,8 +52,8 @@ def save_npz_atomic(path, data):
             os.unlink(temporary_path)
 
 
-def update_npz_fields_atomic(path, data, *, expected_stat):
-    """Replace selected fields while preserving other members without unpickling."""
+def update_npz_fields_atomic(path, data, *, expected_stat, drop_keys=()):
+    """Replace or drop selected fields while preserving other members without unpickling."""
     def unchanged():
         current = path.stat()
         return (
@@ -76,7 +76,7 @@ def update_npz_fields_atomic(path, data, *, expected_stat):
             names = source.namelist()
             if len(names) != len(set(names)):
                 raise ValueError(f"{path}: archive contains duplicate members.")
-            replaced_names = {f"{key}.npy" for key in data}
+            replaced_names = {f"{key}.npy" for key in (*data, *drop_keys)}
             output.comment = source.comment
             for info in source.infolist():
                 if info.filename in replaced_names:

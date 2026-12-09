@@ -143,9 +143,9 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   baseline energies and gradients instead use the non-density-fitted reference.
 - `zmp/zmp_constraints.py`: optional full-OV stationarity and compact observable
   constraints for ZMP generation and training.
-  Both `--zmp_feature_ov` and `--zmp_observable_response` default to `true`;
-  pass `false` explicitly to disable either option.
-  `gen_data.py --zmp_feature_ov true` streams float64
+  `--zmp_observable_response` defaults to `true`; `--zmp_feature_ov`
+  defaults to `false`. An explicit `gen_data.py --zmp_feature_ov true`
+  legacy export streams float64
   `(center, feature, cube_sample, virtual, occupied)` Jacobians to per-spin
   `.npy` sidecars beside the normal dataset. Load with `np.load(..., mmap_mode="r")`.
   The derivative is `J = dx/dkappa_ai`, with
@@ -170,16 +170,10 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   `R_mk = -2*n*sum_ai O_mai*B_kai/max(gap_ai,gap_floor)`.
   Nonpositive gaps are errors; small positive gaps use
   `--zmp_response_gap_floor` (default `1e-3` Hartree). Raw gaps are retained.
-  Each `zmp_potential_feature_file_s*` stores
-  `T_kx = pinv(B.T)_k,ai * J_xai/(2*n)` in
-  `(center, feature, cube_sample, potential)` order. This defines an unweighted
-  OV least-squares projection with pseudoinverse cutoff `1e-10`; dependent
-  potential directions use the minimum-norm solution.
-  Contract model energy derivatives with `T`, add
-  `zmp_baseline_potential_coeff_s*`, and multiply by `zmp_observable_response_s*`
-  to approximate the change from `zmp_observable_reference` toward
-  `zmp_observable_target` (the CC density). Sum the UKS spin contributions;
-  a common scalar potential uses the same coefficients for both spins.
+  Apply `pinv(B.T)` to the model's OV Fock correction rather than storing
+  a separate per-grid potential-feature Jacobian. This is the same
+  unweighted OV least-squares projection with pseudoinverse cutoff `1e-10`;
+  dependent potential directions use the minimum-norm solution.
   This compact constraint misses density errors outside the selected subspace.
   Metadata includes the determinant, MO basis/occupations, baseline Fock,
   overlap, serialized molecule/basis/ECP and density-fitting auxiliary molecule,
@@ -187,37 +181,44 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   Sidecar filenames are relative to the dataset directory. Arrays live under
   `zmp_sidecars/`, separately from portable NPZ references.
   `python -m scripts.gen_zmp_sidecars --compact-feature-ov <archive.npz>`
-  reconstructs missing recorded response arrays and builds a compact OV sidecar,
+  builds only the shared compact OV sidecar,
   without rebuilding a reference or modifying the archive. The compact sidecar
   includes the float64 feature derivatives with respect to the spin density and
   its Cartesian gradient, in `(center, feature, cube_sample, spin, 4)` order.
-  Its name identifies the saved density and cube grid, so a changed reference
-  does not reuse stale derivatives. Existing arrays are never replaced.
-  Response loaders and backfill still accept legacy flat paths and find locally
-  reconstructed legacy arrays in `zmp_sidecars/`. Training does not rebuild sidecars.
+  The stable filename is `data_<name>_ov_chain_v1.npy`. A matching
+  `data_<name>_ov_chain_v1.json` stores the saved density/grid fingerprint,
+  so a changed reference is rejected without putting hashes in filenames.
+  Keep both files together. Existing arrays are never replaced; move both
+  stale files aside before rebuilding.
+  Training does not rebuild sidecars or need legacy potential-feature files.
+  The rebuild command without `--compact-feature-ov` remains available for
+  older archives and legacy consumers.
   `--zmp_constraint_metadata true --zmp_feature_ov false
   --zmp_observable_response false` includes fixed-reference metadata when
   generating datasets without the other ZMP constraints. An incomplete archive
   can be finished with `--if_continue false`. For a completed B3LYP training
   archive with saved grid-layout metadata, `--if_continue true` backfills the
   requested constraints from its saved densities without rerunning HF, CC, DFT
-  SCF, or ZMP inversion. Existing constraint types are regenerated together to keep
-  their orbital bases consistent; old sidecars are retained. The source molecule
+  SCF, or ZMP inversion. Observable-response metadata is retained; dense OV
+  exports are refreshed only when requested. Backfill drops references to
+  legacy sidecars it no longer writes, leaving the files intact. The source molecule
   and grid layout must match. Use `scripts.gen_check --check-zmp-response` and/or
   `--check-zmp-ov` to check the resulting fields and sidecars.
   `--zmp_response_block_size` (default 32 centers) bounds transient Jacobian
   blocks, not disk size or model autograd memory. Training with
-  `--if_zmp_response true` requires `--rho_input zmp` or `zmp_vv10` and these
-  observable response sidecars. It contracts the full weighted model-energy
-  feature derivative with each sidecar, adds the saved baseline potential coefficients,
-  and minimizes the selected loss against `zmp_observable_target`; its
+  `--if_zmp_response true` requires `--rho_input zmp` or `zmp_vv10`,
+  the response metadata, and the same compact sidecar as `--if_zmp_ov true`.
+  If both losses are enabled, they share a single orbital contraction and its
+  adjoint. The response loss adds the saved baseline potential coefficients,
+  applies each spin's response matrix, and minimizes the selected loss
+  against `zmp_observable_target`; its
   multiplier is `--loss_multiplier_zmp_response` (default 1). The logged
   response error remains in the mixed observable units, not kcal/mol. For
   UKS, the per-spin projections are averaged into one shared model potential
   before summing the spin response contributions. For `zmp_vv10`, generate
   response data with `--zmp_response_vv10 true`; this adds the post-DFT VV10
   potential to the baseline Fock before constructing the response. Backfilling
-  with a different VV10 setting regenerates the existing constraint types.
+  with a different VV10 setting regenerates the response metadata.
   Generating constraints alone does not change existing training losses.
 - `train.py --if_zmp_ov true` enables the full-OV stationarity loss, with
   `--loss_multiplier_zmp_ov` (default 1) and in-memory orbital evaluation tile size

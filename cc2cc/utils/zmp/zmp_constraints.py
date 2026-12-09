@@ -2,6 +2,7 @@
 
 from hashlib import blake2b
 from pathlib import Path
+import json
 import os
 import tempfile
 
@@ -12,29 +13,39 @@ from cc2cc.utils.helper.runtime.archive import zmp_sidecar_path
 from cc2cc.utils.helper.chemistry.tensor_helper import parallel_einsum
 
 
-def _zmp_ov_chain_path(archive_path, data):
+def _zmp_ov_chain_path(archive_path):
+    return archive_path.parent / "zmp_sidecars" / f"{archive_path.stem}_ov_chain_v1.npy"
+
+
+def _zmp_ov_chain_fingerprint(data):
     # The archive can be backfilled without changing its name.
     digest = blake2b(digest_size=16)
     for field in ("mol", "dm", "coords", "cube_type", "cube_size", "edge_len", "input_level"):
         key = f"zmp_constraint_{field}"
         if key not in data:
-            raise ValueError(f"{archive_path}: missing ZMP OV metadata {key}.")
+            raise ValueError(f"Missing ZMP OV metadata {key}.")
         value = np.asarray(data[key])
         digest.update(str((value.shape, value.dtype.str)).encode("ascii"))
         digest.update(value.tobytes())
-    return (
-        archive_path.parent / "zmp_sidecars"
-        / f"{archive_path.stem}_ov_chain_v1_{digest.hexdigest()}.npy"
-    )
+    return digest.hexdigest()
 
 
 def load_zmp_ov_chain(archive_path, data):
     """Map the fixed density-feature derivatives without loading the entire grid."""
-    path = _zmp_ov_chain_path(archive_path, data)
+    path = _zmp_ov_chain_path(archive_path)
     if not path.is_file():
         raise FileNotFoundError(
             f"{archive_path}: missing compact ZMP OV sidecar {path}; rebuild with "
             "python -m scripts.gen_zmp_sidecars --compact-feature-ov."
+        )
+    metadata_path = path.with_suffix(".json")
+    if not metadata_path.is_file():
+        raise FileNotFoundError(f"{path}: missing OV chain metadata {metadata_path}.")
+    with metadata_path.open() as handle:
+        metadata = json.load(handle)
+    if metadata.get("reference_fingerprint") != _zmp_ov_chain_fingerprint(data):
+        raise ValueError(
+            f"{path}: stale OV chain; move the .npy and .json files aside and rebuild."
         )
     chain = np.load(path, mmap_mode="c", allow_pickle=False)
     expected = (
@@ -58,6 +69,18 @@ def zmp_cube_layout(data):
     if cube_size != {"cube": EDGE_SIZE**3, "cube5": 5, "center": 1}.get(cube_type):
         raise ValueError("Saved ZMP cube layout differs from the local cube layout.")
     return cube_type, cube_size
+
+
+def zmp_response_projection(data, spin, ov_shape):
+    """Map an OV Fock correction to the saved compact potential basis."""
+    key = f"zmp_potential_ov_s{spin}"
+    potential = np.asarray(data[key], dtype=np.float64)
+    if potential.ndim != 3 or potential.shape[1:] != ov_shape:
+        raise ValueError(f"{key} has inconsistent orbital dimensions.")
+    return np.linalg.pinv(
+        potential.reshape(len(potential), -1).T,
+        rcond=float(data["zmp_response_projection_rcond"]),
+    )
 
 
 def _observable_operators(mol, grids, ni, block_size):
@@ -89,11 +112,10 @@ def _observable_operators(mol, grids, ni, block_size):
 def get_zmp_constraint_data(mf, grids, dm_zmp, dm_target, cache_prefix, args):
     """Generate optional float64 caches without changing the reference density.
 
-    Sidecars have axes (center, feature, cube_sample, virtual, occupied) for
-    orbital Jacobians and (center, feature, cube_sample, potential) for compact
-    projection Jacobians. UKS uses a separate sidecar for each spin.
+    Only explicitly requested legacy orbital Jacobians are written here.
+    Compact training sidecars are built separately from the saved metadata.
     """
-    feature_ov = getattr(args, "zmp_feature_ov", True)
+    feature_ov = getattr(args, "zmp_feature_ov", False)
     response = getattr(args, "zmp_observable_response", True)
     response_vv10 = getattr(args, "zmp_response_vv10", False)
     metadata_only = getattr(args, "zmp_constraint_metadata", False)
@@ -202,17 +224,12 @@ def get_zmp_constraint_data(mf, grids, dm_zmp, dm_target, cache_prefix, args):
         data[f"zmp_gap_s{spin}"] = gaps
         if response:
             potential_ov = parallel_einsum("pa,kpq,qi->kai", cv, operators, co)
-            projection = np.linalg.pinv(
-                potential_ov.reshape(len(operators), -1).T, rcond=1e-10
-            )
             data[f"zmp_potential_ov_s{spin}"] = potential_ov
+            projection = zmp_response_projection(data, spin, fock_ov.shape)
             data[f"zmp_baseline_potential_coeff_s{spin}"] = projection @ fock_ov.ravel()
             data[f"zmp_observable_response_s{spin}"] = -2 * occupation * parallel_einsum(
                 "mai,kai,ai->mk", potential_ov, potential_ov,
                 1 / np.maximum(gaps, gap_floor),
-            )
-            data[f"zmp_potential_feature_file_s{spin}"] = (
-                f"zmp_sidecars/{prefix.name}_potential_feature_s{spin}.npy"
             )
         if feature_ov:
             data[f"zmp_feature_ov_file_s{spin}"] = (
@@ -220,9 +237,10 @@ def get_zmp_constraint_data(mf, grids, dm_zmp, dm_target, cache_prefix, args):
             )
     paths = {
         key: prefix.parent / value for key, value in data.items()
-        if key.startswith(("zmp_feature_ov_file_s", "zmp_potential_feature_file_s"))
+        if key.startswith("zmp_feature_ov_file_s")
     }
-    _write_zmp_sidecars(mol, grids, mf._numint, data, paths, block_size)
+    if paths:
+        _write_zmp_sidecars(mol, grids, mf._numint, data, paths, block_size)
     return data
 
 
@@ -266,10 +284,7 @@ def _write_zmp_sidecars(mol, grids, ni, data, paths, block_size, *, overwrite=Tr
                     continue
                 if kind == "potential":
                     potential_ov = data[f"zmp_potential_ov_s{spin}"]
-                    projection = np.linalg.pinv(
-                        potential_ov.reshape(len(potential_ov), -1).T,
-                        rcond=float(data["zmp_response_projection_rcond"]),
-                    )
+                    projection = zmp_response_projection(data, spin, (cv.shape[1], co.shape[1]))
                     trailing = (len(potential_ov),)
                 else:
                     trailing = (cv.shape[1], co.shape[1])
@@ -313,6 +328,16 @@ def _write_zmp_sidecars(mol, grids, ni, data, paths, block_size, *, overwrite=Tr
                     ) / (2 * occupation)
         if chain_map is not None:
             chain_map.flush()
+            metadata_path = paths["ov_chain"].with_suffix(".json")
+            with tempfile.NamedTemporaryFile(
+                mode="w", dir=metadata_path.parent, prefix=metadata_path.name + ".",
+                suffix=".partial", delete=False,
+            ) as handle:
+                pending.insert(0, (Path(handle.name), metadata_path))
+                json.dump(
+                    {"reference_fingerprint": _zmp_ov_chain_fingerprint(data)}, handle
+                )
+                handle.write("\n")
         for _, _, _, _, spin_arrays in spin_maps:
             for array in spin_arrays.values():
                 array.flush()
@@ -356,25 +381,26 @@ def regenerate_zmp_sidecars(
             f"{archive_path}: no recorded ZMP sidecars; backfill constraint metadata "
             "with gen_data.py --if_continue true first."
         )
-    paths = {
-        key: archive_path.parent / "zmp_sidecars" / Path(str(data[key])).name
-        for key in keys
-        if not (
-            (skip_feature_ov or compact_feature_ov)
-            and key.startswith("zmp_feature_ov_file_")
-        )
-        and not zmp_sidecar_path(archive_path.parent, data[key]).is_file()
-    }
     if compact_feature_ov:
-        path = _zmp_ov_chain_path(archive_path, data)
+        path = _zmp_ov_chain_path(archive_path)
         required = ["zmp_constraint_mo_coeff", "zmp_constraint_mo_occ"]
         if "zmp_constraint_mo_occ" in data:
             required.extend(f"zmp_fock_ov_s{spin}" for spin in range(len(data["zmp_constraint_mo_occ"])))
         missing = [key for key in required if key not in data]
         if missing:
             raise ValueError(f"{archive_path}: missing ZMP OV metadata {missing}.")
-        if not path.is_file():
-            paths["ov_chain"] = path
+        if path.is_file():
+            load_zmp_ov_chain(archive_path, data)
+            paths = {}
+        else:
+            paths = {"ov_chain": path}
+    else:
+        paths = {
+            key: archive_path.parent / "zmp_sidecars" / Path(str(data[key])).name
+            for key in keys
+            if not (skip_feature_ov and key.startswith("zmp_feature_ov_file_"))
+            and not zmp_sidecar_path(archive_path.parent, data[key]).is_file()
+        }
     if not paths:
         print(
             f"SKIP: {archive_path} no requested missing ZMP sidecars to rebuild.",

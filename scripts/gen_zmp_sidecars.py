@@ -22,11 +22,11 @@ def main():
     ov_args = parser.add_mutually_exclusive_group()
     ov_args.add_argument(
         "--skip-feature-ov", action="store_true",
-        help="Skip all OV feature sidecars to save disk space; keep potential-response sidecars.",
+        help="Rebuild only recorded legacy potential-response sidecars.",
     )
     ov_args.add_argument(
         "--compact-feature-ov", action="store_true",
-        help="Build compact OV training factors instead of dense Jacobians; keep potential response.",
+        help="Build only the compact chain factors shared by OV and response training.",
     )
     args = parser.parse_args()
     if bool(args.archives) == (args.gen_config is not None):

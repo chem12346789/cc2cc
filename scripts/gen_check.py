@@ -41,7 +41,6 @@ from pyscf import dft, gto
 
 from cc2cc.utils.helper.chemistry.density_metrics import diff_I_value, diff_rho
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH, EDGE_SIZE
-from cc2cc.utils.helper.runtime.archive import zmp_sidecar_path
 from cc2cc.utils.helper.units import AU2KCALMOL
 from cc2cc.utils.mol import gen_mole
 from cc2cc.utils.parser import config_list, gen_name_args, process_config
@@ -58,7 +57,10 @@ def check_zmp_constraints(path, *, response=False, ov=False):
             "zmp_constraint_cube_size", "weights",
         ]
         if response:
-            required.extend(("zmp_observable_reference", "zmp_observable_target"))
+            required.extend((
+                "zmp_observable_reference", "zmp_observable_target",
+                "zmp_response_projection_rcond",
+            ))
         missing = [key for key in required if key not in data]
         if missing:
             raise ValueError(f"{path}: missing ZMP constraint fields: {missing}")
@@ -70,7 +72,7 @@ def check_zmp_constraints(path, *, response=False, ov=False):
             int(data["zmp_constraint_input_level"]),
             int(data["zmp_constraint_cube_size"]),
         )
-        if ov:
+        if ov or response:
             chain = load_zmp_ov_chain(path, data)
             zmp_cube_layout(data)
             if chain.shape[:3] != feature_shape:
@@ -86,44 +88,34 @@ def check_zmp_constraints(path, *, response=False, ov=False):
             keys = []
             if response:
                 keys.extend((
-                    f"zmp_potential_feature_file_s{spin}",
+                    f"zmp_potential_ov_s{spin}",
                     f"zmp_observable_response_s{spin}",
                     f"zmp_baseline_potential_coeff_s{spin}",
                 ))
-            if ov:
+            if ov or response:
                 keys.append(f"zmp_fock_ov_s{spin}")
             missing = [key for key in keys if key not in data]
             if missing:
                 raise ValueError(f"{path}: missing ZMP constraint fields: {missing}")
-            sidecars = []
+            dimensions = (np.count_nonzero(occ == 0), np.count_nonzero(occ > 0))
             if response:
                 matrix = data[f"zmp_observable_response_s{spin}"]
                 baseline = data[f"zmp_baseline_potential_coeff_s{spin}"]
+                potential = data[f"zmp_potential_ov_s{spin}"]
                 if (
                     matrix.shape != (len(target), len(target))
                     or baseline.shape != target.shape
+                    or potential.shape != (len(target), *dimensions)
                 ):
                     raise ValueError(
                         f"{path}: invalid ZMP response dimensions for spin {spin}"
                     )
-                if not np.isfinite(matrix).all() or not np.isfinite(baseline).all():
+                if not all(np.isfinite(x).all() for x in (matrix, baseline, potential)):
                     raise ValueError(f"{path}: non-finite ZMP response for spin {spin}")
-                sidecars.append((f"zmp_potential_feature_file_s{spin}", (len(target),)))
-            if ov:
-                dimensions = (np.count_nonzero(occ == 0), np.count_nonzero(occ > 0))
+            if ov or response:
                 fock = data[f"zmp_fock_ov_s{spin}"]
                 if fock.shape != dimensions or not np.isfinite(fock).all():
                     raise ValueError(f"{path}: invalid ZMP OV Fock data for spin {spin}")
-            for key, trailing_shape in sidecars:
-                sidecar_path = zmp_sidecar_path(path.parent, data[key])
-                if not sidecar_path.is_file():
-                    raise ValueError(f"{path}: missing ZMP sidecar {sidecar_path}")
-                sidecar = np.load(sidecar_path, mmap_mode="r", allow_pickle=False)
-                if (
-                    sidecar.shape != feature_shape + trailing_shape
-                    or sidecar.dtype != np.float64
-                ):
-                    raise ValueError(f"{path}: invalid ZMP sidecar {sidecar_path}")
 
 
 def calculate_errors(path, *, evaluate=False):
@@ -462,11 +454,11 @@ def main():
     )
     parser.add_argument(
         "--check-zmp-response", action="store_true",
-        help="Require observable-response fields and sidecars in training archives.",
+        help="Require response metadata and the shared OV chain with its reference fingerprint.",
     )
     parser.add_argument(
         "--check-zmp-ov", action="store_true",
-        help="Require compact occupied-virtual training sidecars.",
+        help="Require the compact OV chain and matching reference-fingerprint metadata.",
     )
     args = parser.parse_args()
     if not np.isfinite(args.threshold) or args.threshold < 0:

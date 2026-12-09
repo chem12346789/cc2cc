@@ -288,10 +288,8 @@ def backfill_zmp_constraints(mol, grids, name, args, *, unrestricted):
             key.startswith(("zmp_observable_", "zmp_potential_feature_file_s"))
             for key in data.files
         )
-        has_ov = any(key.startswith("zmp_feature_ov_file_s") for key in data.files)
         effective = copy.copy(args)
         effective.zmp_observable_response |= has_response
-        effective.zmp_feature_ov |= has_ov
         if has_response and not args.zmp_observable_response:
             effective.zmp_response_vv10 = bool(data["zmp_constraint_baseline_vv10"])
             effective.zmp_response_gap_floor = float(data["zmp_response_gap_floor"])
@@ -301,26 +299,26 @@ def backfill_zmp_constraints(mol, grids, name, args, *, unrestricted):
             "zmp_constraint_baseline_vv10",
         ]
         if effective.zmp_observable_response:
-            required_keys.extend(("zmp_observable_reference", "zmp_observable_target"))
+            required_keys.extend((
+                "zmp_observable_reference", "zmp_observable_target",
+                "zmp_response_projection_rcond",
+            ))
         for spin in range(nspin):
+            required_keys.append(f"zmp_fock_ov_s{spin}")
             if effective.zmp_observable_response:
                 required_keys.extend((
-                    f"zmp_potential_feature_file_s{spin}",
+                    f"zmp_potential_ov_s{spin}",
                     f"zmp_observable_response_s{spin}",
                     f"zmp_baseline_potential_coeff_s{spin}",
                 ))
             if effective.zmp_feature_ov:
-                required_keys.extend((
-                    f"zmp_feature_ov_file_s{spin}", f"zmp_fock_ov_s{spin}",
-                ))
+                required_keys.append(f"zmp_feature_ov_file_s{spin}")
         complete = all(key in data for key in required_keys)
         if complete:
             complete = all(
                 zmp_sidecar_path(DATA_PATH, data[key]).is_file()
                 for key in required_keys
-                if key.startswith(
-                    ("zmp_potential_feature_file_s", "zmp_feature_ov_file_s")
-                )
+                if key.startswith("zmp_feature_ov_file_s")
             )
         if complete and effective.zmp_observable_response:
             complete = (
@@ -338,16 +336,21 @@ def backfill_zmp_constraints(mol, grids, name, args, *, unrestricted):
         mf.initialize_grids(mol, data["dm1_hf"])
         prefix = DATA_PATH / f"data_{name}_zmp_{uuid.uuid4().hex}"
         sidecars = [
-            prefix.parent / "zmp_sidecars" / (prefix.name + f"_{kind}_s{spin}.npy")
-            for spin in range(nspin)
-            for kind in ("potential_feature", "feature_ov")
+            prefix.parent / "zmp_sidecars" / (prefix.name + f"_feature_ov_s{spin}.npy")
+            for spin in range(nspin) if effective.zmp_feature_ov
         ]
         committed = False
         try:
             fields = get_zmp_constraint_data(
                 mf, grids, data["dm1_zmp"], data["dm1_cc"], prefix, effective
             )
-            update_npz_fields_atomic(path, fields, expected_stat=source_stat)
+            stale_paths = [
+                key for key in data.files if key not in fields
+                and key.startswith(("zmp_potential_feature_file_s", "zmp_feature_ov_file_s"))
+            ]
+            update_npz_fields_atomic(
+                path, fields, expected_stat=source_stat, drop_keys=stale_paths
+            )
             committed = True
         finally:
             if not committed:

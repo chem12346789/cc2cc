@@ -61,7 +61,7 @@ fi
 export DFT2CC_DATA_DIR="grids_dft"
 mkdir -p log
 
-# Build compact OV factors and any missing recorded potential-response sidecars.
+# Build only the compact factors shared by OV and observable-response training.
 log_file="log/gen_data-${PID_THIS_RUN}-${MP_NUMBER}.log"
 err_file="log/gen_data-${PID_THIS_RUN}-${MP_NUMBER}.err"
 if [[ "${DIRECT_RUN_LOG_LINKS:-}" == "1" ]]; then

@@ -97,7 +97,10 @@ class DataBaseVV10(DataBase):
             response_data = super()._load_zmp_response_data(
                 data, name, self.process_input(features)[:, :4]
             )
-            projections = self._projection_densities(data, name)
+            nspin = 2 if bool(data["unrestricted"]) else 1
+            if response_data["zmp_ov_grid"].chain.shape[3] != nspin:
+                raise ValueError(f"{name}: ZMP orbital metadata has inconsistent spin axes.")
+            projections = self._projection_densities(response_data)
 
         if vv10_key not in data or need_force or need_response:
             if dm_key not in data:
@@ -344,36 +347,15 @@ class DataBaseVV10(DataBase):
         return owners, np.asarray(weight_response, dtype=np.float64)
 
     @staticmethod
-    def _projection_densities(data, name):
-        required = (
-            "zmp_constraint_mo_coeff",
-            "zmp_constraint_mo_occ",
-            "zmp_response_projection_rcond",
-        )
-        missing = [key for key in required if key not in data]
-        if missing:
-            raise ValueError(f"{name}: missing ZMP response metadata {missing}.")
-        coefficients = np.asarray(data["zmp_constraint_mo_coeff"], dtype=np.float64)
-        occupations = np.asarray(data["zmp_constraint_mo_occ"], dtype=np.float64)
-        nspin = 2 if bool(np.asarray(data["unrestricted"]).item()) else 1
-        if len(coefficients) != nspin or len(occupations) != nspin:
-            raise ValueError(f"{name}: ZMP orbital metadata has inconsistent spin axes.")
+    def _projection_densities(response_data):
         projected = []
-        for spin, (coeff, occ) in enumerate(zip(coefficients, occupations)):
-            key = f"zmp_potential_ov_s{spin}"
-            if key not in data:
-                raise ValueError(
-                    f"{name}: missing {key}; regenerate ZMP observable response data."
-                )
-            potential = np.asarray(data[key], dtype=np.float64)
-            co, cv = coeff[:, occ > 0], coeff[:, occ == 0]
-            if potential.ndim != 3 or potential.shape[1:] != (cv.shape[1], co.shape[1]):
-                raise ValueError(f"{name}: {key} has inconsistent orbital dimensions.")
-            projection = np.linalg.pinv(
-                potential.reshape(len(potential), -1).T,
-                rcond=float(data["zmp_response_projection_rcond"]),
-            ).reshape(len(potential), cv.shape[1], co.shape[1])
+        for spin in range(response_data["zmp_ov_grid"].chain.shape[3]):
+            coeff = response_data[f"zmp_ov_mo_coeff_s{spin}"]
+            nvir, nocc = response_data[f"zmp_ov_fock_s{spin}"].shape
+            co, cv = coeff[:, :nocc], coeff[:, nocc:]
+            projection = response_data[f"zmp_response_projection_s{spin}"]
+            projection = projection.reshape(len(projection), nvir, nocc)
             dm = np.einsum("pa,kai,qi->kpq", cv, projection, co, optimize=True)
-            # Match the existing sidecar's orbital-Jacobian normalization.
+            # Match the orbital-Jacobian normalization of the spatial features.
             projected.append((dm + dm.transpose(0, 2, 1)) * 0.5)
         return projected

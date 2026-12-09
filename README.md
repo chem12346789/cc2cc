@@ -233,12 +233,11 @@ enabled, completed training archives also contain:
   `zmp_response_gap_floor`, `zmp_response_projection_rcond`,
   `zmp_response_model`, `zmp_response_origin_bohr`,
   `zmp_response_gaussian_width_bohr`, `zmp_potential_ov_s{spin}`,
-  `zmp_baseline_potential_coeff_s{spin}`, `zmp_observable_response_s{spin}`,
-  `zmp_potential_feature_file_s{spin}`.
-- With feature Jacobians: `zmp_feature_ov_file_s{spin}`.
+  `zmp_baseline_potential_coeff_s{spin}`, `zmp_observable_response_s{spin}`.
+- With an explicit legacy Jacobian export: `zmp_feature_ov_file_s{spin}`.
 
 Here `{spin}` is `0` for restricted data and `0` or `1` for unrestricted data;
-the file fields name separate sidecars. The incomplete training cache contains
+legacy file fields name separate sidecars. The incomplete training cache contains
 `zmp_complete=false` and may include B3LYP VV10 labels if their calculation
 succeeded, but not the ZMP or constraint fields added during completion.
 Its `energy_train` uses the DFT reference; completed training data uses the ZMP
@@ -249,7 +248,7 @@ output. DFT training and evaluation are unaffected; legacy archives without this
 flag retain their existing loading behavior. If no usable molecules remain,
 loading raises an explicit error.
 
-New OV and observable-response sidecars are stored in the dataset's
+The shared OV and observable-response sidecar is stored in the dataset's
 `zmp_sidecars/` subdirectory; archives remain at the dataset root. Transfer the
 NPZ archives without `zmp_sidecars/` (or legacy `*_feature_ov_s*.npy` and
 `*_potential_feature_s*.npy` files), then rebuild missing sidecars locally:
@@ -264,22 +263,24 @@ direction. Legacy sidecars stored directly in the dataset directory are not
 excluded, and already copied files are not deleted.
 
 The rebuild command accepts multiple archive paths and uses the saved grid,
-orbital basis, and response projection without HF/CC/DFT SCF or ZMP inversion.
+molecule, and density without HF/CC/DFT SCF or ZMP inversion.
 It preserves NPZ archives and existing sidecars, including files used by running
-jobs. Legacy flat sidecars remain readable; missing legacy files are rebuilt
-under `zmp_sidecars/` without moving originals. No regeneration happens during
-training. On `user-MZ73-LM1-000`, `dgxa100svr01`, `dgxa100svr02`, or `manage`,
-`scripts/gen_data/gen_zmp_sidecars_direct.bash`
-builds one compact `*_ov_chain_v1_*.npy` sidecar per archive and rebuilds missing
-recorded potential-response sidecars. It never writes dense
-`*_feature_ov_s*.npy` Jacobians or updates NPZ archives. `--if_zmp_ov true`
-training and `--check-zmp-ov` require the compact sidecar, not the dense files.
-Training loads the selected compact factors once per molecule and recomputes
-orbitals in bounded tiles, without streaming Jacobians from disk.
-Direct `scripts.gen_zmp_sidecars` invocations without `--compact-feature-ov`
-still rebuild recorded dense sidecars unless `--skip-feature-ov` is specified.
-For new references, use `--zmp_feature_ov false --zmp_constraint_metadata true`
-to save OV metadata without creating dense files.
+jobs. On `user-MZ73-LM1-000`, `dgxa100svr01`, `dgxa100svr02`, or `manage`,
+`scripts/gen_data/gen_zmp_sidecars_direct.bash` writes only one compact
+`data_<name>_ov_chain_v1.npy` per archive, with a small matching `.json`
+that records the reference fingerprint. Filenames contain no random IDs or
+hashes. Both files must be kept together; a changed reference is rejected
+instead of silently reusing stale derivatives. Both `--if_zmp_ov true` and
+`--if_zmp_response true` use it and recompute orbital values in bounded
+tiles. Observable-response training then projects the same OV correction
+onto the potential basis saved in the NPZ. Neither loss needs
+`*_feature_ov_s*.npy` or `*_potential_feature_s*.npy` files.
+For legacy consumers, omit `--compact-feature-ov` to rebuild filenames
+recorded in older archives. New references record observable-response
+metadata by default, without saving either legacy file type. Use
+`--zmp_constraint_metadata true` when generating OV metadata without
+observable response, or `--zmp_feature_ov true` only for an explicit
+legacy dense export.
 Missing response/OV metadata still requires
 `gen_data.py --if_continue true` backfill.
 For that backfill, use `--zmp_response_vv10 false` for `rho_input=zmp` and `true`
@@ -349,11 +350,11 @@ and ZMP input features remain in the original archive, identified by
 `source_archive`. Evaluation mode writes only the self-consistent PBE energy,
 density, features and reference metadata.
 
-ZMP constraint flags retain their normal defaults. Use `--zmp_feature_ov false`
-to omit full OV Jacobians; `--zmp_observable_response false` also disables compact
-response data. PBE response sidecars use the distinct
-`data_<name>_pbe_zmp_*` prefix. Response gaps and projections are recomputed
-from the PBE Fock, not copied from B3LYP. PBE supplements currently exclude VV10.
+ZMP constraint flags retain their normal defaults. Full OV Jacobians are
+exported only with `--zmp_feature_ov true`; `--zmp_observable_response false`
+disables observable-response metadata. Response gaps and projections are
+recomputed from the PBE Fock, not copied from B3LYP. PBE supplements currently
+exclude VV10.
 
 PBE baseline training is unavailable until PBE data generation is completed.
 

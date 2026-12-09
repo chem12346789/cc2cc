@@ -80,8 +80,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--zmp_feature_ov",
         type=str2bool,
-        default=True,
-        help="Stream feature/occupied-virtual rotation Jacobians to float64 sidecars.",
+        default=False,
+        help="Export legacy dense OV Jacobians; compact OV training does not need them.",
     )
     parser.add_argument(
         "--zmp_observable_response",
