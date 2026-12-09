@@ -163,6 +163,8 @@ failure but does not prevent completion.
 `python -m scripts.gen_check --train` repeats the ZMP-to-CC electron-density
 check on the saved grid, using the saved B3LYP density and the same tolerances
 as generation. It reports outliers without rerunning ZMP or CC.
+The checker shows progress on terminal stderr and prints outlier and summary
+tables to stdout.
 For B3LYP training, `--if_continue true` skips data generation.
 `--if_continue true --if_eval 1` loads the existing evaluation archive in
 `gen_data.py` and refreshes its SCF-VV10 density, energy, and features starting

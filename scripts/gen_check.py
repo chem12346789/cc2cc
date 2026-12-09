@@ -1,10 +1,11 @@
 """Recompute saved grid-energy errors: python -m scripts.gen_check.
 
-Read train/eval molecules from configs/gen_mol2.json by default. Print errors
+Read train/eval molecules from configs/gen_mol2.json by default. Report errors
 whose magnitude exceeds --threshold times the atom count in kcal/mol,
 preserving their signs.
 Warn and continue when data files are missing or malformed.
-Finish with counts of checked, missing, invalid, and above-threshold results.
+Show terminal progress on stderr and finish with outlier and summary tables on
+stdout.
 The current NPZ files are used, so saved reruns replace earlier results.
 Use --train or --eval to check only that split; the default checks both.
 Evaluation archives are checked without training-only grid or force data.
@@ -409,6 +410,25 @@ def calculate_force_errors(path):
     return errors, natm
 
 
+def _show_progress(completed, total):
+    width = 24
+    filled = width * completed // total if total else width
+    percent = 100 * completed // total if total else 100
+    bar = "#" * filled + "-" * (width - filled)
+    print(
+        f"\rChecking archives [{bar}] {percent:3d}% {completed:{len(str(total))}d}/{total}",
+        file=sys.stderr, end="\n" if completed == total else "", flush=True,
+    )
+
+
+def _print_table(headers, rows):
+    widths = [max(map(len, column)) for column in zip(headers, *rows)]
+    print(" | ".join(header.ljust(width) for header, width in zip(headers, widths)))
+    print("-+-".join("-" * width for width in widths))
+    for row in rows:
+        print(" | ".join(value.ljust(width) for value, width in zip(row, widths)).rstrip())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gen_config", default="gen_mol2.json")
@@ -469,14 +489,20 @@ def main():
         name for name in names if name in training_names or name in evaluation_names
     ]
     checked = missing = invalid = outlier_molecules = density_outliers = 0
+    outliers = []
     outliers_by_label = {}
     force_outliers_by_label = {}
-    for name in names:
+    show_progress = sys.stderr.isatty()
+    total = len(names)
+    warning_prefix = "\n" if show_progress else ""
+    for completed, name in enumerate(names):
+        if show_progress:
+            _show_progress(completed, total)
         path = args.data_dir / f"data_{name}_{args.basis}.npz"
         if not path.is_file():
             missing += 1
             print(
-                f"Warning: {name}: missing generated data file: {path}",
+                f"{warning_prefix}Warning: {name}: missing generated data file: {path}",
                 file=sys.stderr,
                 flush=True,
             )
@@ -503,7 +529,7 @@ def main():
         except (OSError, ValueError, KeyError, EOFError, BadZipFile, ZlibError) as error:
             invalid += 1
             print(
-                f"Warning: {name}: invalid generated data file: {path}: {error}",
+                f"{warning_prefix}Warning: {name}: invalid generated data file: {path}: {error}",
                 file=sys.stderr,
                 flush=True,
             )
@@ -516,45 +542,58 @@ def main():
             if abs(error) > threshold:
                 has_outlier = True
                 outliers_by_label[label] += 1
-                print(f"{name}: {label} (kcal/mol): {error}", flush=True)
+                outliers.append((name, f"{label} (kcal/mol)", str(error), f"{threshold:g}"))
         for label, error in force_errors.items():
             force_outliers_by_label.setdefault(label, 0)
             if abs(error) > args.force_threshold:
                 has_outlier = True
                 force_outliers_by_label[label] += 1
-                print(f"{name}: {label}: {error}", flush=True)
+                outliers.append((name, label, str(error), f"{args.force_threshold:g}"))
         if density_errors is not None and not zmp_density_converged(*density_errors):
             has_outlier = True
             density_outliers += 1
             zmp_rho, dft_rho, zmp_i, dft_i = density_errors
-            print(
-                f"{name}: ZMP-to-CC density outside tolerances: "
-                f"integrated absolute difference = {zmp_rho:.3e} electrons "
-                f"(B3LYP: {dft_rho:.3e}); "
-                f"I-value = {zmp_i:.3e} (B3LYP: {dft_i:.3e})",
-                flush=True,
-            )
+            outliers.append((
+                name, "ZMP-to-CC density difference (electrons)",
+                f"{zmp_rho:.3e}", f"B3LYP: {dft_rho:.3e}",
+            ))
+            outliers.append((
+                name, "ZMP-to-CC density I-value",
+                f"{zmp_i:.3e}", f"B3LYP: {dft_i:.3e}",
+            ))
         outlier_molecules += int(has_outlier)
+    if show_progress:
+        _show_progress(total, total)
     outlier_diagnostics = (
         sum(outliers_by_label.values()) + sum(force_outliers_by_label.values())
         + density_outliers
     )
-    print(
-        f"Summary ({args.split}): requested={len(names)}, checked={checked}, "
-        f"missing={missing}, invalid={invalid}, "
-        f"outlier_molecules={outlier_molecules}, "
-        f"outlier_diagnostics={outlier_diagnostics}",
-        flush=True,
+    if outliers:
+        print("Outliers")
+        _print_table(("Molecule", "Diagnostic", "Value", "Limit / baseline"), outliers)
+        print()
+    print(f"Summary ({args.split})")
+    counts = (total, checked, missing, invalid, outlier_molecules, outlier_diagnostics)
+    _print_table(
+        ("Requested", "Checked", "Missing", "Invalid",
+         "Outlier molecules", "Outlier diagnostics"),
+        [tuple(map(str, counts))],
     )
-    for label, count in outliers_by_label.items():
-        print(
-            f"  {label}: {count} above {args.threshold:g} kcal/mol per atom "
-            "in magnitude"
-        )
-    for label, count in force_outliers_by_label.items():
-        print(f"  {label}: {count} above {args.force_threshold:g} in magnitude")
+    diagnostic_counts = [
+        (label, str(count), f"|error| > {args.threshold:g} kcal/mol per atom")
+        for label, count in outliers_by_label.items()
+    ]
+    diagnostic_counts.extend(
+        (label, str(count), f"|error| > {args.force_threshold:g}")
+        for label, count in force_outliers_by_label.items()
+    )
     if "train" in splits:
-        print(f"  ZMP-to-CC density: {density_outliers} outside generation tolerances")
+        diagnostic_counts.append(
+            ("ZMP-to-CC density", str(density_outliers), "Outside generation tolerances")
+        )
+    if diagnostic_counts:
+        print()
+        _print_table(("Diagnostic", "Outliers", "Criterion"), diagnostic_counts)
 
 
 if __name__ == "__main__":
