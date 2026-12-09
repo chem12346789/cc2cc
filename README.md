@@ -255,7 +255,7 @@ NPZ archives without `zmp_sidecars/` (or legacy `*_feature_ov_s*.npy` and
 `*_potential_feature_s*.npy` files), then rebuild missing sidecars locally:
 
 ```bash
-python -m scripts.gen_zmp_sidecars data/grids_dft/data_<name>.npz --block-size 32
+python -m scripts.gen_zmp_sidecars --compact-feature-ov data/grids_dft/data_<name>.npz
 python -m scripts.gen_check --train --check-zmp-response --check-zmp-ov
 ```
 
@@ -270,13 +270,16 @@ jobs. Legacy flat sidecars remain readable; missing legacy files are rebuilt
 under `zmp_sidecars/` without moving originals. No regeneration happens during
 training. On `user-MZ73-LM1-000`, `dgxa100svr01`, `dgxa100svr02`, or `manage`,
 `scripts/gen_data/gen_zmp_sidecars_direct.bash`
-rebuilds missing recorded sidecars for its configured training split without
-updating NPZ archives. The launcher currently passes `--skip-feature-ov` to omit
-all `*_feature_ov_*.npy` sidecars while disk space is limited; potential-response
-sidecars are still rebuilt. Remove that flag when enough space is available.
-Direct `scripts.gen_zmp_sidecars` invocations rebuild all recorded sidecar types
-unless `--skip-feature-ov` is specified. Archives still record the skipped files,
-so `--check-zmp-ov` and OV training requiring these sidecars will report them missing.
+builds one compact `*_ov_chain_v1_*.npy` sidecar per archive and rebuilds missing
+recorded potential-response sidecars. It never writes dense
+`*_feature_ov_s*.npy` Jacobians or updates NPZ archives. `--if_zmp_ov true`
+training and `--check-zmp-ov` require the compact sidecar, not the dense files.
+Training loads the selected compact factors once per molecule and recomputes
+orbitals in bounded tiles, without streaming Jacobians from disk.
+Direct `scripts.gen_zmp_sidecars` invocations without `--compact-feature-ov`
+still rebuild recorded dense sidecars unless `--skip-feature-ov` is specified.
+For new references, use `--zmp_feature_ov false --zmp_constraint_metadata true`
+to save OV metadata without creating dense files.
 Missing response/OV metadata still requires
 `gen_data.py --if_continue true` backfill.
 For that backfill, use `--zmp_response_vv10 false` for `rho_input=zmp` and `true`

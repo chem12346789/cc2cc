@@ -61,7 +61,7 @@ fi
 export DFT2CC_DATA_DIR="grids_dft"
 mkdir -p log
 
-# Rebuild only missing sidecars already recorded in the archives.
+# Build compact OV factors and any missing recorded potential-response sidecars.
 log_file="log/gen_data-${PID_THIS_RUN}-${MP_NUMBER}.log"
 err_file="log/gen_data-${PID_THIS_RUN}-${MP_NUMBER}.err"
 if [[ "${DIRECT_RUN_LOG_LINKS:-}" == "1" ]]; then
@@ -71,7 +71,7 @@ fi
 exec "${numa_prefix[@]}" "${PYTHON_BIN}" -m scripts.gen_zmp_sidecars \
     --basis "${basis_args}" --dataset "${DATASET}" \
     --mp-number "${MP_NUMBER}" --mp-total "${MP_TOTAL}" \
-    --skip-feature-ov \
+    --compact-feature-ov \
     --gen-config "${GEN_CONFIG}" \
     >"${log_file}" \
     2>"${err_file}"

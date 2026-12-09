@@ -7,6 +7,7 @@ from collections import ChainMap, Counter
 from contextlib import ExitStack
 from types import SimpleNamespace
 import numpy as np
+from pyscf import gto
 
 import torch
 from torch.utils.data import Dataset
@@ -17,6 +18,8 @@ from cc2cc.utils.helper.runtime.env_var import CUBE_MIDDLE, DATA_PATH, EDGE_SIZE
 from cc2cc.utils.helper.runtime.archive import zmp_sidecar_path
 from cc2cc.utils.helper.model.data_processing import CUBE_INDEX
 from cc2cc.utils.helper.units import AU2KCALMOL
+from cc2cc.utils.zmp.zmp_constraints import load_zmp_ov_chain, zmp_cube_layout
+from cc2cc.utils.zmp.zmp_ov_training import zmp_ov_cube_offsets
 
 MAX_ERROR_ENERGY = 0.01  # kcal/mol per atom, if the error energy is larger than this value, we set the absolute loss multiplier to 0 to avoid the numerical instability in training.
 MAX_GRAD_BATCH_SIZE = 250000  # if the number of gradients is larger than this value, we split the batch into smaller batches to avoid the memory overflow in training.
@@ -134,7 +137,6 @@ class DataBase:
             "grad_cc_train",
             "scale_zmp_response",
             "scale_zmp_ov",
-            "zmp_ov_jacobian_factor",
         )
 
         loss_func_dict = {
@@ -250,7 +252,7 @@ class DataBase:
             if key in self.gpu_key or (
                 key.startswith("zmp_response_") and "_features_s" not in key
             ) or (
-                key.startswith("zmp_ov_fock_s")
+                key.startswith(("zmp_ov_fock_s", "zmp_ov_mo_coeff_s"))
             ):
                 batch_gpu[key] = val.to(device=device, non_blocking=True)
             else:
@@ -506,7 +508,7 @@ class DataBase:
             if key in self.gpu_key or (
                 key.startswith("zmp_response_") and "_features_s" not in key
             ) or (
-                key.startswith("zmp_ov_fock_s")
+                key.startswith(("zmp_ov_fock_s", "zmp_ov_mo_coeff_s"))
             ):
                 if isinstance(value, np.ndarray):
                     self.print(f"key: {key}, shape: {value.shape}")
@@ -530,40 +532,44 @@ class DataBase:
             raise ValueError(f"{name}: ZMP OV baseline does not match rho_input.")
 
         occupations = np.asarray(data["zmp_constraint_mo_occ"])
-        nspin = len(occupations)
-        if nspin not in (1, 2):
-            raise ValueError(f"{name}: invalid ZMP orbital spin count {nspin}.")
-        result = {"zmp_ov_jacobian_factor": 4.0 if nspin == 1 else 2.0}
+        if occupations.ndim != 2 or len(occupations) not in (1, 2):
+            raise ValueError(f"{name}: invalid ZMP occupation shape {occupations.shape}.")
+        chain = load_zmp_ov_chain(DATA_PATH / f"data_{name}.npz", data)
+        cube_type, cube_size = zmp_cube_layout(data)
+        samples = self._zmp_cube_samples(cube_size, processed_input)
+        offsets = zmp_ov_cube_offsets(cube_type)[samples]
+        expected_samples = processed_input.shape[2] if processed_input.ndim == 3 else 1
+        if (
+            chain.shape[0] != processed_input.shape[0]
+            or chain.shape[1] < processed_input.shape[1]
+            or len(offsets) != expected_samples
+        ):
+            raise ValueError(f"{name}: compact ZMP OV sidecar does not match model inputs.")
+        mol = gto.Mole().loads(str(data["zmp_constraint_mol"]))
+        if "zmp_constraint_mo_coeff" not in data:
+            raise ValueError(f"{name}: missing ZMP orbital coefficient metadata.")
+        coeff = np.asarray(data["zmp_constraint_mo_coeff"], dtype=np.float64)
+        if coeff.shape != (len(occupations), mol.nao, occupations.shape[1]):
+            raise ValueError(f"{name}: invalid ZMP orbital coefficient shape {coeff.shape}.")
+        result = {
+            "zmp_ov_grid": SimpleNamespace(
+                mol=mol, coords=data["zmp_constraint_coords"], samples=samples,
+                offsets=offsets, chain=chain,
+            )
+        }
         for spin, occ in enumerate(occupations):
-            occupation = 2 if nspin == 1 else 1
+            occupation = 2 if len(occupations) == 1 else 1
             if not np.all((occ == 0) | (occ == occupation)):
                 raise ValueError(f"{name}: ZMP OV requires integer occupations.")
-            file_key = f"zmp_feature_ov_file_s{spin}"
             fock_key = f"zmp_fock_ov_s{spin}"
-            missing = [key for key in (file_key, fock_key) if key not in data]
-            if missing:
-                raise ValueError(
-                    f"{name}: missing ZMP OV data {missing}; regenerate with "
-                    "--zmp_feature_ov true."
-                )
-            path = zmp_sidecar_path(DATA_PATH, data[file_key])
-            if not path.is_file():
-                raise FileNotFoundError(f"{name}: missing ZMP OV sidecar {path}.")
-            features = np.load(path, mmap_mode="c")
-            if features.ndim != 5:
-                raise ValueError(f"{name}: invalid ZMP OV sidecar shape {features.shape}.")
-            if features.shape[0] != processed_input.shape[0]:
-                raise ValueError(f"{name}: ZMP OV sidecar and input grid sizes differ.")
+            if fock_key not in data:
+                raise ValueError(f"{name}: missing ZMP OV data {fock_key}.")
             fock = np.asarray(data[fock_key], dtype=np.float64)
-            expected = (np.count_nonzero(occ == 0), np.count_nonzero(occ > 0))
-            if fock.shape != expected or features.shape[3:] != expected:
+            nocc = np.count_nonzero(occ)
+            if fock.shape != (len(occ) - nocc, nocc):
                 raise ValueError(f"{name}: ZMP OV orbital dimensions do not match.")
-            sample = features[:1]
-            self._process_zmp_response_features(
-                sample.reshape(*sample.shape[:3], -1), processed_input[:1]
-            )
-            result[f"zmp_ov_features_s{spin}"] = SimpleNamespace(array=features)
             result[f"zmp_ov_fock_s{spin}"] = fock
+            result[f"zmp_ov_mo_coeff_s{spin}"] = coeff[spin][:, np.argsort(occ == 0, kind="stable")]
         return result
 
     def _load_zmp_response_data(self, data, name, processed_input):
@@ -626,31 +632,28 @@ class DataBase:
             )
         return response_data
 
+    def _zmp_cube_samples(self, cube_size, processed_input):
+        if processed_input.ndim == 2:
+            if cube_size == EDGE_SIZE**3:
+                center = CUBE_MIDDLE * (EDGE_SIZE**2 + EDGE_SIZE + 1)
+                return slice(center, center + 1)
+            if cube_size != 1:
+                raise ValueError("ZMP sidecar does not match center-only model inputs.")
+        if self.input_mode in CUBE_INDEX and cube_size == EDGE_SIZE**3:
+            indices = CUBE_INDEX[self.input_mode]
+            return np.ravel_multi_index(
+                (indices[:, 0], indices[:, 1], indices[:, 2]), (EDGE_SIZE,) * 3
+            )
+        return slice(None)
+
     def _process_zmp_response_features(self, features, processed_input):
         if features.ndim != 4:
             raise ValueError(
                 "ZMP response feature sidecars must have axes "
                 "(center, feature, cube_sample, observable)."
             )
-        features = features[:, : processed_input.shape[1]]
-        if processed_input.ndim == 2:
-            center = (
-                CUBE_MIDDLE * EDGE_SIZE**2
-                + CUBE_MIDDLE * EDGE_SIZE
-                + CUBE_MIDDLE
-            )
-            features = features[:, :, center, :][:, :, None, :]
-        if self.input_mode in ("cube5", "cube9") and features.shape[2] == EDGE_SIZE**3:
-            indices = CUBE_INDEX[self.input_mode]
-            features = features.reshape(
-                features.shape[0],
-                features.shape[1],
-                EDGE_SIZE,
-                EDGE_SIZE,
-                EDGE_SIZE,
-                features.shape[-1],
-            )
-            features = features[:, :, indices[:, 0], indices[:, 1], indices[:, 2], :]
+        samples = self._zmp_cube_samples(features.shape[2], processed_input)
+        features = features[:, : processed_input.shape[1], samples, :]
         if features.shape[:3] != (
             processed_input.shape[0],
             processed_input.shape[1],

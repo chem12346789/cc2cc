@@ -19,121 +19,11 @@ from cc2cc.utils.helper.model.checkpoint import (
 )
 from cc2cc.utils.helper.model.schedulers import select_scheduler
 from cc2cc.utils.helper.model.optimizers import select_optimizer
+from cc2cc.utils.zmp.zmp_ov_training import ZmpOvCorrection
 
 B3LYP_WEIGHTS = (0.08, 0.19, 0.72, 0.81)
 
 DEBUG = 0
-
-
-def _zmp_ov_feature_block(
-    features,
-    start,
-    stop,
-    input_data,
-    process_features,
-    input_derivative,
-    fock,
-):
-    feature_block = features[start:stop]
-    feature_block = process_features(
-        feature_block.reshape(*feature_block.shape[:3], -1),
-        input_data[start:stop],
-    ).reshape(
-        stop - start,
-        input_derivative.shape[1],
-        input_derivative.shape[2],
-        *fock.shape,
-    )
-    return torch.as_tensor(
-        np.array(feature_block, dtype=np.float64, copy=True),
-        dtype=torch.float64,
-        device=input_derivative.device,
-    )
-
-
-class _StreamingZmpOvLoss(torch.autograd.Function):
-    @staticmethod
-    def forward(
-        ctx,
-        input_derivative,
-        input_data,
-        fock,
-        features,
-        jacobian_factor,
-        scale,
-        block_size,
-        process_features,
-        loss_type,
-    ):
-        correction = torch.zeros_like(
-            fock, dtype=torch.float64, device=fock.device
-        )
-        for start in range(0, input_derivative.shape[0], block_size):
-            stop = min(start + block_size, input_derivative.shape[0])
-            feature_block = _zmp_ov_feature_block(
-                features,
-                start,
-                stop,
-                input_data,
-                process_features,
-                input_derivative,
-                fock,
-            )
-            correction += torch.einsum(
-                "pfc,pfcai->ai",
-                input_derivative[start:stop],
-                feature_block,
-            )
-        residual = fock + correction / jacobian_factor
-        if loss_type == "MSELoss":
-            loss = residual.square().sum()
-        else:
-            loss = residual.abs().sum()
-        ctx.save_for_backward(residual)
-        ctx.input_derivative_shape = input_derivative.shape
-        ctx.input_derivative_device = input_derivative.device
-        ctx.input_data = input_data
-        ctx.fock = fock
-        ctx.features = features
-        ctx.jacobian_factor = jacobian_factor
-        ctx.scale = scale
-        ctx.block_size = block_size
-        ctx.process_features = process_features
-        ctx.loss_type = loss_type
-        error = residual.abs().sum()
-        ctx.mark_non_differentiable(error)
-        return scale * loss, error
-
-    @staticmethod
-    def backward(ctx, grad_loss, grad_error):
-        if grad_loss is None:
-            return (None,) * 9
-        (residual,) = ctx.saved_tensors
-        if ctx.loss_type == "MSELoss":
-            grad_residual = 2 * residual
-        else:
-            grad_residual = torch.sign(residual)
-        grad_residual = grad_residual * ctx.scale * grad_loss
-        grad_input_derivative = torch.empty(
-            ctx.input_derivative_shape,
-            dtype=torch.float64,
-            device=ctx.input_derivative_device,
-        )
-        for start in range(0, ctx.input_derivative_shape[0], ctx.block_size):
-            stop = min(start + ctx.block_size, ctx.input_derivative_shape[0])
-            feature_block = _zmp_ov_feature_block(
-                ctx.features,
-                start,
-                stop,
-                ctx.input_data,
-                ctx.process_features,
-                grad_input_derivative,
-                ctx.fock,
-            )
-            grad_input_derivative[start:stop] = torch.einsum(
-                "ai,pfcai->pfc", grad_residual, feature_block
-            ) / ctx.jacobian_factor
-        return grad_input_derivative, None, None, None, None, None, None, None, None
 
 
 class ModelClass:
@@ -455,6 +345,14 @@ class ModelClass:
         )
 
     def loss_zmp_ov(self, batch, sum_output):
+        tile_size = getattr(self.args, "zmp_ov_block_size", 256)
+        if tile_size <= 0:
+            raise ValueError("ZMP OV orbital tile size must be positive.")
+        if self.args.loss_type not in ("MSELoss", "L1Loss"):
+            raise ValueError(f"Unsupported ZMP OV loss: {self.args.loss_type}.")
+        if "zmp_ov_grid" not in batch:
+            raise ValueError("Missing compact ZMP occupied-virtual sidecar in the batch.")
+
         input_derivative = torch.autograd.grad(
             outputs=sum_output,
             inputs=batch["input"],
@@ -462,35 +360,31 @@ class ModelClass:
         )[0].to(device=self.device, dtype=torch.float64)
         if input_derivative.ndim == 2:
             input_derivative = input_derivative.unsqueeze(2)
+        grid = batch["zmp_ov_grid"]
+        chain = torch.as_tensor(
+            np.ascontiguousarray(grid.chain[:, : input_derivative.shape[1], grid.samples]),
+            dtype=torch.float64,
+            device=self.device,
+        )
+        density_gradients = torch.einsum("cfq,cfqsd->scqd", input_derivative, chain)
 
         loss = torch.zeros((), dtype=torch.float64, device=self.device)
         error = torch.zeros((), dtype=torch.float64, device=self.device)
-        block_size = getattr(self.args, "zmp_ov_block_size", 32)
-        if block_size <= 0:
-            raise ValueError("ZMP OV block size must be positive.")
-        if self.args.loss_type not in ("MSELoss", "L1Loss"):
-            raise ValueError(f"Unsupported ZMP OV loss: {self.args.loss_type}.")
-        spin = 0
-        while f"zmp_ov_features_s{spin}" in batch:
-            features = batch[f"zmp_ov_features_s{spin}"].array
+        for spin, density_gradient in enumerate(density_gradients):
             fock = batch[f"zmp_ov_fock_s{spin}"]
-            spin_loss, spin_error = _StreamingZmpOvLoss.apply(
-                input_derivative,
-                batch["input"],
-                fock,
-                features,
-                batch["zmp_ov_jacobian_factor"],
-                batch["scale_zmp_ov"],
-                block_size,
-                self.database_train._process_zmp_response_features,
-                self.args.loss_type,
+            # Contract the unscaled orbital products directly: no 2 * occupation factor.
+            correction = ZmpOvCorrection.apply(
+                density_gradient, batch[f"zmp_ov_mo_coeff_s{spin}"], fock.shape[1],
+                grid, tile_size,
             )
-            loss = loss + spin_loss
-            error = error + spin_error
-            spin += 1
-        if spin == 0:
-            raise ValueError("Missing ZMP occupied-virtual feature sidecars in the batch.")
-        return loss, error
+            residual = fock + correction
+            if self.args.loss_type == "MSELoss":
+                loss = loss + residual.square().sum()
+            else:
+                loss = loss + residual.abs().sum()
+            with torch.no_grad():
+                error = error + residual.abs().sum()
+        return batch["scale_zmp_ov"] * loss, error
 
     def loss_atomic(self, batch, sum_output, if_train=True):
         ae_output = sum_output.clone()

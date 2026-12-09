@@ -184,15 +184,17 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   Metadata includes the determinant, MO basis/occupations, baseline Fock,
   overlap, serialized molecule/basis/ECP and density-fitting auxiliary molecule,
   both quadrature grids and cube layout.
-  Sidecar filenames are relative to the dataset directory. New OV and compact
-  response arrays live under `zmp_sidecars/`, separately from portable NPZ
-  references. `python -m scripts.gen_zmp_sidecars <archive.npz> ...` reconstructs
-  missing recorded arrays from the saved orbitals, grid centers, and projection
-  matrices, without rebuilding a reference or modifying the archive. Existing
-  arrays are never replaced. Loaders, backfill, and `gen_check` still accept
-  legacy flat paths and find locally reconstructed legacy arrays in
-  `zmp_sidecars/`. No files are automatically moved or rebuilt during training;
-  running jobs can keep their existing paths and memory maps.
+  Sidecar filenames are relative to the dataset directory. Arrays live under
+  `zmp_sidecars/`, separately from portable NPZ references.
+  `python -m scripts.gen_zmp_sidecars --compact-feature-ov <archive.npz>`
+  reconstructs missing recorded response arrays and builds a compact OV sidecar,
+  without rebuilding a reference or modifying the archive. The compact sidecar
+  includes the float64 feature derivatives with respect to the spin density and
+  its Cartesian gradient, in `(center, feature, cube_sample, spin, 4)` order.
+  Its name identifies the saved density and cube grid, so a changed reference
+  does not reuse stale derivatives. Existing arrays are never replaced.
+  Response loaders and backfill still accept legacy flat paths and find locally
+  reconstructed legacy arrays in `zmp_sidecars/`. Training does not rebuild sidecars.
   `--zmp_constraint_metadata true --zmp_feature_ov false
   --zmp_observable_response false` includes fixed-reference metadata when
   generating datasets without the other ZMP constraints. An incomplete archive
@@ -218,18 +220,19 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   with a different VV10 setting regenerates the existing constraint types.
   Generating constraints alone does not change existing training losses.
 - `train.py --if_zmp_ov true` enables the full-OV stationarity loss, with
-  `--loss_multiplier_zmp_ov` (default 1) and streamed sidecar block size
-  `--zmp_ov_block_size` (default 32). This requires ZMP inputs, per-spin
-  `zmp_fock_ov` matrices and `--zmp_feature_ov true` sidecars; the saved
+  `--loss_multiplier_zmp_ov` (default 1) and in-memory orbital evaluation tile size
+  `--zmp_ov_block_size` (default 256 centers). It requires ZMP inputs, per-spin
+  `zmp_fock_ov` matrices and the compact OV sidecar; the saved
   baseline must include VV10 exactly when `rho_input` is `zmp_vv10`. The loss
   sums over spin blocks after accumulating the complete weighted model
-  derivative, with the dataset's ordinary per-system weighting. Forward and
-  backward stream sidecar blocks rather than retaining all feature blocks on
-  the GPU; the sidecars remain required, and model activations and input-
-  derivative graphs still consume memory. It logs `zmp_ov_abs_error` and
-  `objective_zmp_ov_raw`. VV10-input models are not supported because their
-  full-OV input derivatives are not stored. The legacy `--zmp_ov_loss` flag
-  remains rejected.
+  derivative, with the dataset's ordinary per-system weighting. The selected
+  density-feature derivatives are loaded once per molecule. PySCF recomputes
+  orbital values and first derivatives from the saved basis and grid for the
+  forward contraction and its adjoint. Neither pass forms or streams the
+  dense Jacobian; CPU orbital recomputation trades compute for disk and GPU memory.
+  It logs `zmp_ov_abs_error` and `objective_zmp_ov_raw`. VV10-input models are
+  not supported because their full-OV input derivatives are not stored.
+  The legacy `--zmp_ov_loss` flag remains rejected.
 - `reference/reference_cc.py`: shared CCSD solver settings, CCSD(T) lambda solving,
   full-block triples intermediates and orbital-relaxed effective densities.
   `ccsd_t_target_density()` retains its six-result interface; `with_rdm2=True`

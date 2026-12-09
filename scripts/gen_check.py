@@ -46,6 +46,7 @@ from cc2cc.utils.helper.units import AU2KCALMOL
 from cc2cc.utils.mol import gen_mole
 from cc2cc.utils.parser import config_list, gen_name_args, process_config
 from cc2cc.utils.reference.reference_zmp import zmp_density_converged
+from cc2cc.utils.zmp.zmp_constraints import load_zmp_ov_chain, zmp_cube_layout
 
 
 def check_zmp_constraints(path, *, response=False, ov=False):
@@ -69,6 +70,11 @@ def check_zmp_constraints(path, *, response=False, ov=False):
             int(data["zmp_constraint_input_level"]),
             int(data["zmp_constraint_cube_size"]),
         )
+        if ov:
+            chain = load_zmp_ov_chain(path, data)
+            zmp_cube_layout(data)
+            if chain.shape[:3] != feature_shape:
+                raise ValueError(f"{path}: compact ZMP OV sidecar does not match the grid.")
         if response:
             reference = data["zmp_observable_reference"]
             target = data["zmp_observable_target"]
@@ -85,7 +91,7 @@ def check_zmp_constraints(path, *, response=False, ov=False):
                     f"zmp_baseline_potential_coeff_s{spin}",
                 ))
             if ov:
-                keys.extend((f"zmp_feature_ov_file_s{spin}", f"zmp_fock_ov_s{spin}"))
+                keys.append(f"zmp_fock_ov_s{spin}")
             missing = [key for key in keys if key not in data]
             if missing:
                 raise ValueError(f"{path}: missing ZMP constraint fields: {missing}")
@@ -108,7 +114,6 @@ def check_zmp_constraints(path, *, response=False, ov=False):
                 fock = data[f"zmp_fock_ov_s{spin}"]
                 if fock.shape != dimensions or not np.isfinite(fock).all():
                     raise ValueError(f"{path}: invalid ZMP OV Fock data for spin {spin}")
-                sidecars.append((f"zmp_feature_ov_file_s{spin}", dimensions))
             for key, trailing_shape in sidecars:
                 sidecar_path = zmp_sidecar_path(path.parent, data[key])
                 if not sidecar_path.is_file():
@@ -461,7 +466,7 @@ def main():
     )
     parser.add_argument(
         "--check-zmp-ov", action="store_true",
-        help="Require occupied-virtual feature sidecars in training archives.",
+        help="Require compact occupied-virtual training sidecars.",
     )
     args = parser.parse_args()
     if not np.isfinite(args.threshold) or args.threshold < 0:
