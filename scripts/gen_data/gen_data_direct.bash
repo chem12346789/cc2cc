@@ -10,8 +10,8 @@ else
 fi
 
 # Generation settings
-# export GEN_CONFIG="gen_mol1.json"
-export GEN_CONFIG="gen_mol1_error.json"
+export GEN_CONFIG="gen_mol2.json"
+# export GEN_CONFIG="gen_mol1_error.json"
 # export GEN_CONFIG="gen_s66_51_59_60.json"
 export CONVERGENCE=0
 
@@ -35,7 +35,7 @@ export DFT2CC_CUBE_USE=3
 export PYSCF_TMPDIR=~/raid/tmp
 
 # Resource limits
-export NUMBER_OF_THREADS=64
+export NUMBER_OF_THREADS=32
 export PYSCF_MAX_MEMORY=120000
 export OMP_NUM_THREADS=${NUMBER_OF_THREADS}
 export MKL_NUM_THREADS=${NUMBER_OF_THREADS}

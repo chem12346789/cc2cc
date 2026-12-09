@@ -134,10 +134,14 @@ if __name__ == "__main__":
             name_mol_list = eval_str_list
         evaluate = True
     else:
-        train_exclude = set(gen_name_args(
-            config_list(gen_config, "train_exclude"), args.dataset,
-            args.name_mol_reverse, if_exclude=True,
-        ))
+        train_exclude = set(
+            gen_name_args(
+                config_list(gen_config, "train_exclude"),
+                args.dataset,
+                args.name_mol_reverse,
+                if_exclude=True,
+            )
+        )
         train_str_list = [name for name in train_str_list if name not in train_exclude]
         if args.mp_total != 0:
             name_mol_list = train_str_list[args.mp_number :: args.mp_total]
@@ -239,49 +243,7 @@ if __name__ == "__main__":
                     unrestricted=unrestricted,
                 )
             elif args.if_continue:
-                if evaluate:
-                    if not data_path.is_file():
-                        raise ValueError(f"{name}: no evaluation archive to continue.")
-                    source_stat = data_path.stat()
-                    with np.load(data_path, allow_pickle=False) as archive:
-                        # Legacy evaluation archives may contain pickled CC placeholders.
-                        keys = (
-                            "mol", "charge", "spin", "coords", "weights",
-                            "dm1_dft", "e_dft",
-                        )
-                        data = {key: archive[key] for key in keys}
-                        if "unrestricted" in archive.files:
-                            data["unrestricted"] = archive["unrestricted"]
-                    nao = mol.nao_nr()
-                    density_shape = (2, nao, nao) if unrestricted else (nao, nao)
-                    if data["dm1_dft"].shape != density_shape:
-                        raise ValueError(
-                            f"{name}: cached DFT density has different spin treatment."
-                        )
-                    data.setdefault("unrestricted", unrestricted)
-                    validate_cached_reference(
-                        mol, grids, name, data, unrestricted=unrestricted
-                    )
-                    scf_vv10_data = get_scf_vv10_data(
-                        mol,
-                        grids,
-                        data["dm1_dft"],
-                        args,
-                        unrestricted=unrestricted,
-                        evaluate=True,
-                    )
-                    print("Energy relative to B3LYP total (kcal/mol):")
-                    print("  B3LYP baseline:                      0.0")
-                    print(
-                        "  Self-consistent SCF-VV10: "
-                        f"{(scf_vv10_data['e_scf_vv10'] - data['e_dft']) * AU2KCALMOL:>16.8f}"
-                    )
-                    scf_vv10_data["unrestricted"] = unrestricted
-                    update_npz_fields_atomic(
-                        data_path, scf_vv10_data, expected_stat=source_stat
-                    )
-                    print(f"UPDATED: {name} SCF-VV10 evaluation data.", flush=True)
-                else:
+                if not evaluate:
                     backfill_zmp_constraints(
                         mol, grids, name, args, unrestricted=unrestricted
                     )
