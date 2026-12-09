@@ -176,7 +176,7 @@ def add_args(parser: argparse.ArgumentParser):
         "--zmp_ov_block_size",
         type=int,
         default=32,
-        help="Legacy setting; ZMP occupied-virtual loss is no longer supported.",
+        help="Number of grid centers loaded per streamed ZMP OV block.",
     )
     parser.add_argument(
         "--load",

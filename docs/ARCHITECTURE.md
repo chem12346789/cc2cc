@@ -217,16 +217,19 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   potential to the baseline Fock before constructing the response. Backfilling
   with a different VV10 setting regenerates the existing constraint types.
   Generating constraints alone does not change existing training losses.
-- `--zmp_ov_loss true` is no longer supported and is rejected. Programmatic
-  callers can set `args.if_zmp_ov = True` and `args.loss_multiplier_zmp_ov`
-  (default 1) to add the full-OV stationarity loss. This requires ZMP inputs,
-  per-spin `zmp_fock_ov` matrices and `--zmp_feature_ov true` sidecars; the
-  saved baseline must include VV10 exactly when `rho_input` is `zmp_vv10`.
-  The loss sums over spin blocks after accumulating the complete weighted
-  model derivative, with the dataset's ordinary per-system weighting. It logs
-  `zmp_ov_abs_error` and `objective_zmp_ov_raw`. VV10-input models are not
-  supported because their full-OV input derivatives are not stored. OV training
-  is not exposed as a `train.py` command-line option.
+- `train.py --if_zmp_ov true` enables the full-OV stationarity loss, with
+  `--loss_multiplier_zmp_ov` (default 1) and streamed sidecar block size
+  `--zmp_ov_block_size` (default 32). This requires ZMP inputs, per-spin
+  `zmp_fock_ov` matrices and `--zmp_feature_ov true` sidecars; the saved
+  baseline must include VV10 exactly when `rho_input` is `zmp_vv10`. The loss
+  sums over spin blocks after accumulating the complete weighted model
+  derivative, with the dataset's ordinary per-system weighting. Forward and
+  backward stream sidecar blocks rather than retaining all feature blocks on
+  the GPU; the sidecars remain required, and model activations and input-
+  derivative graphs still consume memory. It logs `zmp_ov_abs_error` and
+  `objective_zmp_ov_raw`. VV10-input models are not supported because their
+  full-OV input derivatives are not stored. The legacy `--zmp_ov_loss` flag
+  remains rejected.
 - `reference/reference_cc.py`: shared CCSD solver settings, CCSD(T) lambda solving,
   full-block triples intermediates and orbital-relaxed effective densities.
   `ccsd_t_target_density()` retains its six-result interface; `with_rdm2=True`
