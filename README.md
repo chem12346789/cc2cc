@@ -268,8 +268,11 @@ orbital basis, and response projection without HF/CC/DFT SCF or ZMP inversion.
 It preserves NPZ archives and existing sidecars, including files used by running
 jobs. Legacy flat sidecars remain readable; missing legacy files are rebuilt
 under `zmp_sidecars/` without moving originals. No regeneration happens during
-training. Both sidecar types are rebuilt when recorded in the archive; missing
-response/OV metadata still requires `gen_data.py --if_continue true` backfill.
+training. On the configured cluster, `scripts/gen_data/gen_zmp_sidecars_direct.bash`
+rebuilds missing recorded sidecars for its configured training split without
+updating NPZ archives. Both sidecar types are rebuilt when recorded in the
+archive; missing response/OV metadata still requires
+`gen_data.py --if_continue true` backfill.
 For that backfill, use `--zmp_response_vv10 false` for `rho_input=zmp` and `true`
 for `zmp_vv10`; local reconstruction retains the saved baseline unchanged.
 Match `DFT2CC_EDGE_SIZE` and `DFT2CC_EDGE_LEN` to the source dataset, and select the

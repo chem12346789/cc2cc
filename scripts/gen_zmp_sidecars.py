@@ -2,17 +2,52 @@
 
 import argparse
 from pathlib import Path
+import sys
+from zipfile import BadZipFile
 
+from cc2cc.utils.helper.runtime.env_var import DATA_PATH
+from cc2cc.utils.parser import config_list, gen_name_args, process_config
 from cc2cc.utils.zmp.zmp_constraints import regenerate_zmp_sidecars
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archives", type=Path, nargs="+")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("archives", type=Path, nargs="*")
+    source.add_argument("--gen-config", help="Select training archives from this config.")
+    parser.add_argument("--dataset", default="gmtkn-def2")
+    parser.add_argument("--basis", default="def2-QZVPPD")
+    parser.add_argument("--mp-number", type=int, default=0)
+    parser.add_argument("--mp-total", type=int, default=1)
     parser.add_argument("--block-size", type=int, default=32)
     args = parser.parse_args()
-    for path in args.archives:
-        regenerate_zmp_sidecars(path, block_size=args.block_size)
+    if args.block_size <= 0:
+        parser.error("--block-size must be positive")
+    if not 0 <= args.mp_number < args.mp_total:
+        parser.error("expected 0 <= --mp-number < --mp-total")
+
+    if args.gen_config is None:
+        for path in args.archives:
+            regenerate_zmp_sidecars(path, block_size=args.block_size)
+        return
+
+    config = process_config(args.gen_config)
+    names = gen_name_args(config_list(config, "train"), args.dataset)
+    excluded = set(gen_name_args(
+        config_list(config, "train_exclude"), args.dataset, if_exclude=True
+    ))
+    names = [name for name in names if name not in excluded]
+    failed = 0
+    for name in names[args.mp_number :: args.mp_total]:
+        path = DATA_PATH / f"data_{name}_{args.basis}.npz"
+        try:
+            regenerate_zmp_sidecars(path, block_size=args.block_size)
+        except (OSError, ValueError, KeyError, EOFError, BadZipFile) as error:
+            failed += 1
+            print(f"ERROR: {path}: {error}", file=sys.stderr, flush=True)
+    if failed:
+        print(f"Failed to rebuild sidecars for {failed} archive(s).", file=sys.stderr)
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
