@@ -127,9 +127,9 @@ def _generate_training_data(mol, grids, name, args, *, unrestricted, cached_data
         _run_post_vv10_gradient_check(
             mol, grids, cached_data["dm1_dft"], args, unrestricted=unrestricted
         )
-        # if bool(cached_data.get("zmp_complete", False)):
-        #     print(f"SKIP: {name} ZMP data already complete.", flush=True)
-        #     return
+        if bool(cached_data.get("zmp_complete", False)):
+            print(f"SKIP: {name} ZMP data already complete.", flush=True)
+            return
         data_dict = cached_data
     else:
         data_dict, mf = hf_reference(

@@ -10,8 +10,8 @@ else
 fi
 
 # Generation settings
-export GEN_CONFIG="gen_mol1.json"
-# export GEN_CONFIG="gen_mol1_error.json"
+# export GEN_CONFIG="gen_mol1.json"
+export GEN_CONFIG="gen_mol1_error.json"
 # export GEN_CONFIG="gen_s66_51_59_60.json"
 export CONVERGENCE=0
 
