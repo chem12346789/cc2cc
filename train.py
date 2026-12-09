@@ -222,6 +222,18 @@ if __name__ == "__main__":
         help="Lambda for the ZMP observable-response loss. Default is 1.0.",
     )
     parser.add_argument(
+        "--if_zmp_ov",
+        type=str2bool,
+        default=False,
+        help="Whether to train with the streamed full-OV ZMP stationarity loss.",
+    )
+    parser.add_argument(
+        "--loss_multiplier_zmp_ov",
+        type=float,
+        default=1.0,
+        help="Lambda for the streamed full-OV ZMP loss. Default is 1.0.",
+    )
+    parser.add_argument(
         "--if_grad",
         type=str2bool,
         default=False,
