@@ -12,15 +12,20 @@ from cc2cc.utils.zmp.zmp_constraints import regenerate_zmp_sidecars
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("archives", type=Path, nargs="*")
-    source.add_argument("--gen-config", help="Select training archives from this config.")
+    parser.add_argument("archives", type=Path, nargs="*")
+    parser.add_argument("--gen-config", help="Select training archives from this config.")
     parser.add_argument("--dataset", default="gmtkn-def2")
     parser.add_argument("--basis", default="def2-QZVPPD")
     parser.add_argument("--mp-number", type=int, default=0)
     parser.add_argument("--mp-total", type=int, default=1)
     parser.add_argument("--block-size", type=int, default=32)
+    parser.add_argument(
+        "--skip-feature-ov", action="store_true",
+        help="Skip all OV feature sidecars to save disk space; keep potential-response sidecars.",
+    )
     args = parser.parse_args()
+    if bool(args.archives) == (args.gen_config is not None):
+        parser.error("provide either archive paths or --gen-config, but not both")
     if args.block_size <= 0:
         parser.error("--block-size must be positive")
     if not 0 <= args.mp_number < args.mp_total:
@@ -28,7 +33,9 @@ def main():
 
     if args.gen_config is None:
         for path in args.archives:
-            regenerate_zmp_sidecars(path, block_size=args.block_size)
+            regenerate_zmp_sidecars(
+                path, block_size=args.block_size, skip_feature_ov=args.skip_feature_ov
+            )
         return
 
     config = process_config(args.gen_config)
@@ -41,7 +48,9 @@ def main():
     for name in names[args.mp_number :: args.mp_total]:
         path = DATA_PATH / f"data_{name}_{args.basis}.npz"
         try:
-            regenerate_zmp_sidecars(path, block_size=args.block_size)
+            regenerate_zmp_sidecars(
+                path, block_size=args.block_size, skip_feature_ov=args.skip_feature_ov
+            )
         except (OSError, ValueError, KeyError, EOFError, BadZipFile) as error:
             failed += 1
             print(f"ERROR: {path}: {error}", file=sys.stderr, flush=True)

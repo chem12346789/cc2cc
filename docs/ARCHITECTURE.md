@@ -638,6 +638,11 @@ created, and failures may occur after earlier files have been updated.
   Waiting requires `nvidia-smi`; it does not reserve GPUs or detect all external
   jobs, and thresholds should be chosen for the workload.
   With no `--gpus`, respects `CUDA_VISIBLE_DEVICES` or discovers all local GPUs.
+  Use `--cpu` for CPU jobs to skip GPU discovery and all GPU resource checks,
+  regardless of `CUDA_VISIBLE_DEVICES`. The array limit or `--array-concurrency`
+  then limits the total number of simultaneous jobs, not jobs per GPU.
+  CUDA visibility is inherited; the job script must itself use CPU computation.
+  `--cpu` cannot be combined with `--gpus`, `--wait-for-gpu`, or `--max-gpu-power`.
   If `nvidia-smi` is missing, it warns and skips GPU selection and filters;
   jobs inherit CUDA visibility and must choose their own device. In that mode,
   the array limit or `--array-concurrency` is a global limit (default 1).

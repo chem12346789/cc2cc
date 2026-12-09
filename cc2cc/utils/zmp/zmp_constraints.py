@@ -264,7 +264,7 @@ def _write_zmp_sidecars(mol, grids, ni, data, paths, block_size, *, overwrite=Tr
             temporary.unlink(missing_ok=True)
 
 
-def regenerate_zmp_sidecars(archive_path, *, block_size=32):
+def regenerate_zmp_sidecars(archive_path, *, block_size=32, skip_feature_ov=False):
     """Rebuild missing recorded sidecars using saved orbitals, without SCF or NPZ writes."""
     from pyscf import dft, gto
     from cc2cc.utils.Grids import Grid
@@ -290,10 +290,14 @@ def regenerate_zmp_sidecars(archive_path, *, block_size=32):
     paths = {
         key: archive_path.parent / "zmp_sidecars" / Path(str(data[key])).name
         for key in keys
-        if not zmp_sidecar_path(archive_path.parent, data[key]).is_file()
+        if not (skip_feature_ov and key.startswith("zmp_feature_ov_file_"))
+        and not zmp_sidecar_path(archive_path.parent, data[key]).is_file()
     }
     if not paths:
-        print(f"SKIP: {archive_path} recorded ZMP sidecars already exist.", flush=True)
+        print(
+            f"SKIP: {archive_path} no requested missing ZMP sidecars to rebuild.",
+            flush=True,
+        )
         return
     if not np.isclose(float(data["zmp_constraint_edge_len"]), EDGE_LEN, rtol=0, atol=1e-15):
         raise ValueError("Saved ZMP cube spacing differs from DFT2CC_EDGE_LEN.")

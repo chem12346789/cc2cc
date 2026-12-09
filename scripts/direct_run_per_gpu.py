@@ -89,10 +89,15 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--script", default="test/test_diet100.bash")
     parser.add_argument("--array", help="Override the script's #SBATCH array, e.g. 0-54%%2.")
-    parser.add_argument(
+    device = parser.add_mutually_exclusive_group()
+    device.add_argument(
         "--gpus", help="Comma-separated nvidia-smi indices or GPU UUIDs; defaults to "
         "CUDA_VISIBLE_DEVICES if set, otherwise all local GPUs. Ignored if "
         "nvidia-smi is missing.",
+    )
+    device.add_argument(
+        "--cpu", action="store_true",
+        help="Skip GPU selection and resource checks; use a global job concurrency limit.",
     )
     parser.add_argument(
         "--array-concurrency", type=int,
@@ -318,6 +323,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_argument_parser()
     argv = list(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(argv)
+    if args.cpu and (args.wait_for_gpu or args.max_gpu_power is not None):
+        parser.error("--cpu cannot be combined with --wait-for-gpu or --max-gpu-power")
     if args.background_worker and (not args.foreground or not args.log_dir):
         parser.error("--background-worker requires --foreground and --log-dir")
     for name in ("min_free_memory", "max_gpu_power", "poll_interval"):
@@ -371,8 +378,11 @@ def main(argv: list[str] | None = None) -> int:
     requested = submit.parse_csv_list(gpu_text) if gpu_text is not None else None
     if requested == [] and args.gpus is not None:
         parser.error("The GPU selection is empty")
-    if args.dry_run and requested:
-        gpus: dict[str, str] | None = dict.fromkeys(requested, "")
+    gpus: dict[str, str] | None
+    if args.cpu:
+        gpus = None
+    elif args.dry_run and requested:
+        gpus = dict.fromkeys(requested, "")
     else:
         try:
             gpus = query_gpus(

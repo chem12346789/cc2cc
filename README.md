@@ -268,13 +268,33 @@ orbital basis, and response projection without HF/CC/DFT SCF or ZMP inversion.
 It preserves NPZ archives and existing sidecars, including files used by running
 jobs. Legacy flat sidecars remain readable; missing legacy files are rebuilt
 under `zmp_sidecars/` without moving originals. No regeneration happens during
-training. On the configured cluster, `scripts/gen_data/gen_zmp_sidecars_direct.bash`
+training. On `user-MZ73-LM1-000`, `dgxa100svr01`, `dgxa100svr02`, or `manage`,
+`scripts/gen_data/gen_zmp_sidecars_direct.bash`
 rebuilds missing recorded sidecars for its configured training split without
-updating NPZ archives. Both sidecar types are rebuilt when recorded in the
-archive; missing response/OV metadata still requires
+updating NPZ archives. The launcher currently passes `--skip-feature-ov` to omit
+all `*_feature_ov_*.npy` sidecars while disk space is limited; potential-response
+sidecars are still rebuilt. Remove that flag when enough space is available.
+Direct `scripts.gen_zmp_sidecars` invocations rebuild all recorded sidecar types
+unless `--skip-feature-ov` is specified. Archives still record the skipped files,
+so `--check-zmp-ov` and OV training requiring these sidecars will report them missing.
+Missing response/OV metadata still requires
 `gen_data.py --if_continue true` backfill.
 For that backfill, use `--zmp_response_vv10 false` for `rho_input=zmp` and `true`
 for `zmp_vv10`; local reconstruction retains the saved baseline unchanged.
+
+Sidecar reconstruction is CPU-only. To launch locally without GPU discovery or
+GPU resource checks (one 24-thread task at a time):
+
+```bash
+python scripts/direct_run_per_gpu.py --script gen_data/gen_zmp_sidecars_direct.bash \
+  --cpu --array-concurrency 1 --cpus-per-task 24
+```
+
+On `dgxa100svr01` and `dgxa100svr02`, the sidecar launcher uses
+`numactl --cpunodebind` and `--preferred`. Set `NUMA_NODE` to select a node;
+the default `+0` means the first allowed NUMA node, shared by concurrent tasks.
+Binding failures abort the job. Other supported hosts run without this binding.
+
 Match `DFT2CC_EDGE_SIZE` and `DFT2CC_EDGE_LEN` to the source dataset, and select the
 matching generation config when checking. Rebuilding can require substantial
 disk space and CPU time; run it explicitly on the destination, not alongside
