@@ -35,7 +35,8 @@ HARTREE_REL_TOL = 10
 NUCLEAR_REL_TOL = 10
 
 
-def _density_converged(rho_difference, dft_rho_difference, i_value, dft_i_value):
+def zmp_density_converged(rho_difference, dft_rho_difference, i_value, dft_i_value):
+    """Check the ZMP density errors against the generation tolerances."""
     return (
         rho_difference <= RHO_REL_TOL * dft_rho_difference
         or i_value <= I_VALUE_REL_TOL * dft_i_value
@@ -149,7 +150,7 @@ def get_zmp(
 
         if (
             exponent > 12
-            and _density_converged(
+            and zmp_density_converged(
                 zmp_rho_difference, dft_rho_difference, zmp_i_value, dft_i_value
             )
             and (
@@ -389,7 +390,7 @@ def complete_zmp_data(mol, grids, name, args, data, *, unrestricted):
         f"rho diff = {zmp_rho_difference:.3e} (DFT = {dft_rho_difference:.3e}), "
         f"I value = {zmp_i_value:.3e} (DFT = {dft_i_value:.3e})."
     )
-    if not _density_converged(
+    if not zmp_density_converged(
         zmp_rho_difference, dft_rho_difference, zmp_i_value, dft_i_value
     ):
         warnings.warn(

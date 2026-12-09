@@ -160,6 +160,9 @@ archive with `zmp_complete=true`. If both density metrics worsen beyond their
 best values, ZMP warns and returns the previous stage; if the allowed range is
 exhausted, it returns the last stage. The final density-error check warns on
 failure but does not prevent completion.
+`python -m scripts.gen_check --train` repeats the ZMP-to-CC electron-density
+check on the saved grid, using the saved B3LYP density and the same tolerances
+as generation. It reports outliers without rerunning ZMP or CC.
 For B3LYP training, `--if_continue true` skips data generation.
 `--if_continue true --if_eval 1` loads the existing evaluation archive in
 `gen_data.py` and refreshes its SCF-VV10 density, energy, and features starting

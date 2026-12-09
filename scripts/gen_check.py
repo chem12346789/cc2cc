@@ -9,7 +9,9 @@ The current NPZ files are used, so saved reruns replace earlier results.
 Use --train or --eval to check only that split; the default checks both.
 Evaluation archives are checked without training-only grid or force data.
 Evaluation SCF-VV10 grid and cube features are required and validated.
-Moving-grid force-training data is checked for training archives only.
+Moving-grid force data and ZMP-to-CC electron density are checked for training
+archives only. The density check uses the saved grid and the same criteria as
+generation, with the saved B3LYP density as the baseline.
 Force residuals include the SCF-VV10 mapping and use --force-threshold,
 separately from kcal/mol energy errors.
 Generation can optionally compare fixed-density and relaxed post-DFT VV10
@@ -34,11 +36,15 @@ if not sys.path or sys.path[0] != repo_root:
     sys.path.insert(0, repo_root)
 
 import numpy as np
+from pyscf import dft, gto
 
+from cc2cc.utils.helper.chemistry.density_metrics import diff_I_value, diff_rho
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH, EDGE_SIZE
 from cc2cc.utils.helper.runtime.archive import zmp_sidecar_path
 from cc2cc.utils.helper.units import AU2KCALMOL
+from cc2cc.utils.mol import gen_mole
 from cc2cc.utils.parser import config_list, gen_name_args, process_config
+from cc2cc.utils.reference.reference_zmp import zmp_density_converged
 
 
 def check_zmp_constraints(path, *, response=False, ov=False):
@@ -277,6 +283,53 @@ def calculate_errors(path, *, evaluate=False):
     return results
 
 
+def calculate_density_errors(path, *, name, basis, dataset):
+    """Return ZMP and B3LYP density errors relative to CC on the saved grid."""
+    with np.load(path, allow_pickle=False) as data:
+        if "zmp_constraint_mol" in data:
+            mol = gto.Mole().loads(str(data["zmp_constraint_mol"]))
+        else:
+            mol = gen_mole(name, basis, dataset_name=dataset)
+        if (
+            mol.tostring(format="xyz") != str(data["mol"])
+            or mol.charge != int(data["charge"])
+            or mol.spin != int(data["spin"])
+        ):
+            raise ValueError(f"{path}: molecule does not match the saved archive")
+
+        grids = dft.gen_grid.Grids(mol)
+        grids.coords = data["coords"]
+        grids.weights = data["weights"]
+        if (
+            grids.weights.ndim != 1 or not grids.weights.size
+            or grids.coords.shape != (len(grids.weights), 3)
+            or grids.coords.dtype.kind not in "fiu"
+            or grids.weights.dtype.kind not in "fiu"
+            or not np.isfinite(grids.coords).all()
+            or not np.isfinite(grids.weights).all()
+        ):
+            raise ValueError(f"{path}: invalid density quadrature grid")
+
+        nao = mol.nao_nr()
+        unrestricted = (
+            bool(data["unrestricted"]) if "unrestricted" in data else mol.spin != 0
+        )
+        shape = (2, nao, nao) if unrestricted else (nao, nao)
+        densities = {key: data[key] for key in ("dm1_cc", "dm1_zmp", "dm1_dft")}
+        for key, dm in densities.items():
+            if dm.shape != shape or dm.dtype.kind not in "fiu" or not np.isfinite(dm).all():
+                raise ValueError(f"{path}: {key} must be real and finite with shape {shape}")
+
+    cc, zmp, b3lyp = (densities[key] for key in ("dm1_cc", "dm1_zmp", "dm1_dft"))
+    errors = (
+        diff_rho(mol, zmp, cc, grids), diff_rho(mol, b3lyp, cc, grids),
+        diff_I_value(mol, zmp, cc, grids), diff_I_value(mol, b3lyp, cc, grids),
+    )
+    if not np.isfinite(errors).all():
+        raise ValueError(f"{path}: non-finite electron density errors")
+    return errors
+
+
 def calculate_force_errors(path):
     """Validate force arrays and return residuals with the atom count."""
     with np.load(path, allow_pickle=False) as data:
@@ -415,7 +468,7 @@ def main():
     names = [
         name for name in names if name in training_names or name in evaluation_names
     ]
-    checked = missing = invalid = outlier_molecules = 0
+    checked = missing = invalid = outlier_molecules = density_outliers = 0
     outliers_by_label = {}
     force_outliers_by_label = {}
     for name in names:
@@ -437,7 +490,11 @@ def main():
                 if natm <= 0:
                     raise ValueError(f"{path}: mol must have a positive atom count")
                 force_errors = {}
+                density_errors = None
             else:
+                density_errors = calculate_density_errors(
+                    path, name=name, basis=args.basis, dataset=args.dataset
+                )
                 force_errors, natm = calculate_force_errors(path)
                 if args.check_zmp_response or args.check_zmp_ov:
                     check_zmp_constraints(
@@ -466,12 +523,27 @@ def main():
                 has_outlier = True
                 force_outliers_by_label[label] += 1
                 print(f"{name}: {label}: {error}", flush=True)
+        if density_errors is not None and not zmp_density_converged(*density_errors):
+            has_outlier = True
+            density_outliers += 1
+            zmp_rho, dft_rho, zmp_i, dft_i = density_errors
+            print(
+                f"{name}: ZMP-to-CC density outside tolerances: "
+                f"integrated absolute difference = {zmp_rho:.3e} electrons "
+                f"(B3LYP: {dft_rho:.3e}); "
+                f"I-value = {zmp_i:.3e} (B3LYP: {dft_i:.3e})",
+                flush=True,
+            )
         outlier_molecules += int(has_outlier)
+    outlier_diagnostics = (
+        sum(outliers_by_label.values()) + sum(force_outliers_by_label.values())
+        + density_outliers
+    )
     print(
         f"Summary ({args.split}): requested={len(names)}, checked={checked}, "
         f"missing={missing}, invalid={invalid}, "
         f"outlier_molecules={outlier_molecules}, "
-        f"outlier_diagnostics={sum(outliers_by_label.values()) + sum(force_outliers_by_label.values())}",
+        f"outlier_diagnostics={outlier_diagnostics}",
         flush=True,
     )
     for label, count in outliers_by_label.items():
@@ -481,6 +553,8 @@ def main():
         )
     for label, count in force_outliers_by_label.items():
         print(f"  {label}: {count} above {args.force_threshold:g} in magnitude")
+    if "train" in splits:
+        print(f"  ZMP-to-CC density: {density_outliers} outside generation tolerances")
 
 
 if __name__ == "__main__":
