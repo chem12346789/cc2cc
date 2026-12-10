@@ -22,10 +22,16 @@ def main():
     parser.add_argument("--mp-number", type=int, default=0)
     parser.add_argument("--mp-total", type=int, default=1)
     parser.add_argument(
-        "--rho-input", default="dft_post_vv10",
+        "--rho-input",
+        default="dft_post_vv10",
         choices=(
-            "dft", "dft_d3bj", "dft_d3bj_1", "dft_scf_vv10",
-            "dft_post_vv10", "zmp", "zmp_vv10",
+            "dft",
+            "dft_d3bj",
+            "dft_d3bj_1",
+            "dft_scf_vv10",
+            "dft_post_vv10",
+            "zmp",
+            "zmp_vv10",
         ),
     )
     parser.add_argument("--if-grad", type=str2bool, default=True)
@@ -46,10 +52,16 @@ def main():
     if args.gen_config is not None:
         config = process_config(args.gen_config)
         selected = config_list(config, args.split)
-        excluded = set(gen_name_args(
-            config_list(config, f"{args.split}_exclude"), args.dataset, if_exclude=True
-        ))
-    names = [name for name in gen_name_args(selected, args.dataset) if name not in excluded]
+        excluded = set(
+            gen_name_args(
+                config_list(config, f"{args.split}_exclude"),
+                args.dataset,
+                if_exclude=True,
+            )
+        )
+    names = [
+        name for name in gen_name_args(selected, args.dataset) if name not in excluded
+    ]
     if not names:
         parser.error(f"no molecules selected for the {args.split} split")
     names = names[args.mp_number :: args.mp_total]
@@ -73,11 +85,16 @@ def main():
     args.distributed = False
     args.if_abs = False
     DataBaseVV10(
-        names, args, shuffle=False, if_eval=args.split == "eval", verbose=True,
+        names,
+        args,
+        shuffle=False,
+        if_eval=args.split == "eval",
+        verbose=True,
         process_input=partial(
             process_input, cube_type="cube", input_level=5, cube_size=EDGE_SIZE**3
         ),
-        cache_only=True, require_cache=args.check,
+        cache_only=True,
+        require_cache=args.check,
     )
 
 

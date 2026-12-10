@@ -8,14 +8,14 @@ import shutil
 import subprocess
 import sys
 
-
 VERSIONS = {"torch": "2.8.0", "torchvision": "0.23.0", "torchaudio": "2.8.0"}
 
 
 def validate_platform():
-    if platform.system() not in {"Linux", "Windows"} or platform.machine().lower() not in {
-        "x86_64", "amd64"
-    }:
+    if platform.system() not in {
+        "Linux",
+        "Windows",
+    } or platform.machine().lower() not in {"x86_64", "amd64"}:
         raise RuntimeError("This installer supports Linux/Windows x86_64 only.")
     if not (3, 9) <= sys.version_info[:2] < (3, 14):
         raise RuntimeError("This PyTorch stack requires Python 3.9 through 3.13.")
@@ -24,9 +24,16 @@ def validate_platform():
 def select_backend():
     executable = shutil.which("nvidia-smi")
     if executable is None:
-        return "cpu", "nvidia-smi not found; selecting CPU (use --backend on login nodes)."
+        return (
+            "cpu",
+            "nvidia-smi not found; selecting CPU (use --backend on login nodes).",
+        )
     result = subprocess.run(
-        [executable], capture_output=True, text=True, check=True, timeout=15,
+        [executable],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=15,
     )
     match = re.search(r"CUDA Version:\s*(\d+)\.(\d+)", result.stdout)
     if match is None:
@@ -44,7 +51,10 @@ def select_backend():
         )
     result = subprocess.run(
         [executable, "--query-gpu=compute_cap", "--format=csv,noheader"],
-        capture_output=True, text=True, check=True, timeout=15,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=15,
     )
     rows = [line.strip() for line in result.stdout.splitlines() if line.strip()]
     if not rows:
@@ -68,8 +78,12 @@ def select_backend():
 
 def install_command(backend):
     return [
-        sys.executable, "-m", "pip", "install",
-        "--index-url", f"https://download.pytorch.org/whl/{backend}",
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--index-url",
+        f"https://download.pytorch.org/whl/{backend}",
         *(f"{name}=={version}+{backend}" for name, version in VERSIONS.items()),
     ]
 
@@ -77,11 +91,14 @@ def install_command(backend):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--backend", choices=("auto", "cpu", "cu126", "cu128"), default="auto",
+        "--backend",
+        choices=("auto", "cpu", "cu126", "cu128"),
+        default="auto",
         help="Explicit choices bypass GPU detection; verify target GPU/driver compatibility.",
     )
     parser.add_argument(
-        "--dry-run", action="store_true",
+        "--dry-run",
+        action="store_true",
         help="Print the selection and command without invoking pip or using the network.",
     )
     args = parser.parse_args(argv)

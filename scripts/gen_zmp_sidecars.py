@@ -13,7 +13,9 @@ from cc2cc.utils.zmp.zmp_constraints import regenerate_zmp_sidecars
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path, nargs="*")
-    parser.add_argument("--gen-config", help="Select training archives from this config.")
+    parser.add_argument(
+        "--gen-config", help="Select training archives from this config."
+    )
     parser.add_argument("--dataset", default="gmtkn-def2")
     parser.add_argument("--basis", default="def2-QZVPPD")
     parser.add_argument("--mp-number", type=int, default=0)
@@ -21,11 +23,13 @@ def main():
     parser.add_argument("--block-size", type=int, default=32)
     ov_args = parser.add_mutually_exclusive_group()
     ov_args.add_argument(
-        "--skip-feature-ov", action="store_true",
+        "--skip-feature-ov",
+        action="store_true",
         help="Rebuild only recorded legacy potential-response sidecars.",
     )
     ov_args.add_argument(
-        "--compact-feature-ov", action="store_true",
+        "--compact-feature-ov",
+        action="store_true",
         help="Build only the compact chain factors shared by OV and response training.",
     )
     args = parser.parse_args()
@@ -48,9 +52,11 @@ def main():
 
     config = process_config(args.gen_config)
     names = gen_name_args(config_list(config, "train"), args.dataset)
-    excluded = set(gen_name_args(
-        config_list(config, "train_exclude"), args.dataset, if_exclude=True
-    ))
+    excluded = set(
+        gen_name_args(
+            config_list(config, "train_exclude"), args.dataset, if_exclude=True
+        )
+    )
     names = [name for name in names if name not in excluded]
     failed = 0
     for name in names[args.mp_number :: args.mp_total]:
