@@ -299,6 +299,25 @@ On `dgxa100svr01` and `dgxa100svr02`, the sidecar launcher uses
 the default `+0` means the first allowed NUMA node, shared by concurrent tasks.
 Binding failures abort the job. Other supported hosts run without this binding.
 
+Enable the full occupied-virtual loss in the direct training launcher after
+building compact chains for every system in the training split. For example,
+the six-system `gen_mol1_error.json` split with saved VV10 baselines uses:
+
+```bash
+IF_ZMP_OV=1 RHO_INPUT=zmp_vv10 SPLIT_CONFIG=gen_mol1_error.json \
+  bash scripts/train/train_direct.bash
+```
+
+For chains with a baseline without VV10, use `RHO_INPUT=zmp`. Do not use
+`MODEL=vv10` with the full OV loss. The loss is off by default; override
+`LOSS_MULTIPLIER_ZMP_OV` (default 1) or `ZMP_OV_BLOCK_SIZE` (default 256 centers)
+as needed. Evaluation systems do not require chains.
+
+With CUDA and GPU4PySCF installed, add `ZMP_OV_AO_BACKEND=gpu4pyscf` (or pass
+`--zmp_ov_ao_backend gpu4pyscf` directly to `train.py`) to evaluate AO tiles
+on the GPU for both ZMP losses, including backward. The default is CPU
+PySCF. This option does not change the compact sidecars or loss definitions.
+
 Match `DFT2CC_EDGE_SIZE` and `DFT2CC_EDGE_LEN` to the source dataset, and select the
 matching generation config when checking. Rebuilding can require substantial
 disk space and CPU time; run it explicitly on the destination, not alongside

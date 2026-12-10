@@ -227,10 +227,12 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   baseline must include VV10 exactly when `rho_input` is `zmp_vv10`. The loss
   sums over spin blocks after accumulating the complete weighted model
   derivative, with the dataset's ordinary per-system weighting. The selected
-  density-feature derivatives are loaded once per molecule. PySCF recomputes
-  orbital values and first derivatives from the saved basis and grid for the
-  forward contraction and its adjoint. Neither pass forms or streams the
-  dense Jacobian; CPU orbital recomputation trades compute for disk and GPU memory.
+  density-feature derivatives are loaded once per molecule. Both the forward
+  contraction and its adjoint recompute AO values and first derivatives from
+  the saved basis and grid without forming or streaming the dense Jacobian.
+  `--zmp_ov_ao_backend gpu4pyscf` is an opt-in CUDA backend for both ZMP losses:
+  it evaluates each tile on-device in the reference AO order and shares it
+  with PyTorch via DLPack. The default `pyscf` evaluates AOs on the CPU.
   It logs `zmp_ov_abs_error` and `objective_zmp_ov_raw`. VV10-input models are
   not supported because their full-OV input derivatives are not stored.
   The legacy `--zmp_ov_loss` flag remains rejected.

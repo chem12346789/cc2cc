@@ -22,13 +22,46 @@ def zmp_ov_cube_offsets(cube_type):
     return (indices - CUBE_MIDDLE) * EDGE_LEN
 
 
+def zmp_ov_gpu_grid(grid: SimpleNamespace, device: torch.device) -> SimpleNamespace:
+    if device.type != "cuda":
+        raise ValueError("The GPU4PySCF ZMP AO backend requires a CUDA training device.")
+
+    import cupy as cp
+    from cc2cc.utils.GridsGPU import get_cached_gdftopt
+
+    stream = torch.cuda.current_stream(device)
+    with cp.cuda.Device(device.index), cp.cuda.ExternalStream(stream.cuda_stream):
+        return SimpleNamespace(
+            mol=grid.mol,
+            coords=cp.asarray(grid.coords, dtype=cp.float64),
+            offsets=cp.asarray(grid.offsets, dtype=cp.float64),
+            gdftopt=get_cached_gdftopt(grid, grid.mol),
+        )
+
+
+def _ao_coordinates(grid, start, stop):
+    return (grid.coords[start:stop, None, :] + grid.offsets).reshape(-1, 3)
+
+
 def _ao_values(grid, co, start, stop):
-    coords = (grid.coords[start:stop, None, :] + grid.offsets).reshape(-1, 3)
-    ao = torch.as_tensor(
-        numint.eval_ao(grid.mol, coords, deriv=1),
-        dtype=torch.float64,
-        device=co.device,
-    )
+    if hasattr(grid, "gdftopt"):
+        import cupy as cp
+        from gpu4pyscf.dft import numint as gpu_numint
+
+        # The same stream orders GPU4PySCF's output and PyTorch's zero-copy use.
+        stream = torch.cuda.current_stream(co.device)
+        with cp.cuda.Device(co.device.index), cp.cuda.ExternalStream(stream.cuda_stream):
+            coords = _ao_coordinates(grid, start, stop)
+            ao = torch.from_dlpack(
+                gpu_numint.eval_ao(grid.mol, coords, deriv=1, gdftopt=grid.gdftopt)
+            )
+    else:
+        coords = _ao_coordinates(grid, start, stop)
+        ao = torch.as_tensor(
+            numint.eval_ao(grid.mol, coords, deriv=1),
+            dtype=torch.float64,
+            device=co.device,
+        )
     return ao, ao @ co
 
 

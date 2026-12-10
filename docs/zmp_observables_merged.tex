@@ -1,0 +1,273 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=22mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\definecolor{ccaccent}{HTML}{147A75}
+\hypersetup{
+  colorlinks=true,linkcolor=ccaccent,urlcolor=ccaccent,
+  pdftitle={ZMP Observable Response and Full-OV Training in cc2cc},
+  pdfauthor={cc2cc documentation},
+  pdfsubject={Fixed-reference response, compact OV chains, and validation}
+}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt}
+\raggedbottom
+
+\begin{document}
+
+{\color{ccaccent}\bfseries CC2CC / METHODS NOTE \hfill 9 DECEMBER 2026}\par
+\vspace{0.7em}
+{\LARGE\bfseries ZMP observable response and full-OV training\par}
+\vspace{0.5em}
+{\large From a fixed reference to predicted observables\par}
+
+The observable-response loss compares a linear prediction around the saved
+Zhao--Morrison--Parr (ZMP) density with observables evaluated on the
+coupled-cluster (CC) target density. It accounts for the residual baseline Fock
+and the learned energy correction. The full occupied--virtual (OV) loss instead
+penalizes the full orbital-pair residual. Neither loss solves for a new density.
+
+\section{Observables and fixed-reference response}
+
+The observable vector has $M=9+N_{\mathrm{atom}}$ components. For each component
+$m$, the atomic-orbital (AO) operator $A_m$ acts on the total density matrix $P$:
+\begin{equation}
+  y_m(P)=\operatorname{Tr}(A_m P)+y_m^{\mathrm{nuc}},
+  \qquad
+  y^{\mathrm{ZMP}}=y(P^{\mathrm{ZMP}}),\qquad
+  y^{\mathrm{CC}}=y(P^{\mathrm{CC}}).
+  \label{eq:observables}
+\end{equation}
+\begin{itemize}
+  \item \textbf{Three total dipoles.} Use the coordinate origin, include the
+    nuclear contribution, and report in $e a_0$.
+  \item \textbf{Six electronic second moments.} Use $xx,xy,xz,yy,yz,zz$.
+    These are raw moments in electrons times $a_0^2$, not traceless quadrupoles.
+  \item \textbf{One Gaussian projection per atom.} Integrate the electron density
+    on the saved quadrature grid with weight
+    $\exp(-|\mathbf r-\mathbf R_A|^2/a_0^2)$, giving a weighted electron count.
+\end{itemize}
+The dipole and second-moment AO integrals are analytic. Only the dipoles have a
+nuclear term; it is fixed and does not contribute to the response.
+
+Recover an integer-occupation determinant from the saved ZMP density. For each
+spin block $s$, diagonalize the baseline Fock separately in the occupied and
+virtual subspaces. This leaves the density unchanged. The resulting gaps
+$\Delta_{ai}^{(s)}=\epsilon_a^{(s)}-\epsilon_i^{(s)}$ are baseline Fock gaps, not
+inversion-potential eigenvalues. The occupied-orbital occupation $n_s$ is two
+for restricted Kohn--Sham (RKS) and one per unrestricted Kohn--Sham (UKS) block.
+Writing $i$ for occupied orbitals and $a$ for virtual orbitals, define
+$B_{m,ai}^{(s)}=(C_v^{\mathsf T}A_m C_o)_{ai}$ with spin labels on the orbital
+matrices implicit. An infinitesimal rotation $\kappa^{(s)}$ yields
+\[
+  \delta P^{(s)}
+  =n_s\left(C_v\kappa^{(s)} C_o^{\mathsf T}
+    + C_o(\kappa^{(s)})^{\mathsf T}C_v^{\mathsf T}\right),
+  \qquad
+  \delta y_m^{(s)}=2n_s\sum_{ai} B_{m,ai}^{(s)}\kappa_{ai}^{(s)}.
+\]
+Use the same electronic operators as $K=M$ potential directions. A perturbation
+$\delta v_k A_k$ gives $\kappa_{ai}^{(s)}=-B_{k,ai}^{(s)}\delta v_k/\Delta_{ai}^{(s)}$
+in first order. The regularized independent-particle response is
+\begin{equation}
+  R_{mk}^{(s)}
+  =-2n_s\sum_{ai}\frac{B_{m,ai}^{(s)} B_{k,ai}^{(s)}}
+                           {\max(\Delta_{ai}^{(s)},\Delta_{\min})}.
+  \label{eq:response}
+\end{equation}
+Response generation rejects nonpositive gaps and floors small positive gaps
+at $\Delta_{\min}$ (default $10^{-3}$ hartree). The archive retains the raw gaps.
+
+\clearpage
+\section{From the baseline and model to the prediction}
+
+Flatten the orbital-pair axis of $B^{(s)}$ and let
+$Q^{(s)}=((B^{(s)})^{\mathsf T})^+$, the pseudoinverse mapping an OV Fock block
+to potential coefficients. This is an unweighted least-squares fit over orbital
+pairs with a relative cutoff of $10^{-10}$ and a minimum-norm solution for
+dependent directions.
+
+\textbf{Baseline residual.} The separate orbital subspace diagonalizations
+do not remove the Fock elements between those subspaces. The projected
+baseline coefficients are
+\begin{equation}
+  c_{0,k}^{(s)}=\sum_{ai}Q_{k,ai}^{(s)} F_{0,ai}^{(s)},
+  \qquad F_{0,ai}^{(s)}=\langle a^{(s)}|F_0^{(s)}|i^{(s)}\rangle .
+  \label{eq:baseline}
+\end{equation}
+
+\textbf{Learned correction.} A feature index $x$ identifies a grid center,
+feature channel, and cube sample. Let $g_x=\partial E_\theta/\partial x$ be the
+derivative of the quadrature-weighted model energy, and
+$J_{x,ai}^{(s)}=\partial x/\partial\kappa_{ai}^{(s)}$. The model correction and
+its projection are
+\begin{equation}
+  f_{\theta,ai}^{(s)}=\sum_x g_x\,\frac{J_{x,ai}^{(s)}}{2n_s},
+  \qquad
+  c_{\theta,k}^{(s)}=\sum_{ai}Q_{k,ai}^{(s)} f_{\theta,ai}^{(s)}.
+  \label{eq:learned}
+\end{equation}
+The divisor converts the rotation derivative to the Fock convention. The
+implementation evaluates the contraction before applying $Q^{(s)}$; it does not
+store either $J^{(s)}$ or the preprojected feature derivatives. The coefficient
+units are hartree divided by the corresponding operator unit.
+
+\textbf{Observable prediction.} With $N_s$ spin blocks, the prediction is
+\begin{equation}
+  \widehat y=y^{\mathrm{ZMP}}+\sum_{s=1}^{N_s}R^{(s)}
+    \bigl(c_0^{(s)}+\overline c_\theta\bigr),
+  \qquad
+  \overline c_\theta=\frac{1}{N_s}\sum_{s=1}^{N_s}c_\theta^{(s)}.
+  \label{eq:prediction}
+\end{equation}
+UKS averages the learned fits into a shared scalar model potential but retains
+spin-specific baseline coefficients and response matrices. The baseline-only
+prediction sets $\overline c_\theta=0$; it is not in general $y^{\mathrm{ZMP}}$.
+
+\textbf{Training objectives.} The response loss uses
+$w_{\mathrm{resp}}\,\ell(\widehat y-y^{\mathrm{CC}})$, where $\ell$ sums absolute
+or squared residuals (L1 or MSE). Its logged absolute error mixes dipole,
+second-moment, and electron-count units; it is not an energy error in kcal/mol.
+The separate full-OV objective is
+\begin{equation}
+  \mathcal L_{\mathrm{OV}}
+    = w_{\mathrm{OV}}\sum_{s=1}^{N_s}
+      \ell\bigl(F_{0,\mathrm{OV}}^{(s)}+f_{\theta,\mathrm{OV}}^{(s)}\bigr).
+  \label{eq:ov-loss}
+\end{equation}
+Each $w$ combines the dataset's per-system weight with that loss's multiplier.
+When both losses are enabled, they share the same OV correction and the
+corresponding backward contraction.
+
+\textbf{Limitations.} The response does not include induced Hartree/XC feedback,
+an SCF update, or a stability test. The finite operator set cannot see every
+density error. The response loss does not constrain all orbital-pair residuals
+as Eq.~\eqref{eq:ov-loss} does.
+
+\clearpage
+\section{Compact sidecars and training workflow}
+
+\textbf{Match the saved baseline.} For generation or backfill, set
+\path{--zmp_response_vv10} to \texttt{false} for \path{RHO_INPUT=zmp},
+or \texttt{true} for \path{RHO_INPUT=zmp_vv10}. The latter adds
+the post-DFT VV10 potential to $F_0$ at the saved ZMP density before constructing
+the gaps and projections. This baseline choice does not add a model input
+channel. A VV10-input model can add its own projected derivative to the response
+loss, but such models are not supported by the full-OV loss.
+
+\textbf{What is stored.} The NPZ keeps the orbitals, occupations, baseline
+metadata, gaps, and OV Fock blocks. If response is enabled, it also keeps the
+reference and target observables, operators, response matrices, baseline
+coefficients, and potential OV blocks. Both losses share one float64 chain.
+Keep the following pair under \path{zmp_sidecars/}:
+\begin{verbatim}
+data_<name>_ov_chain_v1.npy
+data_<name>_ov_chain_v1.json
+\end{verbatim}
+The JSON stores a reference fingerprint. The loader rejects a stale pair even
+if its shape still matches. Neither legacy \path{*_feature_ov_s*.npy} nor
+\path{*_potential_feature_s*.npy} is used in training.
+
+The chain stores derivatives with respect to the density and its three
+Cartesian gradients, in (center, feature, cube sample, spin, four components)
+order. The dataset selects the model's feature channels and cube sample
+indices. The chain rule first converts $g_x$ to derivatives in those four
+density components, per spin. PySCF supplies AO values and derivatives in
+bounded tiles. The contraction is accumulated in the AO-by-occupied space
+before projecting onto virtual orbitals, without forming a dense Jacobian.
+
+\textbf{Backward and memory.} The launcher passes \path{ZMP_OV_BLOCK_SIZE}
+(default 256 centers) as \path{--zmp_ov_block_size}. The custom PyTorch
+\path{ZmpOvCorrection} saves that size in its forward context and applies the
+adjoint with the same tile size, recomputing orbitals instead of saving the
+tiles. The resulting gradients flow through the differentiable derivative of
+the model energy to the model parameters. Tiling limits temporary orbital
+memory, not model autograd memory, and is not disk streaming.
+
+\textbf{Generate and check.} For new references or metadata backfill, use the
+configured \path{gen_data.py} command with \verb|--zmp_observable_response true|,
+\verb|--zmp_feature_ov false|, and the matching VV10 flag; add
+\verb|--if_continue true| to backfill completed references. Backfill changes
+NPZ metadata. To build only missing chains from completed archives, use:
+\begin{verbatim}
+python -m scripts.gen_zmp_sidecars --compact-feature-ov archive.npz
+NUMA_NODE=3 python3 scripts/direct_run_per_gpu.py \
+  --script gen_data/gen_zmp_sidecars_direct.bash --cpu --array-concurrency 3
+python -m scripts.gen_check --train --gen_config gen_mol1_error.json \
+  --check-zmp-response --check-zmp-ov
+\end{verbatim}
+The local direct launcher example uses three 24-thread CPU jobs on a DGX host
+and the six training archives selected by its generation config. It preserves
+the NPZs and skips existing valid chain pairs. Move a stale pair aside before
+rebuilding; existing files are not overwritten.
+
+\textbf{Train.} With the six-example VV10 baseline split, opt in to both losses:
+\begin{verbatim}
+IF_ZMP_OV=1 IF_ZMP_RESPONSE=1 RHO_INPUT=zmp_vv10 \
+  SPLIT_CONFIG=gen_mol1_error.json bash scripts/train/train_direct.bash
+\end{verbatim}
+Both losses default to off; \path{LOSS_MULTIPLIER_ZMP_OV} and
+\path{LOSS_MULTIPLIER_ZMP_RESPONSE} default to 1. Only training systems need
+chain pairs. With \path{RHO_INPUT=zmp_vv10}, evaluation uses SCF-VV10 inputs.
+
+\clearpage
+\section{Validation and findings on 9 December 2026}
+
+\subsection*{Density checks and baseline-only test}
+The archive checker compares spin-summed densities on the saved quadrature
+grid, using the saved B3LYP density as a control against the same CC target. It
+reports the integrated absolute density difference and the normalized
+$I$-value in tables, with a progress bar for interactive runs. It applies the
+generation convergence tolerances to the ZMP result:
+\[
+  D(\rho,\rho')=\int|\rho-\rho'|\,d\mathbf r,\qquad
+  I(\rho,\rho')=
+    \frac{\int|\rho-\rho'|^2\,d\mathbf r}
+         {\int|\rho|^2\,d\mathbf r+\int|\rho'|^2\,d\mathbf r}.
+\]
+These checks are distinct from observable-response prediction. With the learned
+term of Eq.~\eqref{eq:prediction} set to zero, the baseline shift made the
+summed absolute observable error \emph{worse} than unshifted $y^{\mathrm{ZMP}}$
+on 70 of 71 B3LYP+VV10 archives (28 RKS, 43 UKS). Only \path{ALK8-li+} improved.
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Prediction & Median summed absolute CC error (mixed units) \\
+\midrule
+Unshifted ZMP observables & 0.001638 \\
+Baseline-only response, Eq.~\eqref{eq:prediction} & 0.190769 \\
+\bottomrule
+\end{tabular}
+\end{center}
+This check does not establish the result for a baseline without VV10.
+
+\subsection*{Compact chains and launcher validation}
+Renamed six valid chains and added matching fingerprints. Removing 129 legacy
+arrays and partial files reclaimed 127.05 GiB, leaving 3.49 GiB of compact data.
+The reference NPZs were unchanged. The migrated chains passed both constraint
+checks, and repeat generation skipped them. Compact and legacy response losses
+and parameter gradients agreed on bounded real RKS and UKS slices.
+
+The first training attempt used \path{RHO_INPUT=zmp} with VV10-aware OV archives.
+The loader rejected the baseline mismatch before any backward pass. All six
+training systems loaded the necessary metadata with \path{RHO_INPUT=zmp_vv10}.
+
+\subsection*{Why the GPU was underutilized}
+In the corrected run (\path{train-1614644.log}), GPU 3 was at 19--22\% utilization
+in 11 of 12 one-second samples, receiving 2.3--4.1 GB/s over PCIe. The training
+process registered no disk I/O in a separate eight-second sample. The bottleneck
+was feeding the GPU: the OV contraction evaluates AO data on the CPU and copies
+it to the GPU per spin and per tile, then repeats that work in backward.
+
+At 256 centers per tile, the six distinct systems (60 training steps with
+atomic repeats) imply 48,400 AO tile evaluations and roughly 937 GiB of AO
+transfers per epoch. These are counts derived from the saved grid and basis
+dimensions, not a measured epoch total. A larger tile alone does not reduce
+transfer volume. A next step is to reuse fixed AO data across spins and training
+steps, or evaluate it directly on the GPU. A single float64 copy for the six
+systems would need about 28 GiB before model allocations. This optimization
+was not implemented or benchmarked.
+
+\end{document}

@@ -19,7 +19,7 @@ from cc2cc.utils.helper.model.checkpoint import (
 )
 from cc2cc.utils.helper.model.schedulers import select_scheduler
 from cc2cc.utils.helper.model.optimizers import select_optimizer
-from cc2cc.utils.zmp.zmp_ov_training import ZmpOvCorrection
+from cc2cc.utils.zmp.zmp_ov_training import ZmpOvCorrection, zmp_ov_gpu_grid
 
 B3LYP_WEIGHTS = (0.08, 0.19, 0.72, 0.81)
 
@@ -329,6 +329,8 @@ class ModelClass:
             device=self.device,
         )
         density_gradients = torch.einsum("cfq,cfqsd->scqd", input_derivative, chain)
+        if getattr(self.args, "zmp_ov_ao_backend", "pyscf") == "gpu4pyscf":
+            grid = zmp_ov_gpu_grid(grid, self.device)
         return tuple(
             ZmpOvCorrection.apply(
                 density_gradient, batch[f"zmp_ov_mo_coeff_s{spin}"],

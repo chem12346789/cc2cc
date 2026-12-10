@@ -225,13 +225,19 @@ if __name__ == "__main__":
         "--if_zmp_ov",
         type=str2bool,
         default=False,
-        help="Whether to train with the streamed full-OV ZMP stationarity loss.",
+        help="Whether to train with the full-OV ZMP stationarity loss.",
     )
     parser.add_argument(
         "--loss_multiplier_zmp_ov",
         type=float,
         default=1.0,
-        help="Lambda for the streamed full-OV ZMP loss. Default is 1.0.",
+        help="Lambda for the full-OV ZMP loss. Default is 1.0.",
+    )
+    parser.add_argument(
+        "--zmp_ov_ao_backend",
+        choices=("pyscf", "gpu4pyscf"),
+        default="pyscf",
+        help="AO evaluation backend for both ZMP losses (default: pyscf).",
     )
     parser.add_argument(
         "--if_grad",

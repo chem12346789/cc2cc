@@ -48,6 +48,10 @@ export IF_GRAD=1
 export IF_ABS=1
 export IF_ZMP_RESPONSE="${IF_ZMP_RESPONSE:-0}"
 export LOSS_MULTIPLIER_ZMP_RESPONSE="${LOSS_MULTIPLIER_ZMP_RESPONSE:-1}"
+export IF_ZMP_OV="${IF_ZMP_OV:-0}"
+export LOSS_MULTIPLIER_ZMP_OV="${LOSS_MULTIPLIER_ZMP_OV:-1}"
+export ZMP_OV_BLOCK_SIZE="${ZMP_OV_BLOCK_SIZE:-256}"
+export ZMP_OV_AO_BACKEND="${ZMP_OV_AO_BACKEND:-pyscf}"
 
 export ENE_ARG="--loss_multiplier_ene 1 --if_relative_weight_ene 1"
 export ATOMIC_ARG="--loss_multiplier_atomic 1 --if_relative_weight_atomic 1 --if_atomic ${IF_ATOMIC}"
@@ -144,12 +148,18 @@ train_run() {
 		${ABS_ARG}
 		--if_zmp_response "${IF_ZMP_RESPONSE}"
 		--loss_multiplier_zmp_response "${LOSS_MULTIPLIER_ZMP_RESPONSE}"
+		--if_zmp_ov "${IF_ZMP_OV}"
+		--loss_multiplier_zmp_ov "${LOSS_MULTIPLIER_ZMP_OV}"
+		--zmp_ov_block_size "${ZMP_OV_BLOCK_SIZE}"
+		--zmp_ov_ao_backend "${ZMP_OV_AO_BACKEND}"
 	)
 
 	echo "Training run ${PID_THIS_RUN}"
 	echo "Model: ${MODEL}"
 	echo "Rho input: ${RHO_INPUT}"
 	echo "ZMP response loss: ${IF_ZMP_RESPONSE}, multiplier: ${LOSS_MULTIPLIER_ZMP_RESPONSE}"
+	echo "ZMP OV loss: ${IF_ZMP_OV}, multiplier: ${LOSS_MULTIPLIER_ZMP_OV}, tile size: ${ZMP_OV_BLOCK_SIZE}"
+	echo "ZMP AO backend: ${ZMP_OV_AO_BACKEND}"
 	echo "CUDA_VISIBLE_DEVICES: ${CUDA_VISIBLE_DEVICES}"
 	echo "LR: ${LEARNING_RATE}"
 	echo "Cosine eta_min ratio (--cosine_eta_min): ${COSINE_ETA_MIN_RATIO}"

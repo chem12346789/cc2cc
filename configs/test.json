@@ -1,6 +1,11 @@
 {
   "train": [
-    "molecule0-W4_11"
+    "ADDON-Ge",
+    "ALKBDE10-ca",
+    "RG18-kr",
+    "ADDON-As",
+    "ADDON-Se",
+    "HEAVYSB11-br"
   ],
   "eval": [
     "molecule5-W4_11"
