@@ -1,7 +1,100 @@
 """VV10 energy-density inputs and their fixed-density directional derivatives."""
 
+from hashlib import sha256
+import os
+from pathlib import Path
+import tempfile
+
 import numpy as np
+import pyscf
 from pyscf.dft import numint
+from pyscf.gto.mole import PTR_EXPCUTOFF
+
+
+def load_vv10_input_data(
+    cache_path,
+    mol,
+    coords,
+    weights,
+    dm,
+    *,
+    unrestricted,
+    weight_response=None,
+    grid_owners=None,
+    projection_dms=(),
+    require_cache=False,
+):
+    """Persist density and requested Jacobians together in an atomic NPY sidecar."""
+    projection_dms = tuple(projection_dms)
+    force_size = 3 * mol.natm if weight_response is not None else 0
+    sizes = [len(value) for value in projection_dms]
+    shape = (len(weights), 1 + force_size + sum(sizes))
+    digest = sha256(f"vv10-input-v2:{pyscf.__version__}:{unrestricted}:{mol.cart}".encode())
+    digest.update(repr(numint.NumInt().nlc_coeff("vv10")).encode())
+    # PySCF's raw basis offsets depend on element insertion order, not AO order.
+    basis_data = []
+    for shell in range(mol.nbas):
+        basis_data.extend((
+            (mol.bas_atom(shell), mol.bas_angular(shell), mol.bas_kappa(shell)),
+            mol.bas_exp(shell),
+            mol._libcint_ctr_coeff(shell),
+        ))
+    for value in (
+        mol.atom_coords(), mol._env[PTR_EXPCUTOFF],
+        coords, weights, dm, weight_response, grid_owners, *projection_dms,
+        *basis_data,
+    ):
+        if value is None:
+            digest.update(b"None")
+        else:
+            array = np.ascontiguousarray(value)
+            digest.update(str((array.shape, array.dtype.str)).encode())
+            digest.update(array.tobytes())
+    cache_path = Path(cache_path)
+    path = cache_path.with_name(f"{cache_path.stem}_{digest.hexdigest()}.npy")
+    if path.exists():
+        saved = np.load(path, mmap_mode="c", allow_pickle=False)
+        if saved.shape != shape or saved.dtype != np.float64:
+            raise ValueError(f"{path}: invalid VV10 input/derivative cache.")
+    elif require_cache:
+        raise FileNotFoundError(f"{path}: missing VV10 input/derivative cache.")
+    else:
+        print(f"{cache_path.stem}: evaluating VV10 input and requested derivatives.")
+        density, forces, projections = vv10_input_data(
+            mol, coords, weights, dm, unrestricted=unrestricted,
+            weight_response=weight_response, grid_owners=grid_owners,
+            projection_dms=projection_dms,
+        )
+        saved = np.empty(shape, dtype=np.float64)
+        saved[:, 0] = density
+        if force_size:
+            saved[:, 1:1 + force_size] = forces
+        offset = 1 + force_size
+        for size, response in zip(sizes, projections):
+            saved[:, offset:offset + size] = response
+            offset += size
+        if not np.isfinite(saved).all():
+            raise ValueError(f"{path}: non-finite VV10 input or derivatives.")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                dir=path.parent, suffix=".npy", delete=False
+            ) as handle:
+                temporary_path = handle.name
+                np.save(handle, saved, allow_pickle=False)
+            os.replace(temporary_path, path)
+        finally:
+            if temporary_path is not None and os.path.exists(temporary_path):
+                os.unlink(temporary_path)
+        print(f"Saved VV10 input and requested derivatives to {path}.")
+    forces = saved[:, 1:1 + force_size] if force_size else None
+    projections = []
+    offset = 1 + force_size
+    for size in sizes:
+        projections.append(saved[:, offset:offset + size])
+        offset += size
+    return saved[:, 0], forces, projections
 
 
 def _vv10_density_jvp(rho, coords, weights, drho, dcoords, dweights, pars):

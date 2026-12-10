@@ -1,6 +1,5 @@
 workspace=/home/chenzihao/workspace/cc2cc_test5
 backup=~/workspace/2025.1
-local_grids_dft=/home/dhem/workspace/2025.1/data/grids_dft
 checkpoint_options=(-Pauv --exclude 'trash' --exclude 'backup' --exclude 'saved')
 grids_options=(-Pauv --exclude '/zmp_sidecars/')
 

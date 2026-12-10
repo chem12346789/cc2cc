@@ -53,7 +53,6 @@ export NUMBER_OF_GPU=1
 export LD_PRELOAD="${HOME}/.local/lib/libjemalloc.so${LD_PRELOAD:+:${LD_PRELOAD}}"
 export PYTHONPATH="${HOME}/python${PYTHONPATH:+:${PYTHONPATH}}"
 export LD_LIBRARY_PATH="${HOME}/anaconda3/envs/pyscf-cuda12/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
-export DFT2CC_CUBE_USE=3
 export PYSCF_TMPDIR="${PYSCF_TMPDIR:-${TMPDIR:-${HOME}/tmp}}"
 
 export NUMBER_OF_THREADS="${SLURM_CPUS_PER_TASK:-${NUMBER_OF_THREADS:-16}}"

@@ -329,11 +329,18 @@ class ModelClass:
             device=self.device,
         )
         density_gradients = torch.einsum("cfq,cfqsd->scqd", input_derivative, chain)
+        mo_coefficients = tuple(
+            batch[f"zmp_ov_mo_coeff_s{spin}"]
+            for spin in range(len(density_gradients))
+        )
         if getattr(self.args, "zmp_ov_ao_backend", "pyscf") == "gpu4pyscf":
-            grid = zmp_ov_gpu_grid(grid, self.device)
+            grid = zmp_ov_gpu_grid(
+                grid, self.device, mo_coefficients, tile_size
+            )
+            mo_coefficients = grid.mo_coefficients
         return tuple(
             ZmpOvCorrection.apply(
-                density_gradient, batch[f"zmp_ov_mo_coeff_s{spin}"],
+                density_gradient, mo_coefficients[spin],
                 batch[f"zmp_ov_fock_s{spin}"].shape[1], grid, tile_size,
             )
             for spin, density_gradient in enumerate(density_gradients)

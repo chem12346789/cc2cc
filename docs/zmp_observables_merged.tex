@@ -175,7 +175,8 @@ Cartesian gradients, in (center, feature, cube sample, spin, four components)
 order. The dataset selects the model's feature channels and cube sample
 indices. The chain rule first converts $g_x$ to derivatives in those four
 density components, per spin. PySCF supplies AO values and derivatives in
-bounded tiles. The contraction is accumulated in the AO-by-occupied space
+bounded tiles on the CPU backend. The GPU4PySCF backend calls the native AO
+kernel directly. The contraction is accumulated in the AO-by-occupied space
 before projecting onto virtual orbitals, without forming a dense Jacobian.
 
 \textbf{Backward and memory.} The launcher passes \path{ZMP_OV_BLOCK_SIZE}
@@ -263,11 +264,28 @@ it to the GPU per spin and per tile, then repeats that work in backward.
 
 At 256 centers per tile, the six distinct systems (60 training steps with
 atomic repeats) imply 48,400 AO tile evaluations and roughly 937 GiB of AO
-transfers per epoch. These are counts derived from the saved grid and basis
-dimensions, not a measured epoch total. A larger tile alone does not reduce
-transfer volume. A next step is to reuse fixed AO data across spins and training
-steps, or evaluate it directly on the GPU. A single float64 copy for the six
-systems would need about 28 GiB before model allocations. This optimization
-was not implemented or benchmarked.
+transfers per epoch on the CPU backend. These are counts derived from the saved
+grid and basis dimensions, not a measured epoch total. A larger tile alone
+does not reduce transfer volume. A single float64 copy for the six systems
+would need about 28 GiB before model allocations. This CPU-path bottleneck
+motivated the direct GPU evaluation below.
+
+\subsection*{Direct GPU AO evaluation}
+The opt-in \path{gpu4pyscf} backend now calls
+\path{libgdft.GDFTeval_gto} directly, bypassing the Python AO wrapper. It
+reuses coordinate and AO output buffers across tiles, retains the optimizer's
+sorted basis and device environment, and sorts MO coefficients once per active
+system evaluation. AO values are shared with PyTorch through DLPack. This
+avoids per-tile wrapper allocation and AO reordering; it does not change the
+OV contraction or the CPU default.
+
+On the ADDON-As def2-QZVPPD reference (95 AOs, 27 cube points per center),
+direct AO--MO evaluation for 128 centers averaged 0.222 ms over 30 calls,
+versus 0.681 ms through the GPU4PySCF wrapper, or 3.07x faster in this bounded
+microbenchmark. Direct AO--MO values agreed with the wrapper on full and final
+partial tiles. For both UKS spin blocks, the OV correction and its density
+gradient agreed with the CPU implementation. The direct-kernel parity check
+also passed with GPU4PySCF 1.9.0 and 1.9.3. These checks are bounded validation,
+not a full training run or epoch-level speedup measurement.
 
 \end{document}

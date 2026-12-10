@@ -27,7 +27,6 @@ export PID_THIS_RUN=$$
 
 export PYTHONPATH=~/python:$PYTHONPATH
 export LD_LIBRARY_PATH=~/anaconda3/envs/pyscf/lib:$LD_LIBRARY_PATH
-export DFT2CC_CUBE_USE=3
 export PYSCF_TMPDIR=~/raid/tmp
 
 export NUMBER_OF_THREADS=24

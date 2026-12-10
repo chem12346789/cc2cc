@@ -231,8 +231,11 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   contraction and its adjoint recompute AO values and first derivatives from
   the saved basis and grid without forming or streaming the dense Jacobian.
   `--zmp_ov_ao_backend gpu4pyscf` is an opt-in CUDA backend for both ZMP losses:
-  it evaluates each tile on-device in the reference AO order and shares it
-  with PyTorch via DLPack. The default `pyscf` evaluates AOs on the CPU.
+  it calls `libgdft.GDFTeval_gto` directly with cached basis/environment data,
+  reuses fixed-size coordinate/AO buffers, and shares AO tiles with PyTorch via
+  DLPack. Orbital coefficients are sorted once per active system evaluation to
+  avoid the wrapper's per-tile AO reordering. The default `pyscf` evaluates
+  AOs on the CPU.
   It logs `zmp_ov_abs_error` and `objective_zmp_ov_raw`. VV10-input models are
   not supported because their full-OV input derivatives are not stored.
   The legacy `--zmp_ov_loss` flag remains rejected.
@@ -340,9 +343,17 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
     reconstructed from the saved density when the grid can be reproduced.
     PBE baseline loading is unavailable until PBE data generation is complete;
     both database classes reject `--baseline pbe`.
-    VV10 derivatives are computed on the CPU during loading and couple all
-    grid points, so initialization can be expensive. Compilation is disabled
-    for either force or ZMP-response losses, which require double backward.
+    VV10 derivatives couple all grid points and are computed on the CPU only
+    on cache misses. `helper/chemistry/vv10_input.py` atomically saves the
+    unweighted density, requested nuclear Jacobian, and per-spin projected
+    Jacobians together as float64 columns in `DATA_PATH/vv10_inputs/*.npy`.
+    Content-addressed filenames include the molecule/basis, density, grid,
+    grid response, projection directions, VV10 parameters, PySCF version,
+    and cache schema version, so incompatible requests cannot reuse a cache.
+    Cache hits memory-map the saved columns; source NPZ archives are untouched.
+    The first load still requires the expensive calculation and write access.
+    Compilation is disabled for either force or ZMP-response losses, which
+    require double backward.
 - `reference/test_data_dft.py`: cached DFT reference generation.
 - `helper/chemistry/density_metrics.py`: density comparisons.
 - `helper/workflow/DataRecord.py`: CSV record keeping

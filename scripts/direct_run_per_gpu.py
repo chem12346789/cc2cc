@@ -157,7 +157,8 @@ def run_jobs(
     script: Path, jobs: list[tuple[int, int]], gpus: dict[str, str] | None,
     concurrency: int, cpus: int, log_dir: Path, scratch_dir: Path,
     min_free_memory: float, max_power: float | None, poll_interval: float,
-    *, array_task_count: int | None = None, dataset_name: str | None = None,
+    *, array_task_count: int | None = None,
+    array_task_bounds: tuple[int, int] | None = None, dataset_name: str | None = None,
 ) -> int:
     pending = deque(jobs)
     resources: list[str | None] = list(gpus) if gpus is not None else [None]
@@ -288,6 +289,9 @@ def run_jobs(
                         )
                         if array_task_count is not None:
                             env["SLURM_ARRAY_TASK_COUNT"] = str(array_task_count)
+                        if array_task_bounds is not None:
+                            env["SLURM_ARRAY_TASK_MIN"] = str(array_task_bounds[0])
+                            env["SLURM_ARRAY_TASK_MAX"] = str(array_task_bounds[1])
                         if gpu is not None and gpus is not None:
                             env.update(
                                 FORCE_CUDA_VISIBLE_DEVICES=gpus[gpu],
@@ -343,6 +347,7 @@ def main(argv: list[str] | None = None) -> int:
     if min(task_ids) < 0:
         parser.error("Array task IDs must be non-negative")
     array_task_count = len(task_ids)
+    array_task_bounds = (min(task_ids), max(task_ids))
     concurrency = args.array_concurrency
     if concurrency is None:
         concurrency = submit.parse_array_limit(array)
@@ -479,7 +484,8 @@ def main(argv: list[str] | None = None) -> int:
         status = run_jobs(
             script, jobs, gpus, concurrency, cpus, log_dir, scratch_dir,
             args.min_free_memory, args.max_gpu_power, args.poll_interval,
-            array_task_count=array_task_count, dataset_name=dataset_name,
+            array_task_count=array_task_count, array_task_bounds=array_task_bounds,
+            dataset_name=dataset_name,
         )
     except KeyboardInterrupt:
         print("[STOP] Interrupted; local job process groups terminated.", flush=True)

@@ -7,12 +7,17 @@ import torch
 from pyscf import gto
 
 from cc2cc.utils.DataBase import DataBase, MAX_GRAD_BATCH_SIZE
-from cc2cc.utils.helper.chemistry.vv10_input import vv10_input_data
-from cc2cc.utils.helper.runtime.env_var import CUBE_MIDDLE
+from cc2cc.utils.helper.chemistry.vv10_input import load_vv10_input_data
+from cc2cc.utils.helper.runtime.env_var import CUBE_MIDDLE, DATA_PATH
 
 
 class DataBaseVV10(DataBase):
     """Reuse standard targets and batching with a compact VV10 input."""
+
+    def __init__(self, *args, cache_only=False, require_cache=False, **kwargs):
+        self.cache_only = cache_only
+        self.require_cache = require_cache
+        super().__init__(*args, **kwargs)
 
     def _load_data(self, mol_info, name, data):
         if self.if_zmp_ov and not self.if_eval:
@@ -115,8 +120,9 @@ class DataBaseVV10(DataBase):
                     mol, name, data, dm, unrestricted, grad_key, weight_key,
                     overrides, grad_key in data,
                 )
-            self.print(f"{name}: evaluating VV10 input and requested derivatives.")
-            vv10, force_response, projected_response = vv10_input_data(
+            self.print(f"{name}: loading VV10 input and requested derivatives.")
+            vv10, force_response, projected_response = load_vv10_input_data(
+                DATA_PATH / "vv10_inputs" / f"data_{name}_{dm_key}.npy",
                 mol,
                 data["coords"],
                 data["weights"],
@@ -125,6 +131,7 @@ class DataBaseVV10(DataBase):
                 weight_response=weight_response,
                 grid_owners=owners,
                 projection_dms=projections,
+                require_cache=self.require_cache,
             )
             if vv10_key in data:
                 cached = np.asarray(data[vv10_key], dtype=np.float64).reshape(-1)
@@ -143,6 +150,9 @@ class DataBaseVV10(DataBase):
             vv10 = np.asarray(data[vv10_key], dtype=np.float64).reshape(-1)
         if vv10.size != rho.shape[0]:
             raise ValueError(f"{name}: {vv10_key} and {rho_key} have different grid sizes.")
+
+        if self.cache_only:
+            return mol_info["natm"], {}
 
         features[:, 4, CUBE_MIDDLE, CUBE_MIDDLE, CUBE_MIDDLE] = vv10
         overrides[rho_key] = features

@@ -22,46 +22,136 @@ def zmp_ov_cube_offsets(cube_type):
     return (indices - CUBE_MIDDLE) * EDGE_LEN
 
 
-def zmp_ov_gpu_grid(grid: SimpleNamespace, device: torch.device) -> SimpleNamespace:
-    if device.type != "cuda":
-        raise ValueError("The GPU4PySCF ZMP AO backend requires a CUDA training device.")
+class _Gpu4PySCFAOEvaluator:
+    def __init__(self, grid, device, mo_coefficients, tile_size):
+        import ctypes
 
-    import cupy as cp
-    from cc2cc.utils.GridsGPU import get_cached_gdftopt
-
-    stream = torch.cuda.current_stream(device)
-    with cp.cuda.Device(device.index), cp.cuda.ExternalStream(stream.cuda_stream):
-        return SimpleNamespace(
-            mol=grid.mol,
-            coords=cp.asarray(grid.coords, dtype=cp.float64),
-            offsets=cp.asarray(grid.offsets, dtype=cp.float64),
-            gdftopt=get_cached_gdftopt(grid, grid.mol),
-        )
-
-
-def _ao_coordinates(grid, start, stop):
-    return (grid.coords[start:stop, None, :] + grid.offsets).reshape(-1, 3)
-
-
-def _ao_values(grid, co, start, stop):
-    if hasattr(grid, "gdftopt"):
         import cupy as cp
         from gpu4pyscf.dft import numint as gpu_numint
 
-        # The same stream orders GPU4PySCF's output and PyTorch's zero-copy use.
-        stream = torch.cuda.current_stream(co.device)
-        with cp.cuda.Device(co.device.index), cp.cuda.ExternalStream(stream.cuda_stream):
-            coords = _ao_coordinates(grid, start, stop)
-            ao = torch.from_dlpack(
-                gpu_numint.eval_ao(grid.mol, coords, deriv=1, gdftopt=grid.gdftopt)
-            )
-    else:
-        coords = _ao_coordinates(grid, start, stop)
-        ao = torch.as_tensor(
-            numint.eval_ao(grid.mol, coords, deriv=1),
-            dtype=torch.float64,
-            device=co.device,
+        from cc2cc.utils.GridsGPU import get_cached_gdftopt
+
+        self.device_index = (
+            torch.cuda.current_device() if device.index is None else device.index
         )
+        self.cp = cp
+        stream = torch.cuda.current_stream(device)
+        with cp.cuda.Device(self.device_index), cp.cuda.ExternalStream(
+            stream.cuda_stream
+        ):
+            self.gdftopt = get_cached_gdftopt(grid, grid.mol)
+            self.sorted_mol = self.gdftopt._sorted_mol
+            self.centers = cp.asarray(grid.coords, dtype=cp.float64)
+            self.offsets = cp.asarray(grid.offsets, dtype=cp.float64)
+            self.shls_idx = cp.arange(self.sorted_mol.nbas, dtype=cp.int32)
+            self.ao_loc = cp.asarray(
+                self.sorted_mol.ao_loc_nr(), dtype=cp.int32
+            )
+            self.ctr_offsets = self.gdftopt.l_ctr_offsets
+            self.nctr = self.ctr_offsets.size - 1
+            self.kernel = gpu_numint.libgdft.GDFTeval_gto
+            self.basis_transform = cp.asarray(self.gdftopt.coeff)
+            self.mo_coefficients = tuple(
+                torch.from_dlpack(
+                    self.basis_transform
+                    @ cp.from_dlpack(torch.utils.dlpack.to_dlpack(coeff))
+                )
+                for coeff in mo_coefficients
+            )
+
+            self.ncenters_per_tile = min(tile_size, len(grid.coords))
+            self.ncube = len(grid.offsets)
+            self.ngrids = self.ncenters_per_tile * self.ncube
+            self.coords = cp.empty(3 * self.ngrids, dtype=cp.float64)
+            self.ao = cp.empty(
+                (4, self.sorted_mol.nao, self.ngrids), dtype=cp.float64
+            )
+
+        self._ctypes = ctypes
+        self._deriv = ctypes.c_int(1)
+        self._cart = ctypes.c_int(self.sorted_mol.cart)
+        self._ngrid_arg = ctypes.c_int(self.ngrids)
+        self._nao_arg = ctypes.c_int(self.sorted_mol.nao)
+        self._nctr_arg = ctypes.c_int(self.nctr)
+        self._output_ptr = ctypes.cast(self.ao.data.ptr, ctypes.c_void_p)
+        self._coords_ptr = ctypes.cast(self.coords.data.ptr, ctypes.c_void_p)
+        self._shls_ptr = ctypes.cast(self.shls_idx.data.ptr, ctypes.c_void_p)
+        self._ao_loc_ptr = ctypes.cast(self.ao_loc.data.ptr, ctypes.c_void_p)
+        self._ctr_offsets_ptr = self.ctr_offsets.ctypes.data_as(
+            ctypes.c_void_p
+        )
+        self._bas_ptr = self.sorted_mol._bas.ctypes.data_as(ctypes.c_void_p)
+        self._envs_cache = self.gdftopt.envs_cache
+        self._envs_ptr = ctypes.byref(self._envs_cache)
+
+    def evaluate(self, co, start, stop):
+        cp = self.cp
+        ctypes = self._ctypes
+        ncenters = stop - start
+        npoints = ncenters * self.ncube
+        stream = torch.cuda.current_stream(co.device)
+        with cp.cuda.Device(self.device_index), cp.cuda.ExternalStream(
+            stream.cuda_stream
+        ):
+            for axis in range(3):
+                plane = self.coords[
+                    axis * self.ngrids : (axis + 1) * self.ngrids
+                ]
+                active = plane[:npoints].reshape(ncenters, self.ncube)
+                cp.add(
+                    self.centers[start:stop, axis, None],
+                    self.offsets[None, :, axis],
+                    out=active,
+                )
+                if ncenters < self.ncenters_per_tile:
+                    cp.copyto(plane[npoints:], active[-1, -1])
+
+            err = self.kernel(
+                ctypes.cast(cp.cuda.get_current_stream().ptr, ctypes.c_void_p),
+                self._output_ptr,
+                self._deriv,
+                self._cart,
+                self._coords_ptr,
+                self._ngrid_arg,
+                self._shls_ptr,
+                self._ao_loc_ptr,
+                self._nao_arg,
+                self._ctr_offsets_ptr,
+                self._nctr_arg,
+                self._ctr_offsets_ptr,
+                self._bas_ptr,
+                self._envs_ptr,
+            )
+            if err != 0:
+                raise RuntimeError(f"CUDA error evaluating AO values (code {err}).")
+
+            ao = torch.from_dlpack(self.ao.transpose(0, 2, 1))
+            ao = ao[:, :npoints]
+        return ao, ao @ co
+
+
+def zmp_ov_gpu_grid(
+    grid: SimpleNamespace,
+    device: torch.device,
+    mo_coefficients,
+    tile_size: int,
+) -> _Gpu4PySCFAOEvaluator:
+    if device.type != "cuda":
+        raise ValueError("The GPU4PySCF ZMP AO backend requires a CUDA training device.")
+    return _Gpu4PySCFAOEvaluator(grid, device, mo_coefficients, tile_size)
+
+
+def _ao_values(grid, co, start, stop):
+    if isinstance(grid, _Gpu4PySCFAOEvaluator):
+        return grid.evaluate(co, start, stop)
+    coords = (
+        grid.coords[start:stop, None, :] + grid.offsets
+    ).reshape(-1, 3)
+    ao = torch.as_tensor(
+        numint.eval_ao(grid.mol, coords, deriv=1),
+        dtype=torch.float64,
+        device=co.device,
+    )
     return ao, ao @ co
 
 

@@ -315,8 +315,11 @@ as needed. Evaluation systems do not require chains.
 
 With CUDA and GPU4PySCF installed, add `ZMP_OV_AO_BACKEND=gpu4pyscf` (or pass
 `--zmp_ov_ao_backend gpu4pyscf` directly to `train.py`) to evaluate AO tiles
-on the GPU for both ZMP losses, including backward. The default is CPU
-PySCF. This option does not change the compact sidecars or loss definitions.
+on the GPU for both ZMP losses, including backward. It calls
+`libgdft.GDFTeval_gto` directly and reuses its coordinate and AO buffers; the
+sorted orbital coefficients are prepared once per active system evaluation.
+The default is CPU PySCF. This option does not change the compact sidecars or
+loss definitions.
 
 Match `DFT2CC_EDGE_SIZE` and `DFT2CC_EDGE_LEN` to the source dataset, and select the
 matching generation config when checking. Rebuilding can require substantial
@@ -345,6 +348,43 @@ fields. Evaluation omits post-DFT gradients.
 The `"_zmp"` suffix remains a post-DFT correction at the fixed ZMP density,
 including `grad_post_vv10_zmp`; it does not run SCF-VV10 or finite differences.
 The explicit post-DFT helper remains available for separate comparisons.
+
+VV10-input models cache newly evaluated input values and requested nuclear or
+projected-response derivatives in `DATA_PATH/vv10_inputs/*.npy` on first load.
+Subsequent loads reuse them without repeating the nonlocal calculation.
+Cache filenames fingerprint the molecule/basis, density, grid, derivative
+directions, VV10 parameters, and PySCF version; changed inputs get a new cache.
+The filename does not depend on PySCF's internal basis table order, so local
+workers and training can reuse each other's caches. Older `v1` keys are not
+reused.
+The source NPZ archives are unchanged. The cache directory must be writable on
+a cache miss; the first load can still be expensive.
+
+Precompute the same caches before training with the local CPU array runner.
+From the repository root:
+
+```bash
+GEN_CONFIG=mol1_add.json python scripts/direct_run_per_gpu.py \
+  --script gen_data/gen_vv10_inputs_direct.bash --cpu --array-concurrency 1
+```
+
+The runner launches the Bash script in the background by default and links
+its per-task logs. Use `--foreground` to stay attached or `--dry-run` to preview
+the plan. Array overrides must be contiguous and start at zero (e.g. `--array 0-2`).
+To submit to Slurm instead:
+
+```bash
+GEN_CONFIG=mol1_add.json sbatch scripts/gen_data/gen_vv10_inputs_direct.bash
+```
+
+Match `RHO_INPUT`, `IF_GRAD`, `IF_ZMP_RESPONSE`, and the grid settings to
+training. For ZMP response, build the compact ZMP sidecars first. To process
+just one molecule or check the result without writing:
+
+```bash
+bash scripts/gen_data/gen_vv10_inputs_direct.bash --molecules ADDON-Ge
+bash scripts/gen_data/gen_vv10_inputs_direct.bash --molecules ADDON-Ge --check
+```
 
 ### PBE baseline supplements
 

@@ -32,7 +32,6 @@ export PID_THIS_RUN=$$
 export PYSCF_MAX_MEMORY=64000
 export PYTHONPATH=~/python:$PYTHONPATH
 export LD_LIBRARY_PATH=~/anaconda3/envs/pyscf/lib:$LD_LIBRARY_PATH
-export DFT2CC_CUBE_USE=3
 export PYSCF_TMPDIR=~/raid/tmp
 
 

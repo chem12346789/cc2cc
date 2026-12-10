@@ -72,7 +72,6 @@ export OPENBLAS_NUM_THREADS=${NUMBER_OF_THREADS}
 
 export PYTHONPATH=$HOME/python:$PYTHONPATH
 export LD_LIBRARY_PATH=$HOME/anaconda3/envs/pyscf-cuda12/lib:$LD_LIBRARY_PATH
-export PYTHON_PATH=$HOME/anaconda3/envs/pyscf-cuda12/bin/python
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 export TMPDIR=$HOME/tmp
 export TORCHRUN_PATH="$HOME/anaconda3/envs/pyscf-cuda12/bin/torchrun \

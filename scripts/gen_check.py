@@ -20,6 +20,8 @@ gradients from cached training references with finite differences using
 gen_data.py --check_post_vv10_gradient.
 Optional ZMP checks validate requested constraint fields and sidecar shapes.
 Sidecars may be in zmp_sidecars/ or at their legacy recorded paths.
+Use scripts/gen_data/gen_vv10_inputs_direct.bash --molecules NAME --check with
+matching training options to verify the expected VV10-input sidecar exists.
 ZMP generation returns the previous stage without claiming convergence when
 both density difference and I-value exceed their respective best values.
 The returned density is checked against the ZMP density-error criteria;
@@ -121,28 +123,21 @@ def check_zmp_constraints(path, *, response=False, ov=False):
 def calculate_errors(path, *, evaluate=False):
     """Return generated energy/grid consistency errors in kcal/mol."""
     energy_keys = (
-        "e_cc", "e_dft", "e_hf", "e_zmp", "energy_train",
-        "e_scf_vv10", "e_post_vv10",
+        "e_cc", "e_dft", "e_hf", "energy_train", "e_scf_vv10", "e_post_vv10",
     )
-    grid_keys = (
-        "weights", "tol_delta_grids", "tol_delta_zmp_grids",
-        "exc_cc_grids", "hatree_cc_grids", "kin_cc_grids", "kinl_cc_grids",
-        "nuc_cc_grids", "ecp_cc_grids",
-        "exc_k_hf_grids", "hatree_hf_grids", "kin_hf_grids",
-        "nuc_hf_grids", "ecp_hf_grids",
-        "exc_dft_grids", "exc_k_dft_grids", "hatree_dft_grids",
-        "kinl_dft_grids", "nuc_dft_grids", "ecp_dft_grids",
-        "exc_scf_vv10_grid", "exc_post_vv10_grid",
-        "grid_weight_response", "grid_weight_response_zmp",
-    )
+    grid_keys = ("weights", "exc_scf_vv10_grid", "exc_post_vv10_grid")
     response_keys = ("grid_weight_response", "grid_weight_response_zmp")
-    if evaluate:
-        energy_keys = ("e_cc", "e_dft", "e_hf", "energy_train")
-        energy_keys += ("e_scf_vv10", "e_post_vv10")
-        grid_keys = ("weights", "exc_scf_vv10_grid", "exc_post_vv10_grid")
-    else:
-        energy_keys += ("e_post_vv10_zmp",)
+    if not evaluate:
+        energy_keys += ("e_zmp", "e_post_vv10_zmp")
         grid_keys += (
+            "tol_delta_grids", "tol_delta_zmp_grids",
+            "exc_cc_grids", "hatree_cc_grids", "kin_cc_grids", "kinl_cc_grids",
+            "nuc_cc_grids", "ecp_cc_grids",
+            "exc_k_hf_grids", "hatree_hf_grids", "kin_hf_grids",
+            "nuc_hf_grids", "ecp_hf_grids",
+            "exc_dft_grids", "exc_k_dft_grids", "hatree_dft_grids",
+            "kinl_dft_grids", "nuc_dft_grids", "ecp_dft_grids",
+            *response_keys,
             "exc_scf_vv10_grids", "exc_k_scf_vv10_grids",
             "hatree_scf_vv10_grids", "kin_scf_vv10_grids",
             "kinl_scf_vv10_grids", "nuc_scf_vv10_grids",
@@ -206,7 +201,6 @@ def calculate_errors(path, *, evaluate=False):
                     raise ValueError(f"{path}: {label} is non-finite: {value}")
                 results[label] = value
             return results
-        weights = data["weights"]
         e_cc = data["e_cc"]
         e_dft = data["e_dft"]
         e_hf = data["e_hf"]

@@ -12,8 +12,8 @@ case "${host}" in
 esac
 
 # Archive selection
-export GEN_CONFIG="gen_mol1.json"
-# export GEN_CONFIG="gen_mol1_error.json"
+# export GEN_CONFIG="gen_mol1.json"
+export GEN_CONFIG="gen_mol1_error.json"
 # export GEN_CONFIG="gen_s66_51_59_60.json"
 
 # export DATASET="dft-fitset-def2_new_ref"
@@ -32,7 +32,6 @@ export PID_THIS_RUN=$$
 export LD_PRELOAD=~/.local/lib/libjemalloc.so:$LD_PRELOAD
 export PYTHONPATH=~/python:$PYTHONPATH
 export LD_LIBRARY_PATH=~/anaconda3/envs/pyscf/lib:$LD_LIBRARY_PATH
-export DFT2CC_CUBE_USE=3
 export PYSCF_TMPDIR="${PYSCF_TMPDIR:-${HOME}/raid/tmp}"
 
 # Resource limits
