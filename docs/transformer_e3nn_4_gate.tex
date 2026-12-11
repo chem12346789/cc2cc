@@ -1,0 +1,205 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=20mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,shapes.geometric,calc}
+
+\definecolor{ccaccent}{HTML}{147A75}
+\definecolor{ccsoft}{HTML}{EBF5F4}
+\definecolor{ccwarn}{HTML}{B45309}
+\definecolor{ccwarnsoft}{HTML}{FEF3C7}
+\definecolor{ccblue}{HTML}{1D4ED8}
+\definecolor{ccbluesoft}{HTML}{EFF6FF}
+\definecolor{ccgray}{HTML}{4B5563}
+\definecolor{cclight}{HTML}{F3F4F6}
+
+\hypersetup{
+  colorlinks=true,linkcolor=ccaccent,urlcolor=ccaccent,
+  pdftitle={Decoupled Signed Gating in transformer+dense_mix_e3nn_4_gate},
+  pdfauthor={cc2cc documentation},
+  pdfsubject={Model architecture change from 6-way softmax to decoupled signed gating}
+}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt plus 1pt}
+\raggedbottom
+
+\begin{document}
+
+{\color{ccaccent}\bfseries CC2CC / ARCHITECTURE NOTE \hfill 11 DECEMBER 2026}\par
+\vspace{0.5em}
+{\LARGE\bfseries Decoupled signed gating in \texttt{e3nn\_4\_gate}\par}
+\vspace{0.3em}
+{\large Replacing the 6-way softmax head of \texttt{transformer+dense\_mix\_e3nn\_4\_correct} with spatially varying signed DFT gates and an independent neural blend\par}
+\vspace{0.4em}
+
+This note documents the new model
+\path{cc2cc/utils/model/transformer+dense_mix_e3nn_4_gate.py}.
+Its 4-channel \texttt{E3nn} + \texttt{Transformer} + \texttt{DenseNet} backbone matches
+\path{transformer+dense_mix_e3nn_4_correct.py}; only the final expert-mixing
+head is replaced.
+
+\section{Shared 4-channel backbone (unchanged)}
+
+For each grid batch of size $B$, the model receives a $3\times 3\times 3$ cube
+($K = \texttt{EDGE\_SIZE}^3 = 27$, center index $m = 13$) of four local
+exchange--correlation energy densities (\texttt{GridsGPU.py}, lines 234--248):
+\begin{equation}
+  x \in \mathbb{R}^{B \times 4 \times 27}, \qquad
+  c = x[:, :, m]
+    = \bigl(\varepsilon_{\mathrm{LDA},x}\rho,\;
+            \varepsilon_{\mathrm{VWN3},c}\rho,\;
+            \varepsilon_{\mathrm{B88},x}\rho,\;
+            \varepsilon_{\mathrm{LYP},c}\rho\bigr) \in \mathbb{R}^{B \times 4}.
+\end{equation}
+All four raw channels $c_k$ are strictly negative and decay as $\mathcal{O}(\rho^{4/3})$
+in vacuum tails. Four spacing-normalized $l_{\max}=0$ \texttt{E3nn} layers map the
+permuted cube $x_{\mathrm{in}} \in \mathbb{R}^{B\times 27\times 4}$ into
+rotationally invariant scalar cube features $x_{\mathrm{cube}} \in \mathbb{R}^{B\times 4\times 27}$,
+flattened to $h_{\mathrm{flat}} \in \mathbb{R}^{B\times 108}$. Two zero-bias
+\texttt{GELU} neural branches produce scalar energy-density corrections:
+\begin{equation}
+  y_{\mathrm{cube}} = \mathrm{DenseNet}\!\bigl(\mathrm{Transformer}(x_{\mathrm{cube}})\bigr) \in \mathbb{R}^{B\times 1},
+  \qquad
+  y_{\mathrm{center}} = \mathrm{DenseNet}_{\mathrm{center}}(c) \in \mathbb{R}^{B\times 1}.
+\end{equation}
+
+\section{Mixing head: before vs.\ after}
+
+\begin{center}
+\begin{tikzpicture}[
+  scale=0.90, transform shape,
+  font=\footnotesize,
+  box/.style={draw=ccgray,rounded corners=3pt,fill=cclight,minimum height=6.5mm,inner sep=4pt,align=center},
+  acc/.style={draw=ccaccent,thick,rounded corners=3pt,fill=ccsoft,minimum height=6.5mm,inner sep=4pt,align=center},
+  warn/.style={draw=ccwarn,thick,rounded corners=3pt,fill=ccwarnsoft,minimum height=6.5mm,inner sep=4pt,align=center},
+  blueb/.style={draw=ccblue,thick,rounded corners=3pt,fill=ccbluesoft,minimum height=6.5mm,inner sep=4pt,align=center},
+  arr/.style={-{Stealth[length=2mm]},semithick,draw=ccgray},
+  accarr/.style={-{Stealth[length=2mm]},semithick,draw=ccaccent},
+  bluearr/.style={-{Stealth[length=2mm]},semithick,draw=ccblue}
+]
+  % Left panel: Original softmax head
+  \node[font=\small\bfseries,ccwarn] at (-0.2, 3.35) {(a) Original: \texttt{...\_4\_correct} (6-way softmax)};
+  \node[box,minimum width=24mm] (hL) at (-0.2, 2.55) {$h_{\mathrm{flat}} \in \mathbb{R}^{108}$};
+  \node[warn,minimum width=36mm] (smL) at (-0.2, 1.45) {\texttt{Linear(108$\to$6)} + $\mathrm{softmax}$\\$w \in [0,1]^6,\;\sum w_j = 1$};
+  \node[box,minimum width=18mm] (ycL) at (-2.3, 0.25) {$y_{\mathrm{cube}}$};
+  \node[box,minimum width=18mm] (ymL) at (-0.2, 0.25) {$y_{\mathrm{center}}$};
+  \node[box,minimum width=20mm] (rawL) at (1.95, 0.25) {$c_0,c_1,c_2,c_3$};
+  \node[warn,minimum width=44mm] (outL) at (-0.2, -0.95) {$\hat{y}_{\mathrm{correct}} = \sum_{j=1}^{6} w_j e_j$\\{\scriptsize (non-negative, competing weights)}};
+
+  \draw[arr] (hL) -- (smL);
+  \draw[arr] (smL.south) -- ++(0,-0.2) -| (ycL.north);
+  \draw[arr] (smL.south) -- (ymL.north);
+  \draw[arr] (smL.south) -- ++(0,-0.2) -| (rawL.north);
+  \draw[arr] (ycL.south) -- ++(0,-0.2) -| ([xshift=-12mm]outL.north);
+  \draw[arr] (ymL.south) -- (outL.north);
+  \draw[arr] (rawL.south) -- ++(0,-0.2) -| ([xshift=12mm]outL.north);
+
+  % Divider
+  \draw[dashed,ccgray!50] (3.8, -1.5) -- (3.8, 3.6);
+
+  % Right panel: New decoupled gate head
+  \node[font=\small\bfseries,ccaccent] at (8.9, 3.35) {(b) New: \texttt{...\_4\_gate} (decoupled gates)};
+  \node[box,minimum width=24mm] (hR) at (8.9, 2.55) {$h_{\mathrm{flat}} \in \mathbb{R}^{108}$};
+
+  \node[blueb,minimum width=31mm] (ngR) at (6.7, 1.45) {\texttt{Linear(108$\to$1)} + $\sigma$\\$\alpha \in (0,1)$};
+  \node[acc,minimum width=34mm] (rgR) at (11.15, 1.45) {\texttt{Linear(108$\to$4)} + $\tanh \cdot s$\\$g \in (-|s|,|s|)^4$};
+
+  \node[blueb,minimum width=34mm] (nbR) at (6.7, 0.25) {$y_{\mathrm{neural}} = \alpha\, y_{\mathrm{cube}} + (1\!-\!\alpha)\, y_{\mathrm{center}}$};
+  \node[acc,minimum width=34mm] (rbR) at (11.15, 0.25) {$y_{\mathrm{raw}} = \sum_{k=0}^{3} g_k c_k$};
+
+  \node[acc,minimum width=48mm] (outR) at (8.9, -0.95) {$\hat{y}_{\mathrm{gate}} = y_{\mathrm{neural}} + y_{\mathrm{raw}}$\\{\scriptsize (signed raw weights, no zero-sum competition)}};
+
+  \draw[bluearr] (hR.south) -- ++(0,-0.18) -| (ngR.north);
+  \draw[accarr]  (hR.south) -- ++(0,-0.18) -| (rgR.north);
+  \draw[bluearr] (ngR) -- (nbR);
+  \draw[accarr]  (rgR) -- (rbR);
+  \draw[bluearr] (nbR.south) -- ++(0,-0.2) -| ([xshift=-12mm]outR.north);
+  \draw[accarr]  (rbR.south) -- ++(0,-0.2) -| ([xshift=12mm]outR.north);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Exact equations}
+
+\textbf{Original (\texttt{...\_4\_correct}).}
+A single linear layer feeds a 6-way softmax over the concatenated expert vector
+$e = (y_{\mathrm{cube}}, y_{\mathrm{center}}, c_0, c_1, c_2, c_3) \in \mathbb{R}^{B\times 6}$:
+\begin{equation}
+  w = \mathrm{softmax}(W_{\mathrm{mix}} h_{\mathrm{flat}} + b_{\mathrm{mix}}) \in [0, 1]^6,
+  \qquad
+  \hat{y}_{\mathrm{correct}} = \sum_{j=1}^{6} w_j e_j.
+\end{equation}
+
+\textbf{Scaled variant (\texttt{...\_4\_scaled}).}
+Introduces a single global learnable vector $s_{\mathrm{center}} \in \mathbb{R}^4$
+(initialized to $\mathbf{1}$) multiplying $c^{\mathrm{sc}} = s_{\mathrm{center}} \odot c$
+before both $\mathrm{DenseNet}_{\mathrm{center}}(c^{\mathrm{sc}})$ and the raw experts,
+while retaining the exact same competing 6-way softmax.
+
+\textbf{New decoupled gate (\texttt{...\_4\_gate}).}
+Replaces \texttt{mixing\_weight} with two independent heads from $h_{\mathrm{flat}}$:
+\begin{align}
+  g &= s \odot \tanh(W_{\mathrm{raw}} h_{\mathrm{flat}} + b_{\mathrm{raw}}) \in \mathbb{R}^{B\times 4},
+  & W_{\mathrm{raw}} &\in \mathbb{R}^{4\times 108},\; b_{\mathrm{raw}} \leftarrow \mathbf{0},\; s \leftarrow \mathbf{1}_4, \\
+  \alpha &= \sigma(W_{\mathrm{neu}} h_{\mathrm{flat}} + b_{\mathrm{neu}}) \in (0, 1)^{B\times 1},
+  & W_{\mathrm{neu}} &\in \mathbb{R}^{1\times 108},\; b_{\mathrm{neu}} \leftarrow 0, \\
+  \hat{y}_{\mathrm{gate}} &= \alpha\, y_{\mathrm{cube}} + (1 - \alpha)\, y_{\mathrm{center}}
+    + \sum_{k=0}^{3} g_k c_k.
+\end{align}
+
+\section{Why this gating head addresses the softmax limitations}
+
+\begin{enumerate}\setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+  \item \textbf{Spatially varying signed DFT corrections.}
+    The residual target $\Delta e = e_{\mathrm{CC}} - e_{\mathrm{B3LYP}} - e_{\mathrm{VV10}}$
+    changes sign across space (positive on atoms and specific regions, negative elsewhere),
+    whereas all four raw DFT channels $c_k < 0$. Under softmax, $w_{2+k} \ge 0$ prevents
+    the raw channels from ever subtracting DFT energy density; \texttt{\_scaled} allows a
+    sign flip via $s_{\mathrm{center}}$, but locks each channel to a single global sign
+    across core, bond, and tail regions while also rescaling $\mathrm{DenseNet}_{\mathrm{center}}$
+    inputs. With $g = s \odot \tanh(\cdot)$, each channel can smoothly add or subtract
+    energy density depending on the local 3D density environment $h_{\mathrm{flat}}$.
+  \item \textbf{No zero-sum competition with the neural branches.}
+    Under softmax, increasing weight on any raw DFT channel steals weight from
+    $y_{\mathrm{cube}}$ and $y_{\mathrm{center}}$. Decoupling keeps the total neural
+    weight fixed at $\alpha + (1-\alpha) = 1$ while letting the raw DFT residual
+    $\sum_k g_k c_k$ adjust independently.
+  \item \textbf{Zero-biased initialization and vacuum/symmetry preservation.}
+    Initializing $b_{\mathrm{raw}} = \mathbf{0}$ and $b_{\mathrm{neu}} = 0$ gives
+    $g(\mathbf{0}) = \mathbf{0}$ and $\alpha(\mathbf{0}) = 0.5$ at step 0, avoiding the
+    initial negative bias of summing four negative DFT channels with weight $1/6$ each.
+    Because all backbone layers have zero bias and $\mathrm{GELU}(0) = 0$, the exact
+    vacuum limit $\hat{y}_{\mathrm{gate}}(\mathbf{0}) = 0$ holds identically. Because
+    $h_{\mathrm{flat}}$ consists of $l_{\max}=0$ \texttt{E3nn} scalars, both $g$ and
+    $\alpha$ are strictly $E(3)$-invariant, and $\tanh$/$\sigma$ remain $C^\infty$ for
+    SCF potentials $v_{\mathrm{xc}}$ and double-backward force/response training.
+\end{enumerate}
+
+\section{Comparison and verification summary}
+
+\begin{center}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Property & \texttt{...\_4\_correct} & \texttt{...\_4\_scaled} & \texttt{...\_4\_gate} (new) \\
+\midrule
+Total parameters (\texttt{float64}) & 106,468 & 106,472 & 106,363 ($-105$) \\
+Raw DFT channel weights & $w_k \in [0, 1]$ & $s_k w_k$ (1 global sign) & $s_k \tanh(\cdot)$ (signed, spatial) \\
+Competes with $y_{\mathrm{cube}}, y_{\mathrm{center}}$ & Yes ($\sum w_j = 1$) & Yes ($\sum w_j = 1$) & No ($\alpha + (1\!-\!\alpha) = 1$) \\
+Couples scale into $\mathrm{DenseNet}_{\mathrm{center}}$ & No & Yes & No \\
+Exact vacuum limit $\hat{y}(\mathbf{0}) = 0$ & Yes & Yes & Yes \\
+$E(3)$-invariant \& native GPU SCF & Yes & Yes & Yes \\
+Double-backward \& DDP-safe & Yes & Yes & Yes \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Checks passed (\texttt{pyscf-cuda12} CPU \texttt{float64}):}
+\texttt{py\_compile} syntax check; all 106,363 parameters verified as explicit
+\texttt{torch.float64} on \texttt{cpu}; forward shape $(8, 4, 27) \to (8, 1)$;
+exact zero-density check $\hat{y}(\mathbf{0}) = 0$; second-order autograd
+(\texttt{create\_graph=True}) with non-\texttt{None} gradients on every parameter
+(DDP-safe). Training and GPU SCF benchmarks have not yet been run.
+
+\end{document}
