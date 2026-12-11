@@ -36,8 +36,11 @@ def release_memory(device) -> None:
 def build_record_path(args) -> Path:
     model_load = args.load
     test_mode = getattr(args, "test_mode", "scf")
+    baseline = getattr(args, "baseline", None)
     if test_mode != "scf":
         model_load = f"{model_load}-{test_mode}"
+    elif baseline and baseline.endswith("-vv10"):
+        model_load = f"{model_load}-vv10"
     if "gmtkn-diet" in args.dataset.lower():
         base = f"ccdft_{args.basis}_{model_load}_gmtkn-def2"
     else:

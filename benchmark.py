@@ -5,16 +5,75 @@ Other parameter are from the argparse.
 
 import argparse
 
+import numpy as np
+import pyscf.dft
+import pyscf.scf.hf
+
 from cc2cc.utils.helper.runtime.computer_info import print_computer_info
+from cc2cc.utils.helper.runtime.env_var import DATA_TEST_PATH
 from cc2cc.utils.helper.workflow.DataRecord import DataRecord
 from cc2cc.utils.mol import gen_mole
 from cc2cc.utils.parser import add_args, str2bool
 from cc2cc.utils.reference.test_data_dft import TestDataDFT
 from cc2cc.utils.helper.workflow.run_helpers import (
     build_record_path,
+    load_post_scf_density,
+    load_post_scf_vv10,
     release_memory,
     should_skip,
 )
+
+
+def _benchmark_post_vv10(
+    mol,
+    name: str,
+    xc_code: str,
+    *,
+    grid_level: int,
+    use_gpu: bool,
+    unrestricted: bool,
+) -> dict[str, float]:
+    xc = xc_code.lower()
+    if xc not in ("b3lyp", "pbe"):
+        raise ValueError(f"Unsupported post-vv10 functional: {xc_code}")
+    dm1 = load_post_scf_density(
+        mol,
+        name,
+        f"post-{xc}-nl",
+        unrestricted=unrestricted,
+        grid_level=grid_level,
+        use_gpu=use_gpu,
+    )
+    with np.load(DATA_TEST_PATH / f"{name}_dft.npz", allow_pickle=True) as cached:
+        e_dft = float(cached[f"e_dft-{xc}"])
+
+    scf_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
+    mf = scf_class(mol)
+    if use_gpu:
+        import cupy as cp
+
+        mf = mf.to_gpu()
+        dm_eval = cp.asarray(dm1)
+    else:
+        dm_eval = dm1
+    mf = mf.density_fit()
+    mf.xc = xc
+    mf.nlc = "vv10"
+    mf.grids.level = grid_level
+    mf.verbose = 4
+    mf.initialize_grids(mol, dm_eval)
+    enlc = load_post_scf_vv10(mf, name, dm_eval, unrestricted=unrestricted)
+    dipole = pyscf.scf.hf.dip_moment(mol=mol, dm=dm1, unit="A.U.")
+    return {
+        f"{xc}_ene": e_dft,
+        "post_scf_vv10_correction": enlc,
+        f"{xc}-post-vv10_ene": e_dft + enlc,
+        "scf_ene": e_dft,
+        "post_scf_vv10_ene": e_dft + enlc,
+        f"{xc}_dipole_x": float(dipole[0]),
+        f"{xc}_dipole_y": float(dipole[1]),
+        f"{xc}_dipole_z": float(dipole[2]),
+    }
 
 
 def _benchmark_dft(
@@ -24,11 +83,26 @@ def _benchmark_dft(
     benchmark_method,
     benchmark_disp,
     use_gpu: bool,
+    *,
+    grid_level: int,
+    unrestricted: bool,
 ) -> None:
     record = {"name": name}
     for xc_code, disp in zip(benchmark_method, benchmark_disp):
         if disp in ("", "None", "none", "null", "Null"):
             disp = None
+        if disp is not None and disp.lower() == "post-vv10":
+            record.update(
+                _benchmark_post_vv10(
+                    mol,
+                    name,
+                    xc_code,
+                    grid_level=grid_level,
+                    use_gpu=use_gpu,
+                    unrestricted=unrestricted,
+                )
+            )
+            continue
         test_data = TestDataDFT(
             mol,
             name,
@@ -156,7 +230,9 @@ def main():
                 data_record,
                 args.benchmark_method,
                 args.benchmark_disp,
-                use_gpu=args.device == "cuda",
+                use_gpu=args.device == "cuda" and not args.cpu,
+                grid_level=args.grid_level,
+                unrestricted=mol.spin != 0,
             )
         finally:
             del mol

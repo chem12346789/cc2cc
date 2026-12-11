@@ -7,6 +7,7 @@ import os
 import pandas as pd
 import numpy as np
 
+from cc2cc.utils.helper.runtime.env_var import DATA_TEST_PATH
 from cc2cc.utils.helper.units import AU2KCALMOL
 
 DIET_DATASETS = {"gmtkn-diet30-def2", "gmtkn-diet100-def2"}
@@ -275,6 +276,61 @@ class Collect_info:
             missing = np.unique(reference_names[correction.isna()].to_numpy())
             print(f"Warning: Missing D3BJ references for {missing.tolist()}")
         self.data["scf_d3bj_ene"] = self.data["scf_ene"] + correction.to_numpy()
+
+    def _load_post_scf_vv10_corrections(self):
+        correction_by_name = {}
+        ref_dir = Path("validate") / f"{self.basis}_b3lyp-post-vv10" / "-1"
+        ref_files = sorted(ref_dir.glob("ccdft_*_molecule_*.csv")) if ref_dir.is_dir() else []
+        agg_ref = Path(os.environ.get("VALIDATE_DIR", "validate_hkqai")) / (
+            f"ccdft_{self.basis}_b3lyp-post-vv10_-1_gmtkn-def2.csv"
+        )
+        if agg_ref.exists():
+            ref_files.append(agg_ref)
+        for path in ref_files:
+            ref_df = pd.read_csv(path)
+            if "name" not in ref_df.columns:
+                continue
+            if "post_scf_vv10_correction" in ref_df.columns:
+                values = ref_df["post_scf_vv10_correction"]
+            elif {"b3lyp-post-vv10_ene", "b3lyp_ene"}.issubset(ref_df.columns):
+                values = ref_df["b3lyp-post-vv10_ene"] - ref_df["b3lyp_ene"]
+            else:
+                continue
+            correction_by_name.update(zip(ref_df["name"], values))
+        return correction_by_name
+
+    def add_post_scf_vv10_correction(self):
+        if self.energy_column != "post_scf_vv10_ene" or self.data.empty:
+            return
+        if (
+            "post_scf_vv10_ene" in self.data.columns
+            and not self.data["post_scf_vv10_ene"].isna().any()
+        ):
+            return
+        if "name" not in self.data.columns or "scf_ene" not in self.data.columns:
+            return
+
+        correction_by_name = self._load_post_scf_vv10_corrections()
+        corrections = []
+        missing = []
+        for name in self.data["name"]:
+            corr = correction_by_name.get(name)
+            if corr is None or pd.isna(corr):
+                cache_path = DATA_TEST_PATH / f"{name}_dft.npz"
+                if cache_path.exists():
+                    with np.load(cache_path, allow_pickle=True) as cached:
+                        if "enlc_post_vv10" in cached:
+                            corr = float(cached["enlc_post_vv10"])
+            if corr is None or pd.isna(corr):
+                missing.append(name)
+                corrections.append(np.nan)
+            else:
+                corrections.append(float(corr))
+        if missing and self.verbose > 3:
+            print(f"Warning: Missing post-SCF VV10 references for {sorted(set(missing))}")
+        self.data["post_scf_vv10_ene"] = self.data["scf_ene"] + np.asarray(
+            corrections, dtype=np.float64
+        )
 
     def get_wtmad_2(self):
         output_log_list = []
@@ -678,6 +734,7 @@ if __name__ == "__main__":
             print("No data loaded. Collecting new data.")
             collector.aggregate_data()
             collector.add_d3bj_correction()
+            collector.add_post_scf_vv10_correction()
             collector.save_csv()
         collector.if_done = collector.get_wtmad_2()
         print("Waiting for new data...", flush=True)

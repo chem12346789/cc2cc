@@ -2,17 +2,21 @@
 
 ## Training run summary
 
-This summary retains earlier reported runs except those on the user blacklist. The five top-level regular logs modified within 30 days were re-scanned on 2026-12-07. Four eligible present logs all recorded an epoch greater than 250 and all recorded `DONE` at the snapshot; `3372608` failed without logging an epoch above 250. These are log snapshots, not final results. Historical entries whose source logs are absent remain unchanged. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
+This summary retains earlier reported runs except those on the user blacklist. The five top-level regular logs modified within 30 days were re-scanned on 2026-12-10. Four eligible present logs (`948572`, `955946`, `956167`, `956320`) all recorded an epoch greater than 250 and were `Running` at the snapshot; `4143519` was also `Running` without logging an epoch above 250 and is excluded from the tables. These are log snapshots, not final results. Historical entries whose source logs are absent remain unchanged. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
 
 ### Run and loss settings
 
-The seven eligible present runs use the `transformer+dense_mix_e3nn_4_correct` model, `b3lyp`, `gmtkn-def2`, `def2-QZVPPD`, target `tol_delta_grids`, CUDA/float64, AdamW (`lr=3e-4`), cosine warm restarts (`T=160`, multiplier 2, minimum LR `1e-8`), a 2400-epoch limit, and evaluation every 5 epochs. They use `MSELoss` / `L1Loss`, with energy, absolute-grid, atomic, and gradient terms enabled and multipliers 1 / 0.01 / 1 / 1; relative-weight flags are true / false / true / false. ZMP response is disabled; its multiplier and `zmp_ov_loss_multiplier` are 1. All use `append_mol0=9` (10 total occurrences per single-atom item) and `mol0_weighting=4` per occurrence. Per-run evidence appears in each table row. Older retained records remain historical; 3037335 used the `scaled` model suffix.
+The four eligible present runs use the `transformer+dense_mix_e3nn_4_correct` model, `b3lyp`, `gmtkn-def2`, `def2-QZVPPD`, target `tol_delta_grids`, CUDA/float64, AdamW (`lr=3e-4`), cosine warm restarts (`T=160`, multiplier 2, minimum LR `1e-8`), a 2400-epoch limit, and evaluation every 5 epochs. They use `MSELoss` / `L1Loss`, with energy, absolute-grid, atomic, and gradient terms enabled and multipliers 1 / 0.01 / 1 / 1; relative-weight flags are true / false / true / false. ZMP response and `zmp_ov_loss` are disabled; their multipliers (`loss_multiplier_zmp_response` and `zmp_ov_loss_multiplier`) are 1. All use `append_mol0=9` (10 total occurrences per single-atom item) and `mol0_weighting=4` per occurrence. Per-run evidence appears in each table row. Older retained records remain historical; 3037335 used the `scaled` model suffix.
 
 | Run | Model | Input | Split | Seed | Train / eval real molecules | Settings evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | [3037335](../log/train-3037335.log#L2) | scaled | `dft_vv10` | `mol2_add_ex1.json` | 0 | 77 / 31 | [shared settings](../log/train-3037335.log#L9), [arguments](../log/train-3037335.log#L19) |
 | [377224](../log/train-377224.log#L2) | correct | `dft_vv10` | `mol2_add_ex1.json` | 0 | 77 / 31 | [arguments](../log/train-377224.log#L15), [loss](../log/train-377224.log#L33) |
 | [2770481](../log/train-2770481.log#L3) | correct | `dft_post_vv10` | `mol2_add_ex1.json` | 1 | 77 / 31 | [arguments](../log/train-2770481.log#L19), [loss](../log/train-2770481.log#L38) |
+| [948572](../log/train-948572.log#L2) | correct | `dft_post_vv10` | `mol2_add_ex1.json` | 1 | 77 / 31 | [arguments](../log/train-948572.log#L18), [loss](../log/train-948572.log#L24) |
+| [955946](../log/train-955946.log#L2) | correct | `dft_scf_vv10` | `mol2_add_ex1.json` | 1 | 77 / 31 | [arguments](../log/train-955946.log#L18), [loss](../log/train-955946.log#L24) |
+| [956167](../log/train-956167.log#L2) | correct | `zmp` | `mol2_add_ex1.json` | 1 | 77 / 31 | [arguments](../log/train-956167.log#L18), [loss](../log/train-956167.log#L24) |
+| [956320](../log/train-956320.log#L2) | correct | `zmp_vv10` | `mol2_add_ex1.json` | 1 | 77 / 31 | [arguments](../log/train-956320.log#L18), [loss](../log/train-956320.log#L24) |
 | [518279](../log/train-518279.log#L2) | correct | `dft_vv10` | `mol2_add_ex1.json` | 2 | 77 / 31 | [arguments](../log/train-518279.log#L15), [loss](../log/train-518279.log#L33) |
 | [377929](../log/train-377929.log#L2) | correct | `dft_vv10` | `mol2_add_ex2.json` | 0 | 84 / 31 | [arguments](../log/train-377929.log#L15), [loss](../log/train-377929.log#L33) |
 | [2771196](../log/train-2771196.log#L3) | correct | `dft_post_vv10` | `mol2_add_ex2.json` | 2 | 84 / 31 | [arguments](../log/train-2771196.log#L19), [loss](../log/train-2771196.log#L38) |
@@ -24,13 +28,17 @@ The seven eligible present runs use the `transformer+dense_mix_e3nn_4_correct` m
 
 ### Effective weighting
 
-For the four eligible present runs, printed energy scales range from 0.617 to 5398.218 and nonzero atomic scales from 26.589 to 272327.325. Energy and atomic scales are data-dependent; gradient and absolute-grid scales are constant at 1.000 and 0.010. Counts combine train and evaluation initialization records and precede multiplication by `data_weight`; each run has 30 zero atomic scales. For scale definitions and zero behavior, see current [loss-scale construction](../cc2cc/utils/DataBase.py#L461). Range endpoints appear in [energy minimum](../log/train-377224.log#L1104), [energy maximum](../log/train-377224.log#L373), [atomic minimum](../log/train-377224.log#L1181), and [atomic maximum](../log/train-377224.log#L569).
+For the four eligible present runs, printed energy scales range from 0.497 to 5414.538 and nonzero atomic scales from 20.442 to 375136.544. Energy and atomic scales are data-dependent; gradient and absolute-grid scales are constant at 1.000 and 0.010. Counts combine train and evaluation initialization records and precede multiplication by `data_weight`; each run has 30 zero atomic scales. For scale definitions and zero behavior, see current [loss-scale construction](../cc2cc/utils/DataBase.py#L478). Range endpoints appear in [energy minimum](../log/train-956167.log#L1109), [energy maximum](../log/train-955946.log#L378), [atomic minimum](../log/train-956320.log#L1186), and [atomic maximum](../log/train-955946.log#L574).
 
 | Run | Energy nonzero / total | Atomic nonzero / total | Example scale |
 | --- | --- | --- | --- |
 | [3037335](../log/train-3037335.log#L133) | 108 / 108 | 78 / 108 | [scale](../log/train-3037335.log#L133) |
 | [377224](../log/train-377224.log#L2) | 108 / 108 | 78 / 108 | [scale](../log/train-377224.log#L133) |
 | [2770481](../log/train-2770481.log#L138) | 108 / 108 | 78 / 108 | [scale range](../log/train-2770481.log#L138) |
+| [948572](../log/train-948572.log#L2) | 108 / 108 | 78 / 108 | [scale](../log/train-948572.log#L138) |
+| [955946](../log/train-955946.log#L2) | 108 / 108 | 78 / 108 | [scale](../log/train-955946.log#L138) |
+| [956167](../log/train-956167.log#L2) | 108 / 108 | 78 / 108 | [scale](../log/train-956167.log#L138) |
+| [956320](../log/train-956320.log#L2) | 108 / 108 | 78 / 108 | [scale](../log/train-956320.log#L138) |
 | [518279](../log/train-518279.log#L2) | 108 / 108 | 78 / 108 | [scale](../log/train-518279.log#L133) |
 | [377929](../log/train-377929.log#L2) | 115 / 115 | 85 / 115 | [scale](../log/train-377929.log#L135) |
 | [2771196](../log/train-2771196.log#L140) | 115 / 115 | 85 / 115 | [scale range](../log/train-2771196.log#L140) |
@@ -42,13 +50,17 @@ For the four eligible present runs, printed energy scales range from 0.617 to 53
 
 ### Outcomes
 
-Recent-run losses are as printed, without logged units. For the archived 16:58 runs, the prior analysis identifies `Loss` and `Eval` as mean absolute energy errors in kcal/mol based on current logging code, although the exact source version used by each run was not established. Best evaluation is the best logged value, not necessarily the final checkpoint. The four eligible present runs all reached epoch 2400 and show a learning-rate restart to `3e-4`; their final losses are not the preceding epoch-2395 losses.
+Recent-run losses are as printed, without logged units. For the archived 16:58 runs, the prior analysis identifies `Loss` and `Eval` as mean absolute energy errors in kcal/mol based on current logging code, although the exact source version used by each run was not established. Best evaluation is the best logged value, not necessarily the final checkpoint. The four eligible present runs were `Running` at epochs 945–960 in the 2026-12-10 snapshot; earlier retained runs reaching epoch 2400 show a learning-rate restart to `3e-4`, so their final losses are not the preceding epoch-2395 losses.
 
 | Run | PID | Status at snapshot | Last epoch: train / eval | Best eval |
 | --- | --- | --- | --- | --- |
 | [3037335](../log/train-3037335.log#L2) | [3037353](../log/train-3037335.log#L68) | Finished ([DONE](../log/train-3037335.log#L1911)) | 2400: 6.69 / 16.6 ([epoch](../log/train-3037335.log#L1906)) | 4.41 ([best](../log/train-3037335.log#L1514)) |
 | [377224](../log/train-377224.log#L2) | [377261](../log/train-377224.log#L68) | Finished ([DONE](../log/train-377224.log#L1920)) | 2400: 9.79 / 11.0 ([epoch](../log/train-377224.log#L1915)) | 4.51 ([best](../log/train-377224.log#L1480)) |
 | [2770481](../log/train-2770481.log#L2) | [2770540](../log/train-2770481.log#L73) | Finished ([DONE](../log/train-2770481.log#L1933)) | 2400: 15.9 / 23.8 ([epoch](../log/train-2770481.log#L1928)) | 4.85 ([best](../log/train-2770481.log#L1597)) |
+| [948572](../log/train-948572.log#L2) | [948707](../log/train-948572.log#L73) | Running | 945: 1.40 / 9.06 ([epoch](../log/train-948572.log#L1579)) | 4.79 ([best](../log/train-948572.log#L1454)) |
+| [955946](../log/train-955946.log#L2) | [956163](../log/train-955946.log#L73) | Running | 950: 1.30 / 9.46 ([epoch](../log/train-955946.log#L1595)) | 6.48 ([best](../log/train-955946.log#L1542)) |
+| [956167](../log/train-956167.log#L2) | [956302](../log/train-956167.log#L73) | Running | 945: 1.19 / 7.56 ([epoch](../log/train-956167.log#L1578)) | 4.63 ([best](../log/train-956167.log#L1560)) |
+| [956320](../log/train-956320.log#L2) | [956781](../log/train-956320.log#L73) | Running | 960: 1.47 / 17.3 ([epoch](../log/train-956320.log#L1596)) | 6.38 ([best](../log/train-956320.log#L1461)) |
 | [518279](../log/train-518279.log#L2) | [518367](../log/train-518279.log#L68) | Finished ([DONE](../log/train-518279.log#L1921)) | 2400: 15.0 / 27.2 ([epoch](../log/train-518279.log#L1916)) | 3.73 ([best](../log/train-518279.log#L1712)) |
 | [377929](../log/train-377929.log#L2) | [378234](../log/train-377929.log#L68) | Finished ([DONE](../log/train-377929.log#L2000)) | 2400: 10.8 / 17.3 ([epoch](../log/train-377929.log#L1995)) | 4.32 ([best](../log/train-377929.log#L1763)) |
 | [2771196](../log/train-2771196.log#L2) | [2771247](../log/train-2771196.log#L73) | Finished ([DONE](../log/train-2771196.log#L2026)) | 2400: 25.8 / 82.9 ([epoch](../log/train-2771196.log#L2021)) | 4.71 ([best](../log/train-2771196.log#L1520)) |
@@ -74,6 +86,10 @@ Recent-run losses are as printed, without logged units. For the archived 16:58 r
 - [gen_data-2435145-0](../log/gen_data-2435145-0.log#L1) is a 2026-12-04 `gen_mol2.json` data-generation run, not a training run, and is excluded from the training-run counts above. It uses `b3lyp`, `gmtkn-def2`, `def2-QZVPPD`, grid level 4, and CUDA/float64; it begins processing `W4_11-alcl_def2-QZVPPD` ([arguments](../log/gen_data-2435145-0.log#L1), [molecule](../log/gen_data-2435145-0.log#L53)).
 - This log records converged SCF and CCSD calculations, but the CCSD(T) gradient stage warns that its Krylov true residual (`6.845e-09`) exceeds the requested tolerance (`1.0e-09`) and the solution may be inaccurate ([CCSD convergence](../log/gen_data-2435145-0.log#L347), [residual warning](../log/gen_data-2435145-0.log#L446)). The B3LYP force comparison is near numerical zero (`5.03e-16`), and the NLC energy check difference is zero ([force comparison](../log/gen_data-2435145-0.log#L1180), [NLC check](../log/gen_data-2435145-0.log#L1200)).
 - ZMP runs for lambda 1, 2, 4, and 8 report final convergence ([1](../log/gen_data-2435145-0.log#L1209), [2](../log/gen_data-2435145-0.log#L1220), [4](../log/gen_data-2435145-0.log#L1231), [8](../log/gen_data-2435145-0.log#L1242)); at lambda 8, the Hartree difference from the CCSD target is `363.3760 kcal/mol`. The captured log ends immediately after lambda 16 starts, so its outcome and overall data-generation completion are unknown ([lambda 16 start](../log/gen_data-2435145-0.log#L1252)).
+- [4143519](../log/train-4143519.log#L2) ([PID 4143746](../log/train-4143519.log#L78), [zmp_response](../log/train-4143519.log#L50), [zmp_ov](../log/train-4143519.log#L52), [latest epoch](../log/train-4143519.log#L2093)) is a running `zmp_vv10` job with `if_zmp_response=True` and `if_zmp_ov=True` (`gpu4pyscf`), excluded from the run tables because it had only logged up to epoch 40 at the snapshot.
+- Transient SwanLab upload errors followed by recovery appear in all four eligible running logs on 2026-12-10: [948572](../log/train-948572.log#L1430) ([recovery](../log/train-948572.log#L1437)), [955946](../log/train-955946.log#L1431) ([recovery](../log/train-955946.log#L1450)), [956167](../log/train-956167.log#L1423) ([recovery](../log/train-956167.log#L1430)), and [956320](../log/train-956320.log#L1422) ([recovery](../log/train-956320.log#L1445)).
+- Sharp loss jumps alongside cosine warm restarts to `3e-4` at epochs 160 and 480 appear across the four eligible running logs: [948572](../log/train-948572.log#L1382), [955946](../log/train-955946.log#L1381), [956167](../log/train-956167.log#L1374), and [956320](../log/train-956320.log#L1377) at epoch 160, and [L1486](../log/train-948572.log#L1486), [L1495](../log/train-955946.log#L1495), [L1480](../log/train-956167.log#L1480), and [L1487](../log/train-956320.log#L1487) at epoch 480; coincidence does not establish causation.
+- No missing molecule files, `Error molecule` lists, NVML power warnings, or non-finite epoch losses were found in the 2026-12-10 filtered scans; excluded lines were not analyzed.
 
 ## How to update this file
 

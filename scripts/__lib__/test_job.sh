@@ -181,6 +181,7 @@ select_molecule_profile() {
     local load_name="no-load"
     local load_epoch="no-epoch"
     local test_mode="${TEST_MODE:-scf}"
+    local baseline=""
     if [[ "${load_model_args:-}" =~ --load[[:space:]=]+([^[:space:]]+) ]]; then
         load_name="${BASH_REMATCH[1]}"
     fi
@@ -190,8 +191,13 @@ select_molecule_profile() {
     if [[ "${load_model_args:-}" =~ --test_mode[[:space:]=]+([^[:space:]]+) ]]; then
         test_mode="${BASH_REMATCH[1]}"
     fi
+    if [[ "${load_model_args:-}" =~ --baseline[[:space:]=]+([^[:space:]]+) ]]; then
+        baseline="${BASH_REMATCH[1]}"
+    fi
     if [[ "${test_mode}" != "scf" ]]; then
         load_name="${load_name}-${test_mode}"
+    elif [[ "${baseline}" == *-vv10 ]]; then
+        load_name="${load_name}-vv10"
     fi
     local set_name="${name_mol_input#molecule_}"
     local log_dir="${REPO_ROOT}/log/detail/${load_name}/${load_epoch}/${basis_args:?basis_args must be set}"
