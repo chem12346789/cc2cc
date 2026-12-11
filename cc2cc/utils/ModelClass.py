@@ -56,7 +56,7 @@ class ModelClass:
             self.local_rank = "cpu"
 
     def init_model(self, init_train=False):
-        load_model(self, CHECKPOINTS_PATH)
+        load_model(self, CHECKPOINTS_PATH, require_checkpoint=not init_train)
         if init_train:
             baseline = getattr(self.args, "baseline", "b3lyp")
             if baseline == "":
@@ -64,7 +64,9 @@ class ModelClass:
             if baseline not in ("b3lyp", "pbe"):
                 raise ValueError(f"Unsupported training baseline: {baseline}")
             if self.state_dict is not None and self.baseline != baseline:
-                raise ValueError("Checkpoint baseline does not match the training baseline.")
+                raise ValueError(
+                    "Checkpoint baseline does not match the training baseline."
+                )
             self.baseline = baseline
 
         if not (MAIN_PATH / f"cc2cc/utils/model/{self.args.model}.py").exists():
@@ -221,7 +223,7 @@ class ModelClass:
             else self.model
         )
         if not getattr(model, "requires_vv10_input", False):
-            input_ = input_[:, :model.input_level]
+            input_ = input_[:, : model.input_level]
         if model.before_weight:
             input_ = torch.einsum("p...,pi->p...", input_, weight)
         output = self.model(input_)
@@ -250,9 +252,7 @@ class ModelClass:
         if density_derivative.ndim == 2 and batch["grad2force"].ndim == 3:
             force = torch.einsum("pf,pfx->x", density_derivative, batch["grad2force"])
         else:
-            force = torch.einsum(
-                "piC,piCx->x", density_derivative, batch["grad2force"]
-            )
+            force = torch.einsum("piC,piCx->x", density_derivative, batch["grad2force"])
         force = force + torch.einsum(
             "p,px->x",
             weight_derivative.reshape(-1),
@@ -318,30 +318,34 @@ class ModelClass:
         if tile_size <= 0:
             raise ValueError("ZMP OV orbital tile size must be positive.")
         if "zmp_ov_grid" not in batch:
-            raise ValueError("Missing compact ZMP occupied-virtual sidecar in the batch.")
+            raise ValueError(
+                "Missing compact ZMP occupied-virtual sidecar in the batch."
+            )
 
         if input_derivative.ndim == 2:
             input_derivative = input_derivative.unsqueeze(2)
         grid = batch["zmp_ov_grid"]
         chain = torch.as_tensor(
-            np.ascontiguousarray(grid.chain[:, : input_derivative.shape[1], grid.samples]),
+            np.ascontiguousarray(
+                grid.chain[:, : input_derivative.shape[1], grid.samples]
+            ),
             dtype=torch.float64,
             device=self.device,
         )
         density_gradients = torch.einsum("cfq,cfqsd->scqd", input_derivative, chain)
         mo_coefficients = tuple(
-            batch[f"zmp_ov_mo_coeff_s{spin}"]
-            for spin in range(len(density_gradients))
+            batch[f"zmp_ov_mo_coeff_s{spin}"] for spin in range(len(density_gradients))
         )
         if getattr(self.args, "zmp_ov_ao_backend", "pyscf") == "gpu4pyscf":
-            grid = zmp_ov_gpu_grid(
-                grid, self.device, mo_coefficients, tile_size
-            )
+            grid = zmp_ov_gpu_grid(grid, self.device, mo_coefficients, tile_size)
             mo_coefficients = grid.mo_coefficients
         return tuple(
             ZmpOvCorrection.apply(
-                density_gradient, mo_coefficients[spin],
-                batch[f"zmp_ov_fock_s{spin}"].shape[1], grid, tile_size,
+                density_gradient,
+                mo_coefficients[spin],
+                batch[f"zmp_ov_fock_s{spin}"].shape[1],
+                grid,
+                tile_size,
             )
             for spin, density_gradient in enumerate(density_gradients)
         )
@@ -417,10 +421,7 @@ class ModelClass:
 
         if if_train:
             batch["input"].requires_grad_(
-                (
-                    self.args.if_grad
-                    and batch["grad_cc_train"].ndim != 0
-                )
+                (self.args.if_grad and batch["grad_cc_train"].ndim != 0)
                 or getattr(self.args, "if_zmp_response", False)
                 or getattr(self.args, "if_zmp_ov", False)
             )
@@ -489,9 +490,7 @@ class ModelClass:
                 if if_train:
                     tot_loss = tot_loss + loss_atomic
                     data_record["objective_atomic_raw"] = tensor_to_numpy(loss_atomic)
-                data_record["atomic_abs_error_kcal_mol"] = tensor_to_numpy(
-                    atomic_error
-                )
+                data_record["atomic_abs_error_kcal_mol"] = tensor_to_numpy(atomic_error)
 
         if if_train:
             data_record["objective_total_raw"] = tensor_to_numpy(tot_loss)
@@ -522,9 +521,7 @@ class ModelClass:
             batch = self.database_train.process_batch(batch, device=self.local_rank)
             tot_loss, data_record, event = self.loss(batch)
             tot_loss.backward()
-            torch.nn.utils.clip_grad_norm_(
-                self.model.parameters(), self.args.max_norm
-            )
+            torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.args.max_norm)
             self.optimizer.step()
             self.scheduler.step()
             self.optimizer.zero_grad(set_to_none=True)

@@ -10,13 +10,15 @@ import torch.distributed as dist
 from cc2cc.utils.helper.model.state_dict import normalize_state_dict
 
 
-def load_model(model, checkpoints_path):
+def load_model(model, checkpoints_path, *, require_checkpoint=False):
     """Load weights and, when resuming, optimizer and RNG state."""
     args = model.args
     resume = getattr(args, "if_resume", False)
     if not args.load:
         if resume:
             raise ValueError("Resuming training requires --load and --load_epoch.")
+        if require_checkpoint:
+            raise ValueError("Testing requires --load and --load_epoch.")
         model.print("No checkpoint specified, starting from scratch.")
         return
 
@@ -26,6 +28,8 @@ def load_model(model, checkpoints_path):
     if not checkpoint_path.exists():
         if resume:
             raise FileNotFoundError(f"Resume checkpoint not found: {checkpoint_path}")
+        if require_checkpoint:
+            raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
         model.print("Model not found, starting from scratch.")
         return
 

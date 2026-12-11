@@ -10,6 +10,7 @@ import dftd3.library
 
 from cc2cc.utils.ModelClass import ModelClass
 from cc2cc.utils.helper.runtime.computer_info import print_computer_info
+from cc2cc.utils.helper.runtime.env_var import CHECKPOINTS_PATH
 from cc2cc.utils.helper.workflow.DataRecord import DataRecord
 from cc2cc.utils.mol import gen_mole
 from cc2cc.utils.parser import add_args, str2bool
@@ -181,6 +182,14 @@ def main():
                 "Plain-density post-SCF modes cannot use --baseline; "
                 "select a -nl or -vv10 test mode instead."
             )
+
+    if not args.load:
+        raise ValueError("Testing requires --load and --load_epoch.")
+    checkpoint_path = (
+        CHECKPOINTS_PATH / f"checkpoint_{args.load}"
+    ).resolve() / f"{args.load_epoch}.pth"
+    if not checkpoint_path.exists():
+        raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
 
     print_computer_info(args.device)
     modeldict = None
