@@ -1,0 +1,244 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=13mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc}
+
+\definecolor{ccaccent}{HTML}{0E7470}
+\definecolor{ccsoft}{HTML}{E6F5F4}
+\definecolor{ccamber}{HTML}{D97706}
+\definecolor{ccambersoft}{HTML}{FEF3C7}
+\definecolor{ccred}{HTML}{B91C1C}
+\definecolor{ccnavy}{HTML}{0F172A}
+\definecolor{ccslate}{HTML}{475569}
+\definecolor{ccgrid}{HTML}{E2E8F0}
+
+\hypersetup{
+  colorlinks=true,linkcolor=ccaccent,urlcolor=ccaccent,
+  pdftitle={Understanding vv10_cap with Real DIET100 Examples},
+  pdfauthor={cc2cc analysis}
+}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt plus 1pt}
+\raggedbottom
+
+\begin{document}
+
+{\color{ccaccent}\bfseries CC2CC / DIAGNOSTIC NOTE \hfill 14 DECEMBER 2026}\par
+\vspace{0.3em}
+{\LARGE\bfseries\color{ccnavy} What $\mathrm{vv10\_cap}$ Measures: Derivation \& DIET100 Examples\par}
+\vspace{0.2em}
+{\normalsize\color{ccslate} How $\Delta E_{\mathrm{model}} - \Delta E_{\mathrm{B3LYP}} \approx \mathrm{vv10\_cap}\cdot \Delta E_{\mathrm{VV10}} + b$ separates spurious dispersion leakage from true short-/medium-range XC improvements\par}
+\vspace{0.3em}
+
+\section{Exact Mathematical Meaning}
+
+For each noncovalent or conformational reaction $i \in \{1,\dots,47\}$ in DIET100 ($\texttt{sub4 + sub5}$), let:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item $\Delta E_{\mathrm{Ref},i}$: CCSD(T) reference reaction energy (ground truth, in kcal/mol),
+  \item $\Delta E_{\mathrm{B3LYP},i}$: bare dispersionless B3LYP reaction energy,
+  \item $x_i \equiv \Delta E_{\mathrm{VV10},i}$: exact post-B3LYP VV10 dispersion contribution to reaction $i$,
+  \item $y_i \equiv \Delta E_{\mathrm{model},i} - \Delta E_{\mathrm{B3LYP},i}$: the neural XC's reaction-energy shift \emph{without} explicit VV10.
+\end{itemize}
+
+Because every VV10 model is trained on the dispersion-free target $E_{\mathrm{CC}} - E_{\mathrm{B3LYP}} - E_{\mathrm{VV10}}$, the exact ideal shift that a perfect neural XC should output on reaction $i$ is:
+\begin{equation}
+  y_{\mathrm{ideal},i}
+  \;\equiv\; \Delta E_{\mathrm{Ref},i} - \Delta E_{\mathrm{B3LYP},i} - \Delta E_{\mathrm{VV10},i}
+  \;=\; \underbrace{\beta_{\mathrm{ideal}}\,\Delta E_{\mathrm{VV10},i}}_{\text{VV10 parameter error}}
+      + \underbrace{r_{\mathrm{sr},i}}_{\text{short-/medium-range XC error}}.
+\end{equation}
+Across all 47 DIET100 $\texttt{sub4 + sub5}$ reactions, regressing $y_{\mathrm{ideal},i}$ on $x_i = \Delta E_{\mathrm{VV10},i}$ gives $\beta_{\mathrm{ideal}} = \mathbf{+0.038}$: VV10 itself is already within $\sim\!4\%$ of the bulk long-range dispersion slope, while the remaining B3LYP+VV10 error ($\text{WTMAD-2} = 3.33$) lives almost entirely in the orthogonal short-/medium-range residual $r_{\mathrm{sr},i}$ (repulsive B88 exchange wall, H-bonding, induction, and delocalization).
+
+To test whether a trained neural XC stays dispersion-free or leaks spurious VV10 attraction, we fit the linear regression:
+\begin{equation}
+  \Delta E_{\mathrm{model},i} - \Delta E_{\mathrm{B3LYP},i}
+  \;=\; \mathrm{vv10\_cap}\cdot \Delta E_{\mathrm{VV10},i} + b + \epsilon_i,
+  \qquad
+  \mathrm{vv10\_cap} \;=\; \frac{\sum_{i=1}^{47} x_i y_i}{\sum_{i=1}^{47} x_i^2}
+  \;\;\text{(zero-intercept OLS)}.
+\end{equation}
+(Allowing a free intercept $b$ gives nearly identical slopes: $0.781$ vs.\ $0.847$ for 77 mols, and $-0.015$ vs.\ $+0.002$ for 105 mols.) When explicit VV10 is added back at evaluation time, the total correction on top of B3LYP becomes:
+\begin{equation}
+  \Delta E_{\mathrm{model+VV10},i} - \Delta E_{\mathrm{B3LYP},i}
+  \;=\; y_i + \Delta E_{\mathrm{VV10},i}
+  \;\approx\; (1 + \mathrm{vv10\_cap})\,\Delta E_{\mathrm{VV10},i} + \epsilon_i.
+\end{equation}
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{If $\mathrm{vv10\_cap} \approx 1$} (77 mols: $0.85$): the neural XC already adds $\sim\!1\times \Delta E_{\mathrm{VV10}}$ on its own, so adding explicit VV10 applies $(1 + 0.85) \approx 1.85\times$ dispersion (severe overbinding).
+  \item \textbf{If $\mathrm{vv10\_cap} \approx 0$} (105 mols: $0.002$): explicit VV10 applies clean $1.00\times$ long-range dispersion, while $\epsilon_i$ is free to match the true short-/medium-range correction $r_{\mathrm{sr},i}$ — beating B3LYP+VV10 by $40\%$ on $\texttt{sub4 + sub5}$ ($3.33 \to 1.99$).
+\end{itemize}
+
+\vspace{-0.4em}
+\section{Visual Proof on All 47 DIET100 \texttt{sub4 + sub5} Reactions}
+\vspace{-0.3em}
+\begin{center}
+\begin{tikzpicture}[x=1pt,y=1pt,scale=0.93,transform shape]
+  % ==================== PANEL (a): y vs Delta E_VV10 ====================
+  % x in [-4.5, 4.8] -> px = 38 + (x + 4.5) * 20.5  (range 38..228.65)
+  % y in [-4.8, 4.2] -> py = 26 + (y + 4.8) * 16.0  (range 26..170)
+  \node[anchor=west,font=\small\bfseries,text=ccnavy] at (18,184) {(a) Spurious VV10 leakage: $y_i$ vs.\ $\Delta E_{\mathrm{VV10},i}$};
+  \draw[ccgrid,thin] (38,26) rectangle (229,170);
+  \foreach \gv in {-4,-2,0,2,4}{
+    \pgfmathsetmacro{\gx}{38 + (\gv + 4.5)*20.5}
+    \draw[ccgrid,thin] (\gx,26) -- (\gx,170);
+    \node[anchor=north,font=\scriptsize,text=ccslate] at (\gx,24) {\gv};
+    \pgfmathsetmacro{\gy}{26 + (\gv + 4.8)*16.0}
+    \draw[ccgrid,thin] (38,\gy) -- (229,\gy);
+    \node[anchor=east,font=\scriptsize,text=ccslate] at (36,\gy) {\gv};
+  }
+  % Zero axes
+  \draw[ccslate!60,thin] (38,{26 + 4.8*16.0}) -- (229,{26 + 4.8*16.0});
+  \draw[ccslate!60,thin] ({38 + 4.5*20.5},26) -- ({38 + 4.5*20.5},170);
+  % Fit line for 77: y = 0.8466 x
+  \draw[ccamber,very thick,dashed] ({38 + (-4.3+4.5)*20.5},{26 + (-4.3*0.8466+4.8)*16.0}) -- ({38 + (4.5+4.5)*20.5},{26 + (4.5*0.8466+4.8)*16.0});
+  % Fit line for 105: y = 0.0021 x
+  \draw[ccaccent,very thick] ({38 + (-4.3+4.5)*20.5},{26 + (-4.3*0.0021+4.8)*16.0}) -- ({38 + (4.5+4.5)*20.5},{26 + (4.5*0.0021+4.8)*16.0});
+  % 77 points (amber open circles)
+  \foreach \xv/\yv in {
+    -3.93/-2.41,-3.01/-2.12,-1.01/-0.64,-0.95/-1.33,-0.74/-0.64,-0.59/-0.61,-0.55/-0.19,
+    -0.29/-0.29,-0.26/-0.28,-0.26/0.05,-0.18/0.65,0.10/0.13,0.12/0.22,0.20/0.50,0.29/0.70,
+    0.30/0.47,0.50/1.17,0.54/0.15,0.54/-0.21,0.58/0.54,0.63/0.97,0.66/-0.03,0.68/1.60,
+    0.79/1.04,0.87/1.30,0.89/0.58,0.89/1.34,0.89/0.29,0.99/1.35,0.99/1.40,1.23/0.14,
+    1.50/1.91,1.53/3.11,1.54/1.66,1.56/1.82,1.84/1.96,1.93/2.19,2.11/2.25,2.14/2.31,
+    2.39/2.50,2.83/2.06,2.87/1.25,2.91/1.62,2.99/3.04,3.03/2.32,4.08/3.41,4.35/3.59
+  }{
+    \filldraw[fill=white,draw=ccamber,thick] ({38 + (\xv + 4.5)*20.5},{26 + (\yv + 4.8)*16.0}) circle (1.8pt);
+  }
+  % 105 points (teal filled circles)
+  \foreach \xv/\yv in {
+    -3.93/-0.89,-3.01/1.39,-1.01/1.69,-0.95/0.45,-0.74/-0.31,-0.59/-0.11,-0.55/0.23,
+    -0.29/-0.04,-0.26/-0.03,-0.26/-0.02,-0.18/1.64,0.10/-0.37,0.12/0.04,0.20/-0.20,0.29/0.44,
+    0.30/0.16,0.50/0.17,0.54/-0.51,0.54/-0.92,0.58/-0.16,0.63/0.50,0.66/-0.86,0.68/0.43,
+    0.79/-0.09,0.87/0.51,0.89/-0.09,0.89/0.53,0.89/-1.03,0.99/-0.23,0.99/0.26,1.23/-2.05,
+    1.50/-0.15,1.53/0.58,1.54/-0.47,1.56/-0.51,1.84/0.31,1.93/0.86,2.11/0.94,2.14/0.83,
+    2.39/0.19,2.83/0.64,2.87/-3.74,2.91/-1.56,2.99/1.08,3.03/0.53,4.08/1.47,4.35/0.82
+  }{
+    \fill[ccaccent] ({38 + (\xv + 4.5)*20.5},{26 + (\yv + 4.8)*16.0}) circle (1.8pt);
+  }
+  % Legend box top-left (empty quadrant)
+  \node[anchor=north west,fill=white,fill opacity=0.88,text opacity=1,inner sep=2.5pt,rounded corners=2pt,font=\scriptsize\bfseries,align=left] at (41,167) {
+    {\color{ccamber}77 mols: $\mathrm{vv10\_cap}=0.85$ ($r=0.92$)}\\[-1pt]
+    {\color{ccaccent}105 mols: $\mathrm{vv10\_cap}=0.00$ ($r=-0.03$)}
+  };
+  \node[anchor=east,font=\tiny,text=ccaccent] at ({38 + (2.87+4.5)*20.5 - 3},{26 + (-3.74+4.8)*16.0}) {WATER27-16};
+  \node[anchor=north,font=\scriptsize,text=ccnavy] at (133.5,11) {$\Delta E_{\mathrm{VV10}}$ (kcal/mol)};
+  \node[rotate=90,anchor=south,font=\scriptsize,text=ccnavy] at (16,98) {$\Delta E_{\mathrm{model}} - \Delta E_{\mathrm{B3LYP}}$ (kcal/mol)};
+
+  % ==================== PANEL (b): y vs y_ideal (true residual!) ====================
+  % x in [-4.8, 2.2] -> px = 278 + (x + 4.8) * 27.3  (range 278..469.1)
+  % y in [-4.8, 4.2] -> py = 26 + (y + 4.8) * 16.0   (range 26..170)
+  \node[anchor=west,font=\small\bfseries,text=ccnavy] at (268,184) {(b) True XC accuracy: $y_i$ vs.\ $y_{\mathrm{ideal},i}$};
+  \draw[ccgrid,thin] (278,26) rectangle (469,170);
+  \foreach \gxval in {-4,-2,0,2}{
+    \pgfmathsetmacro{\gx}{278 + (\gxval + 4.8)*27.3}
+    \draw[ccgrid,thin] (\gx,26) -- (\gx,170);
+    \node[anchor=north,font=\scriptsize,text=ccslate] at (\gx,24) {\gxval};
+  }
+  \foreach \gyval in {-4,-2,0,2,4}{
+    \pgfmathsetmacro{\gy}{26 + (\gyval + 4.8)*16.0}
+    \draw[ccgrid,thin] (278,\gy) -- (469,\gy);
+    \node[anchor=east,font=\scriptsize,text=ccslate] at (276,\gy) {\gyval};
+  }
+  % Zero axes
+  \draw[ccslate!60,thin] (278,{26 + 4.8*16.0}) -- (469,{26 + 4.8*16.0});
+  \draw[ccslate!60,thin] ({278 + 4.8*27.3},26) -- ({278 + 4.8*27.3},170);
+  % Ideal y = x diagonal
+  \draw[ccnavy!65,thick,dotted] ({278 + (-4.6+4.8)*27.3},{26 + (-4.6+4.8)*16.0}) -- ({278 + (2.0+4.8)*27.3},{26 + (2.0+4.8)*16.0});
+  \node[anchor=south east,font=\tiny\bfseries,text=ccnavy] at ({278 + (-2.3+4.8)*27.3},{26 + (-2.1+4.8)*16.0}) {ideal $y=x$};
+  % 77 points (amber open)
+  \foreach \xv/\yv in {
+    -0.92/-2.41,-0.60/-2.12,0.47/-0.64,0.25/-1.33,-0.26/-0.64,-0.23/-0.61,-0.13/-0.19,
+    -0.10/-0.29,-0.10/-0.28,0.28/0.05,1.64/0.65,0.19/0.13,0.01/0.22,-0.17/0.50,0.56/0.70,
+    0.06/0.47,-0.24/1.17,-0.35/0.15,-0.35/-0.21,-0.03/0.54,0.40/0.97,-0.39/-0.03,-0.39/1.60,
+    -0.17/1.04,0.53/1.30,0.37/0.58,0.44/1.34,-0.27/0.29,-0.06/1.35,0.27/1.40,-1.80/0.14,
+    -0.09/1.91,-0.01/3.11,-0.50/1.66,-3.38/1.82,0.21/1.96,0.75/2.19,1.01/2.25,0.81/2.31,
+    0.50/2.50,0.70/2.06,-4.40/1.25,-0.66/1.62,1.13/3.04,0.50/2.32,1.46/3.41,0.82/3.59
+  }{
+    \filldraw[fill=white,draw=ccamber,thick] ({278 + (\xv + 4.8)*27.3},{26 + (\yv + 4.8)*16.0}) circle (1.8pt);
+  }
+  % 105 points (teal filled)
+  \foreach \xv/\yv in {
+    -0.92/-0.89,-0.60/1.39,0.47/1.69,0.25/0.45,-0.26/-0.31,-0.23/-0.11,-0.13/0.23,
+    -0.10/-0.04,-0.10/-0.03,0.28/-0.02,1.64/1.64,0.19/-0.37,0.01/0.04,-0.17/-0.20,0.56/0.44,
+    0.06/0.16,-0.24/0.17,-0.35/-0.51,-0.35/-0.92,-0.03/-0.16,0.40/0.50,-0.39/-0.86,-0.39/0.43,
+    -0.17/-0.09,0.53/0.51,0.37/-0.09,0.44/0.53,-0.27/-1.03,-0.06/-0.23,0.27/0.26,-1.80/-2.05,
+    -0.09/-0.15,-0.01/0.58,-0.50/-0.47,-3.38/-0.51,0.21/0.31,0.75/0.86,1.01/0.94,0.81/0.83,
+    0.50/0.19,0.70/0.64,-4.40/-3.74,-0.66/-1.56,1.13/1.08,0.50/0.53,1.46/1.47,0.82/0.82
+  }{
+    \fill[ccaccent] ({278 + (\xv + 4.8)*27.3},{26 + (\yv + 4.8)*16.0}) circle (1.8pt);
+  }
+  % Legend box bottom-right (100% open space)
+  \node[anchor=south east,fill=white,fill opacity=0.90,text opacity=1,inner sep=2.5pt,rounded corners=2pt,font=\scriptsize\bfseries,align=left] at (466,29) {
+    {\color{ccaccent}105 mols: $r = 0.803$ (tracks target)}\\[-1pt]
+    {\color{ccamber}77 mols: $r = 0.241$ (VV10-dominated)}
+  };
+  \node[anchor=south west,font=\tiny,text=ccaccent] at ({278 + (-4.40+4.8)*27.3 - 2},{26 + (-3.74+4.8)*16.0 + 3}) {WATER27-16};
+  \node[anchor=north,font=\scriptsize,text=ccnavy] at (373.5,11) {$y_{\mathrm{ideal}} = \Delta E_{\mathrm{Ref}} - \Delta E_{\mathrm{B3LYP+VV10}}$ (kcal/mol)};
+\end{tikzpicture}
+\end{center}
+\vspace{-0.3em}
+\textbf{Reading the two panels together:} Panel~(a) shows that the 77-molecule model's shift moves almost one-for-one with $\Delta E_{\mathrm{VV10}}$ ($r = 0.915$, $\mathrm{vv10\_cap}=0.85$), whereas the 105-molecule model has zero linear dependence on $\Delta E_{\mathrm{VV10}}$ ($r = -0.025$, $\mathrm{vv10\_cap}=0.002$). Panel~(b) proves that the 105-molecule model is \emph{not} sitting at B3LYP+VV10 ($y_i = 0$): its predictions hug the exact $y = y_{\mathrm{ideal}}$ diagonal ($r = 0.803$), accurately canceling B3LYP+VV10's short- and medium-range errors.
+
+\newpage
+\section{Concrete DIET100 Examples (Post-SCF, Epoch 2395, kcal/mol)}
+
+All numbers below come directly from the cached DIET100 $\texttt{sub4 + sub5}$ reaction energies (77 mols: seed 2; 105 mols: seed 0). Compare each model's shift $y = \Delta E_{\mathrm{model}} - \Delta E_{\mathrm{B3LYP}}$ against both $\Delta E_{\mathrm{VV10}}$ and the true target $y_{\mathrm{ideal}} = \Delta E_{\mathrm{Ref}} - \Delta E_{\mathrm{B3LYP+VV10}}$.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+Reaction & $\Delta E_{\mathrm{Ref}}$ & $\Delta E_{\mathrm{B3LYP}}$ & $\Delta E_{\mathrm{VV10}}$ & $y_{\mathrm{ideal}}$ & $y_{77}$ & $\text{Err}_{77+\mathrm{V}}$ & $y_{105}$ & $\text{Err}_{105}$ & $\text{Err}_{105+\mathrm{V}}$ & $\text{Err}_{\mathrm{B3+V}}$ \\
+\midrule
+\texttt{PCONF21-7} & $+1.61$ & $-3.56$ & $+4.35$ & $+0.82$ & $+3.59$ & $+2.77$ & $\mathbf{+0.82}$ & $-4.35$ & $\mathbf{+0.00}$ & $-0.82$ \\
+\texttt{S66-23} & $+2.82$ & $-2.72$ & $+4.08$ & $+1.46$ & $+3.41$ & $+1.95$ & $\mathbf{+1.47}$ & $-4.07$ & $\mathbf{+0.01}$ & $-1.46$ \\
+\texttt{UPU23-4} & $+2.02$ & $+6.88$ & $-3.93$ & $-0.92$ & $-2.41$ & $-1.49$ & $\mathbf{-0.89}$ & $+3.97$ & $\mathbf{+0.04}$ & $+0.92$ \\
+\texttt{MCONF-41} & $+7.32$ & $+3.79$ & $+3.03$ & $+0.50$ & $+2.32$ & $+1.82$ & $\mathbf{+0.53}$ & $-3.00$ & $\mathbf{+0.03}$ & $-0.50$ \\
+\texttt{WATER27-16} & $+76.75$ & $+78.29$ & $+2.87$ & $-4.40$ & $+1.25$ & $+5.65$ & $\mathbf{-3.74}$ & $-2.21$ & $\mathbf{+0.66}$ & $+4.40$ \\
+\texttt{ADIM6-1} & $+1.99$ & $-0.96$ & $+2.14$ & $+0.81$ & $+2.31$ & $+1.50$ & $\mathbf{+0.83}$ & $-2.12$ & $\mathbf{+0.02}$ & $-0.81$ \\
+\texttt{CARBHB12-3} & $+9.97$ & $+8.93$ & $+1.54$ & $-0.50$ & $+1.66$ & $+2.16$ & $\mathbf{-0.47}$ & $-1.50$ & $\mathbf{+0.04}$ & $+0.50$ \\
+\texttt{CHB6-0} & $-34.43$ & $-35.89$ & $-0.18$ & $+1.64$ & $+0.65$ & $-0.99$ & $\mathbf{+1.64}$ & $+0.18$ & $\mathbf{+0.00}$ & $-1.64$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+{\footnotesize\color{ccslate} Note: $\text{Err}_{\mathrm{B3+V}} = \Delta E_{\mathrm{B3LYP+VV10}} - \Delta E_{\mathrm{Ref}} = -y_{\mathrm{ideal}}$. $\text{Err}_{105} = \Delta E_{105} - \Delta E_{\mathrm{Ref}}$ is the raw error \emph{before} adding VV10; $\text{Err}_{105+\mathrm{V}}$ is after adding $\Delta E_{\mathrm{VV10}}$.}
+
+\subsection*{Three Step-by-Step Walkthroughs}
+
+\begin{enumerate}\setlength{\itemsep}{4pt}\setlength{\parskip}{0pt}
+  \item \textbf{\texttt{PCONF21-7} (peptide conformer — large dispersion + B3LYP short-range error):}
+    Bare B3LYP gives $-3.56$ vs.\ CCSD(T) $+1.61$ (error $-5.17$). Adding $\Delta E_{\mathrm{VV10}} = +4.35$ brings B3LYP+VV10 to $+0.79$, still off by $-0.82$ ($y_{\mathrm{ideal}} = +0.82$).
+    \begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+      \item \textbf{77 mols}: produces $y_{77} = +3.59$ ($83\%$ of $+4.35$ VV10!). Without VV10, $-3.56 + 3.59 = +0.03$ (error $-1.58$, looks decent by accident); adding $+4.35$ VV10 gives $+4.38$ (error $\mathbf{+2.77}$, double-counted!).
+      \item \textbf{105 mols}: produces $y_{105} = +0.82$ (matching $y_{\mathrm{ideal}} = +0.82$ exactly, \emph{not} $+4.35$!). Without VV10, $-3.56 + 0.82 = -2.74$ (raw error $-4.35 = -\Delta E_{\mathrm{VV10}}$, explaining why pure AI looks worse!); adding $+4.35$ VV10 gives $+1.61$ (error $\mathbf{+0.00}$ kcal/mol!).
+    \end{itemize}
+
+  \item \textbf{\texttt{WATER27-16} (H-bonded water cluster — opposite sign to VV10):}
+    Here $\Delta E_{\mathrm{VV10}} = +2.87$ is positive, while B3LYP+VV10 \emph{overbinds} hydrogen bonds by $+4.40$ kcal/mol ($y_{\mathrm{ideal}} = -4.40$).
+    \begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+      \item \textbf{77 mols}: because it spuriously tracks $+\Delta E_{\mathrm{VV10}}$, it moves in the \emph{wrong direction} ($y_{77} = +1.25$), worsening the \texttt{+VV10} error from $+4.40$ to $\mathbf{+5.65}$ kcal/mol.
+      \item \textbf{105 mols}: moves strongly \emph{opposite} to VV10 ($y_{105} = -3.74$), slashing B3LYP+VV10's $+4.40$ error down to $\mathbf{+0.66}$ kcal/mol!
+    \end{itemize}
+
+  \item \textbf{\texttt{S66-23} (dispersion-dominated dimer — beating B3LYP+VV10 by $1.45$ kcal/mol):}
+    Bare B3LYP is unbound ($-2.72$ vs.\ $+2.82$). B3LYP+VV10 gives $+1.36$ (error $-1.46$, because B88 exchange is too repulsive in the intermolecular overlap region).
+    \begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+      \item \textbf{77 mols}: mimics $84\%$ of VV10 ($y_{77} = +3.41$), so $+4.08$ VV10 overshoots to $+4.77$ (error $\mathbf{+1.95}$).
+      \item \textbf{105 mols}: supplies $y_{105} = +1.47$ (canceling B88's $-1.46$ wall error cleanly without duplicating $+4.08$ VV10), so $+4.08$ VV10 lands at $+2.83$ (error $\mathbf{+0.01}$ kcal/mol).
+    \end{itemize}
+\end{enumerate}
+
+\vspace{0.3em}
+\begin{tikzpicture}
+  \node[fill=ccsoft,draw=ccaccent,thick,rounded corners=5pt,inner sep=8pt,text width=0.96\linewidth] {
+    {\bfseries\color{ccaccent} Takeaway: why $\mathrm{vv10\_cap} \approx 0$ unlocks accuracy far beyond B3LYP + VV10}\\[2pt]
+    The regression $\Delta E_{\mathrm{model}} - \Delta E_{\mathrm{B3LYP}} \approx \mathrm{vv10\_cap}\cdot \Delta E_{\mathrm{VV10}} + b$ does \emph{not} ask for $\Delta E_{\mathrm{model}} \approx \Delta E_{\mathrm{B3LYP}}$.
+    It only checks that the neural XC's correction is \textbf{orthogonal to bulk long-range $\Delta E_{\mathrm{VV10}}$} (just as the exact CCSD(T) residual is, with $\beta_{\mathrm{ideal}} = 0.038$).
+    Once spurious VV10 leakage drops from $0.85 \to 0.00$, the neural XC cleanly repairs B3LYP+VV10's short- and medium-range errors ($r = 0.803$ with $y_{\mathrm{ideal}}$), cutting $\texttt{sub4 + sub5}$ WTMAD-2 by \textbf{40\%} ($3.33 \to 1.99$) and total DIET100 from $7.48$ down to $\mathbf{5.27}$ (Post) / $\mathbf{5.29}$ (native SCF-VV10).
+  };
+\end{tikzpicture}
+
+\end{document}
