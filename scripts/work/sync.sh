@@ -4,6 +4,8 @@ backup=~/workspace/2025.1
 checkpoint_options=(-Pauv --exclude 'trash' --exclude 'backup' --exclude 'saved')
 grids_options=(-Pauv --exclude '/zmp_sidecars/')
 train_log_options=(-Pauv --exclude '*/' --include '/train*.log' --exclude '*')
+all_servers=(hkqai dgx1 dgx2 data_generation)
+training_servers=(hkqai dgx1 dgx2)
 omitted_servers=()
 
 usage() {
@@ -95,94 +97,77 @@ run_rsync() {
     rsync "$@"
 }
 
+sync_directory() {
+    local label="$1"
+    local rel_path="$2"
+    local self_server="$3"
+    shift 3
+
+    local options=()
+    while (( $# > 0 )) && [[ $1 != "--" ]]; do
+        options+=("$1")
+        shift
+    done
+    shift
+
+    local peers=()
+    local server
+    for server in "$@"; do
+        [[ ${server} == "${self_server}" ]] && continue
+        peers+=("${server}")
+    done
+    (( ${#peers[@]} == 0 )) && return 0
+
+    for server in "${peers[@]}"; do
+        if is_omitted_server "${server}"; then
+            echo "Skipping ${label} sync with omitted server: ${server}"
+            continue
+        fi
+        echo "Syncing ${label} from ${server} to ${self_server}"
+        run_rsync "${options[@]}" "${server}:${workspace}/${rel_path}/" "${workspace}/${rel_path}/"
+    done
+    for server in "${peers[@]}"; do
+        if is_omitted_server "${server}"; then
+            continue
+        fi
+        echo "Syncing ${label} from ${self_server} to ${server}"
+        run_rsync "${options[@]}" "${workspace}/${rel_path}/" "${server}:${workspace}/${rel_path}/"
+    done
+}
+
 if [[ -n $SSH_CONNECTION ]]; then
     current_host="$(hostname)"
     case "${current_host}" in
     "manage.hkcorp.internal"|"manage")
-        echo "Syncing files from manage.hkqai"
-        servers=(dgx1 dgx2 data_generation)
-        for directory in validate validate_hkqai validate_hkqai_done; do
-            for server in "${servers[@]}"; do
-                echo "Syncing ${directory} from ${server} to manage.hkqai"
-                run_rsync -Pauv "${server}:${workspace}/${directory}/" "${workspace}/${directory}/"
-            done
-            for server in "${servers[@]}"; do
-                echo "Syncing ${directory} from manage.hkqai to ${server}"
-                run_rsync -Pauv "${workspace}/${directory}/" "${server}:${workspace}/${directory}/"
-            done
-        done
-
-        for server in dgx1 dgx2; do
-            run_rsync "${checkpoint_options[@]}" "${server}:${workspace}/checkpoints/" "${workspace}/checkpoints"
-        done
-        for server in dgx1 dgx2; do
-            run_rsync "${checkpoint_options[@]}" "${workspace}/checkpoints/" "${server}:${workspace}/checkpoints"
-        done
-
-        for server in dgx1 dgx2; do
-            echo "Syncing training logs from ${server} to manage.hkqai"
-            run_rsync "${train_log_options[@]}" "${server}:${workspace}/log/" "${workspace}/log/"
-        done
-        for server in dgx1 dgx2; do
-            echo "Syncing training logs from manage.hkqai to ${server}"
-            run_rsync "${train_log_options[@]}" "${workspace}/log/" "${server}:${workspace}/log/"
-        done
-
-        echo "copy grids_dft from dgx1 to manage.hkqai"
-        run_rsync "${grids_options[@]}" "dgx1:${workspace}/data/grids_dft/" "${workspace}/data/grids_dft/"
-        echo "copy grids_dft from data_generation to manage.hkqai.hpc"
-        run_rsync "${grids_options[@]}" "data_generation:${workspace}/data/grids_dft/" "${workspace}/data/grids_dft/"
-        echo "copy grids_dft from dgx2 to manage.hkqai.hpc"
-        run_rsync "${grids_options[@]}" "dgx2:${workspace}/data/grids_dft/" "${workspace}/data/grids_dft/"
-        echo "copy grids_dft from manage.hkqai.hpc to dgx1"
-        run_rsync "${grids_options[@]}" "${workspace}/data/grids_dft/" "dgx1:${workspace}/data/grids_dft/"
-        echo "copy grids_dft from manage.hkqai.hpc to data_generation"
-        run_rsync "${grids_options[@]}" "${workspace}/data/grids_dft/" "data_generation:${workspace}/data/grids_dft/"
-        echo "copy grids_dft from manage.hkqai.hpc to dgx2"
-        run_rsync "${grids_options[@]}" "${workspace}/data/grids_dft/" "dgx2:${workspace}/data/grids_dft/"
+        self_server="hkqai"
         ;;
     "dgxa100svr01"|"dgxa100svr01".*)
-        echo "Syncing files from dgxa100svr01"
-        for directory in validate validate_hkqai; do
-            echo "Syncing ${directory} from hkqai to dgx1"
-            run_rsync -Pauv "hkqai:${workspace}/${directory}/" "${workspace}/${directory}/"
-            echo "Syncing ${directory} from dgx1 to hkqai"
-            run_rsync -Pauv "${workspace}/${directory}/" "hkqai:${workspace}/${directory}/"
-        done
-
-        echo "copy grids_dft from hkqai to dgxa100svr01"
-        run_rsync "${grids_options[@]}" "hkqai:${workspace}/data/grids_dft/" "${workspace}/data/grids_dft/"
-        echo "copy grids_dft from data_generation to dgxa100svr01"
-        run_rsync "${grids_options[@]}" "data_generation:${workspace}/data/grids_dft/" "${workspace}/data/grids_dft/"
-        echo "copy grids_dft from dgxa100svr01 to hkqai"
-        run_rsync "${grids_options[@]}" "${workspace}/data/grids_dft/" "hkqai:${workspace}/data/grids_dft"
-        echo "copy grids_dft from dgxa100svr01 to data_generation"
-        run_rsync "${grids_options[@]}" "${workspace}/data/grids_dft/" "data_generation:${workspace}/data/grids_dft"
-
-        run_rsync "${checkpoint_options[@]}" "hkqai:${workspace}/checkpoints/" "${workspace}/checkpoints"
-        run_rsync "${checkpoint_options[@]}" "${workspace}/checkpoints/" "hkqai:${workspace}/checkpoints"
-
-        echo "Syncing training logs from hkqai to dgx1"
-        run_rsync "${train_log_options[@]}" "hkqai:${workspace}/log/" "${workspace}/log/"
-        echo "Syncing training logs from dgx1 to hkqai"
-        run_rsync "${train_log_options[@]}" "${workspace}/log/" "hkqai:${workspace}/log/"
+        self_server="dgx1"
+        ;;
+    "dgxa100svr02"|"dgxa100svr02".*)
+        self_server="dgx2"
         ;;
     "user-MZ73-LM1-000"|"user-MZ73-LM1-000".*)
-        echo "Syncing files from user-MZ73-LM1-000"
-        echo "copy grids_dft from hkqai to user-MZ73-LM1-000"
-        run_rsync "${grids_options[@]}" "hkqai:${workspace}/data/grids_dft/" "${workspace}/data/grids_dft/"
-        echo "copy grids_dft from data_generation to user-MZ73-LM1-000"
-        run_rsync "${grids_options[@]}" "dgx1:${workspace}/data/grids_dft/" "${workspace}/data/grids_dft/"
-        echo "copy grids_dft from user-MZ73-LM1-000 to hkqai"
-        run_rsync "${grids_options[@]}" "${workspace}/data/grids_dft/" "dgx1:${workspace}/data/grids_dft"
-        echo "copy grids_dft from user-MZ73-LM1-000 to data_generation"
-        run_rsync "${grids_options[@]}" "${workspace}/data/grids_dft/" "hkqai:${workspace}/data/grids_dft"
+        self_server="data_generation"
         ;;
     *)
         echo "Error: unrecognized hostname: ${current_host}" >&2
         exit 1
         ;;
     esac
+
+    echo "Syncing files from ${self_server} (${current_host})"
+
+    for directory in validate validate_hkqai validate_hkqai_done; do
+        sync_directory "${directory}" "${directory}" "${self_server}" -Pauv -- "${all_servers[@]}"
+    done
+
+    if [[ ${self_server} != "data_generation" ]]; then
+        sync_directory "training logs" "log" "${self_server}" "${train_log_options[@]}" -- "${training_servers[@]}"
+        sync_directory "checkpoints" "checkpoints" "${self_server}" "${checkpoint_options[@]}" -- "${training_servers[@]}"
+    fi
+
+    sync_directory "grids_dft" "data/grids_dft" "${self_server}" "${grids_options[@]}" -- "${all_servers[@]}"
 else
     echo backup grids_dft
     echo "Directory ~/workspace/2025.1/data/grids_dft exists. Proceeding with rsync."
