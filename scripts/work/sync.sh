@@ -7,6 +7,7 @@ train_log_options=(-Pauv --exclude '*/' --include '/train*.log' --exclude '*')
 all_servers=(hkqai dgx1 dgx2 data_generation)
 training_servers=(hkqai dgx1 dgx2)
 omitted_servers=()
+connection_error_servers=()
 
 usage() {
     echo "Usage: $0 [--omit SERVER[,SERVER...]]..."
@@ -78,15 +79,27 @@ if (( ${#omitted_servers[@]} > 0 )); then
     echo "Omitting servers: ${omitted_servers[*]}"
 fi
 
+record_connection_error() {
+    local target="$1"
+    local server
+    if (( ${#connection_error_servers[@]} > 0 )); then
+        for server in "${connection_error_servers[@]}"; do
+            [[ ${server} == "${target}" ]] && return 0
+        done
+    fi
+    connection_error_servers+=("${target}")
+}
+
 run_rsync() {
     local args=("$@")
     local count=${#args[@]}
-    local endpoint server
+    local endpoint server remote_server=""
     if (( count >= 2 )); then
         for endpoint in "${args[count-2]}" "${args[count-1]}"; do
             if [[ ${endpoint} == *:* && ${endpoint} != /* && ${endpoint} != ./* && ${endpoint} != ../* ]]; then
                 server="${endpoint%%:*}"
                 server="${server#*@}"
+                remote_server="${server}"
                 if is_omitted_server "${server}"; then
                     echo "Skipping sync with omitted server: ${server}"
                     return 0
@@ -94,7 +107,23 @@ run_rsync() {
             fi
         done
     fi
-    rsync "$@"
+
+    local status=0
+    rsync "$@" || status=$?
+    if (( status != 0 )); then
+        case "${status}" in
+        10|12|30|35|255)
+            echo "Error: connection failed with ${remote_server:-remote} (rsync exit ${status})." >&2
+            if [[ -n ${remote_server} ]]; then
+                record_connection_error "${remote_server}"
+            fi
+            ;;
+        *)
+            echo "Warning: rsync exited with status ${status} for ${remote_server:-local}." >&2
+            ;;
+        esac
+    fi
+    return "${status}"
 }
 
 sync_directory() {
@@ -173,4 +202,9 @@ else
     echo "Directory ~/workspace/2025.1/data/grids_dft exists. Proceeding with rsync."
     run_rsync "${grids_options[@]}" "dgx1:${workspace}/data/grids_dft/" "${backup}/data/grids_dft"
     run_rsync "${grids_options[@]}" "hkqai:${workspace}/data/grids_dft/" "${backup}/data/grids_dft"
+fi
+
+if (( ${#connection_error_servers[@]} > 0 )); then
+    echo "Error: connection failed for server(s): ${connection_error_servers[*]}" >&2
+    exit 1
 fi
