@@ -2,6 +2,7 @@
 
 import argparse
 from functools import partial
+import sys
 
 from cc2cc.utils.DataBaseVV10 import DataBaseVV10
 from cc2cc.utils.helper.model.data_processing import process_input
@@ -76,8 +77,13 @@ def main():
             path = DATA_PATH / f"data_{name}_{args.basis}{suffix}.npz"
             if not path.is_file():
                 missing.append(str(path))
-    if missing:
-        parser.exit(1, "Missing reference archive(s):\n" + "\n".join(missing) + "\n")
+    if len(missing) == len(names) * (args.md_number + 1):
+        print(
+            "Warning: no reference archives available for "
+            f"shard {args.mp_number}/{args.mp_total}; skipping:\n" + "\n".join(missing),
+            file=sys.stderr,
+        )
+        return
 
     args.precision = "float64"
     args.normal_type = "none"

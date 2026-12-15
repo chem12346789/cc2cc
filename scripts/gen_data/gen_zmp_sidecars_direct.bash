@@ -12,9 +12,7 @@ case "${host}" in
 esac
 
 # Archive selection
-# export GEN_CONFIG="gen_mol1.json"
-export GEN_CONFIG="gen_mol1_error.json"
-# export GEN_CONFIG="gen_s66_51_59_60.json"
+export GEN_CONFIG="${GEN_CONFIG:-gen_mol1_error.json}"
 
 # export DATASET="dft-fitset-def2_new_ref"
 export DATASET="gmtkn-def2"
