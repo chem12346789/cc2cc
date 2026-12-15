@@ -1,5 +1,7 @@
 """Recompute saved grid-energy errors: python -m scripts.gen_check.
 
+CLI startup honors PYTHON_BIN; otherwise it keeps a compatible interpreter
+or locates the pyscf environment beside the available Conda executable.
 Read train/eval molecules from configs/gen_mol2.json by default. Report errors
 whose magnitude exceeds --threshold times the atom count in kcal/mol,
 preserving their signs.
@@ -20,8 +22,12 @@ gradients from cached training references with finite differences using
 gen_data.py --check_post_vv10_gradient.
 Optional ZMP checks validate requested constraint fields and sidecar shapes.
 Sidecars may be in zmp_sidecars/ or at their legacy recorded paths.
+Set GEN_CONFIG to select the archive config in the ZMP sidecar launcher
+(scripts/gen_data/gen_zmp_sidecars_direct.bash).
 Use scripts/gen_data/gen_vv10_inputs_direct.bash --molecules NAME --check with
 matching training options to verify the expected VV10-input sidecar exists.
+That command reports and skips missing reference archives; it only checks
+sidecars for references that are present.
 ZMP generation returns the previous stage without claiming convergence when
 both density difference and I-value exceed their respective best values.
 The returned density is checked against the ZMP density-error criteria;
@@ -29,10 +35,49 @@ failure emits a warning but does not stop completion.
 """
 
 import argparse
+from importlib.util import find_spec
+import os
 from pathlib import Path
+import shutil
 import sys
 from zipfile import BadZipFile
 from zlib import error as ZlibError
+
+
+def _ensure_python():
+    python = os.environ.get("PYTHON_BIN")
+    if not python:
+        missing = [
+            name for name in ("numpy", "pyscf", "torch")
+            if find_spec(name) is None
+        ]
+        if not missing:
+            return
+        conda = os.environ.get("CONDA_EXE") or shutil.which("conda")
+        if conda:
+            python = str(
+                Path(conda).resolve().parents[1] / "envs" / "pyscf" / "bin" / "python3"
+            )
+        if not python or not Path(python).is_file():
+            raise SystemExit(
+                f"Missing Python modules: {', '.join(missing)}. "
+                "Could not locate the pyscf Conda interpreter; set PYTHON_BIN "
+                "to a Python executable with the project dependencies installed."
+            )
+        if Path(python).resolve() == Path(sys.executable).resolve():
+            raise SystemExit(
+                f"{python} is missing Python modules: {', '.join(missing)}."
+            )
+    executable = shutil.which(python)
+    if executable is None:
+        raise SystemExit(f"Python interpreter is not executable: {python}")
+    if Path(executable).resolve() != Path(sys.executable).resolve():
+        print(f"Using Python interpreter: {executable}", file=sys.stderr, flush=True)
+        os.execv(executable, [executable, str(Path(__file__).resolve()), *sys.argv[1:]])
+
+
+if __name__ == "__main__":
+    _ensure_python()
 
 repo_root = str(Path(__file__).resolve().parents[1])
 if not sys.path or sys.path[0] != repo_root:

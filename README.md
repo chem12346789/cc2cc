@@ -165,6 +165,10 @@ check on the saved grid, using the saved B3LYP density and the same tolerances
 as generation. It reports outliers without rerunning ZMP or CC.
 The checker shows progress on terminal stderr and prints outlier and summary
 tables to stdout.
+At CLI startup, it keeps the current interpreter when NumPy, PySCF, and PyTorch
+are available; otherwise it locates `envs/pyscf/bin/python3` relative to
+`CONDA_EXE` or `conda` on `PATH` and restarts automatically. Set `PYTHON_BIN`
+to explicitly select another interpreter.
 For B3LYP training, `--if_continue true` skips data generation.
 `--if_continue true --if_eval 1` loads the existing evaluation archive in
 `gen_data.py` and refreshes its SCF-VV10 density, energy, and features starting
@@ -290,9 +294,12 @@ Sidecar reconstruction is CPU-only. To launch locally without GPU discovery or
 GPU resource checks (one 24-thread task at a time):
 
 ```bash
-python scripts/direct_run_per_gpu.py --script gen_data/gen_zmp_sidecars_direct.bash \
+GEN_CONFIG=gen_mol2.json python scripts/direct_run_per_gpu.py \
+  --script gen_data/gen_zmp_sidecars_direct.bash \
   --cpu --array-concurrency 1 --cpus-per-task 24
 ```
+
+If `GEN_CONFIG` is unset or empty, the launcher uses `gen_mol1_error.json`.
 
 On `dgxa100svr01` and `dgxa100svr02`, the sidecar launcher uses
 `numactl --cpunodebind` and `--preferred`. Set `NUMA_NODE` to select a node;
@@ -378,8 +385,9 @@ GEN_CONFIG=mol1_add.json sbatch scripts/gen_data/gen_vv10_inputs_direct.bash
 ```
 
 Match `RHO_INPUT`, `IF_GRAD`, `IF_ZMP_RESPONSE`, and the grid settings to
-training. For ZMP response, build the compact ZMP sidecars first. To process
-just one molecule or check the result without writing:
+training. Missing reference archives are reported and skipped, including in
+`--check` mode. For ZMP response, build the compact ZMP sidecars first. To
+process just one molecule or check the result without writing:
 
 ```bash
 bash scripts/gen_data/gen_vv10_inputs_direct.bash --molecules ADDON-Ge
