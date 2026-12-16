@@ -53,6 +53,12 @@ if __name__ == "__main__":
         help="Weighting scheme for atomic energy. Default is 1 (with 20 copies).",
     )
     parser.add_argument(
+        "--mol0_neutral_only",
+        type=str2bool,
+        default=False,
+        help="Apply --append_mol0 and --mol0_weighting only to neutral single-atom species (charge == 0) instead of all natm == 1 entries. Default is False.",
+    )
+    parser.add_argument(
         "--loss_type",
         type=str,
         choices=["MSELoss", "L1Loss"],

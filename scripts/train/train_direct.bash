@@ -35,6 +35,7 @@ export RHO_INPUT="${RHO_INPUT:-dft_post_vv10}"
 
 export MOL0_WEIGHTING=4
 export APPEND_MOL0=9
+export MOL0_NEUTRAL_ONLY="${MOL0_NEUTRAL_ONLY:-0}"
 export RELATIVE_WEIGHT_EPSILON=1e-10
 
 export OUTPUT_ARG="--output_target tol_delta_grids"
@@ -140,6 +141,7 @@ train_run() {
 		--split_config "${SPLIT_CONFIG}"
 		--mol0_weighting "${MOL0_WEIGHTING}"
 		--append_mol0 "${APPEND_MOL0}"
+		--mol0_neutral_only "${MOL0_NEUTRAL_ONLY}"
 		--relative_weight_epsilon "${RELATIVE_WEIGHT_EPSILON}"
 		${LOSS_ARGS}
 		${ENE_ARG}
@@ -169,6 +171,7 @@ train_run() {
 	echo "Seed: ${SEED}"
 	echo "Epoch limit: ${EPOCH}"
 	echo "Split config: ${SPLIT_CONFIG}"
+	echo "Mol0 neutral only: ${MOL0_NEUTRAL_ONLY}"
 
 	# Serialize runs sharing this log directory so their CUDA markers cannot deadlock.
 	echo "Waiting for launcher lock on GPU ${CUDA_VISIBLE_DEVICES}..."

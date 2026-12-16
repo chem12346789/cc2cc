@@ -33,7 +33,7 @@ class BasicDataset(Dataset):
     Documentation for a class.
     """
 
-    def __init__(self, name_list, mol_info_dict, load_data, append_number):
+    def __init__(self, name_list, mol_info_dict, load_data, append_number, neutral_only=False):
         super().__init__()
         self.data = {}
         self.name_list = []
@@ -48,8 +48,9 @@ class BasicDataset(Dataset):
 
             # Add more copies of the atomic data to balance the dataset.
             # This is useful when we need to have more data for single-atom systems.
-            # if num_data_used == 1 and mol_info_dict[name]["charge"] == 0:
-            if num_data_used == 1:
+            if num_data_used == 1 and (
+                not neutral_only or mol_info_dict[name]["charge"] == 0
+            ):
                 self.name_list.extend([name] * append_number)
                 total_number_of_atom += num_data_used * append_number
 
@@ -113,6 +114,7 @@ class DataBase:
             raise ValueError(f"Unsupported training baseline: {self.baseline}")
         self.if_zmp_response = getattr(args, "if_zmp_response", False)
         self.if_zmp_ov = getattr(args, "if_zmp_ov", False)
+        self.mol0_neutral_only = bool(getattr(args, "mol0_neutral_only", False))
         if (self.if_zmp_response or self.if_zmp_ov) and args.rho_input not in (
             "zmp",
             "zmp_vv10",
@@ -218,7 +220,11 @@ class DataBase:
         self.print(name_list)
 
         self.dataset = BasicDataset(
-            name_list, mol_info_dict, self.load_data, self.args.append_mol0
+            name_list,
+            mol_info_dict,
+            self.load_data,
+            self.args.append_mol0,
+            neutral_only=self.mol0_neutral_only,
         )
         if not self.dataset:
             raise ValueError("No usable molecules remain after loading the dataset.")
@@ -440,7 +446,9 @@ class DataBase:
         atomic_systems = list(element_counts.keys())
         atomic_stoichiometry = list(element_counts.values())
         num_data_used = mol_info["natm"]
-        if num_data_used == 1:
+        if num_data_used == 1 and (
+            not self.mol0_neutral_only or mol_info["charge"] == 0
+        ):
             data_weight = self.args.mol0_weighting
         else:
             data_weight = num_data_used
