@@ -213,7 +213,7 @@ We trained E3T-DFT for 2400 epochs with a batch size of 1 and monitored validati
 %
 For DIET100, we used its epoch-2395 checkpoint.
 %
-Figure S1 of the Supporting Information reports the two seed results, and Table S1 lists the cumulative training-set additions.
+Figure S1 of the Supporting Information reports the two seed results, and Table S2 lists the cumulative training-set additions.
 % 
 Validation monitoring uses the mean absolute error of the integrated energy correction, not the weighted training objective.
 
@@ -250,6 +250,8 @@ Recent work has also focused on scaling and training objectives. Skala learns re
 Zheng et al.\ train a machine-learning post-correction on 56 small G2 molecules and report transferability across datasets for several relative-energy properties \cite{zhengMachineLearningEnhancedDFT2025}.
 
 E3T-DFT instead predicts an energy-density correction at each real-space grid point from B3LYP component energy densities in a local $3 \times 3 \times 3$ neighborhood. Its E3NN--Transformer architecture uses this neighborhood to construct a semi-local correction, which is integrated and evaluated self-consistently with VV10.
+% 
+To assess the numerical sensitivity of the self-consistent energies to molecular orientation, we compared rigidly rotated geometries with their reference orientations (see Supporting Information).
 % 
 The cube only captures local information within the specified neighborhood, which is sufficient for constructing the semi-local energy-density correction.
 % 

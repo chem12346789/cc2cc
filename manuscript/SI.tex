@@ -39,9 +39,26 @@
 
 \section{Rotation-Invariance Check}
 
-The SCF-level orientation-validation protocol compares five molecules (CH$_4$, H$_2$O, OH, HAL59-BrBr\_FCCH, and W4\_11-SiF$_4$) in their reference geometries and after rotations of 45$^\circ$ about \(y\), or 30$^\circ$ about \(x\) followed by 45$^\circ$ about \(z\). Atom order, charge, and spin are preserved. Energy differences are measured relative to each reference orientation; when gradients are available, covariance is checked using \(\mathbf{g}_{\rm rot}=\mathbf{g}_{\rm ref}\mathbf{R}^{\mathsf T}\). Because each orientation rebuilds the atom-centered quadrature grid, the energy differences also include grid-discretization effects.
-% 
-We also add the b3lyp orientation-invariance check as the baseline for comparison.
+For each of the five systems in Table~\ref{tab:rotation-invariance}, we evaluated the reference geometry and nine fixed rigid rotations about the origin. Atom order, charge, and spin were preserved. We ran density-fitted, energy-only SCF calculations with E3T-DFT (seed 1, epoch 2395) on GPU4PySCF and with B3LYP on CPU PySCF. Both used the def2-QZVPPD basis, unpruned level-4 atom-centered quadrature, and SCF convergence tolerances of \(10^{-7}\) hartree for the energy and \(10^{-3}\) for the orbital-gradient norm. Neither dispersion nor VV10 was included in this check. The quadrature grid was rebuilt for each orientation, so the shifts include grid-discretization effects.
+
+For each method and system, we computed the root-mean-square deviation (RMSD) and maximum absolute shift of the converged rotated energies relative to that method's reference energy. The reference does not count as a rotation. For E3T-DFT, the dibromine--fluoroethyne complex rotated by \(45^\circ\) about \(y\) did not converge even after a level-shifted retry and was excluded.
+
+\begin{table}[htbp]
+  \caption{SCF energy sensitivity to molecular orientation. RMSDs and maximum absolute shifts are in kcal/mol.}
+  \label{tab:rotation-invariance}
+  \begin{ruledtabular}
+    \begin{tabular}{l@{\hspace{2em}}rr@{\hspace{2em}}rr}
+      \multicolumn{1}{c@{\hspace{2em}}}{} & \multicolumn{2}{c@{\hspace{2em}}}{E3T-DFT} & \multicolumn{2}{c}{B3LYP} \\
+      \multicolumn{1}{c@{\hspace{2em}}}{System} & \multicolumn{1}{c}{RMSD} & \multicolumn{1}{c@{\hspace{2em}}}{Max. shift} & \multicolumn{1}{c}{RMSD} & \multicolumn{1}{c}{Max. shift} \\
+      \colrule
+      Methane                                      & 0.001483 & 0.002852 & 0.000042 & 0.000094 \\
+      Water                                        & 0.003920 & 0.005605 & 0.000065 & 0.000113 \\
+      Hydroxyl radical                             & 0.002263 & 0.004065 & 0.000091 & 0.000172 \\
+      Dibromine--fluoroethyne complex               & 0.003704 & 0.006668 & 0.002688 & 0.005187 \\
+      Silicon tetrafluoride                        & 0.029165 & 0.032432 & 0.000482 & 0.000754 \\
+    \end{tabular}
+  \end{ruledtabular}
+\end{table}
 
 \section{Effect of Training-Set Size on DIET100 Performance}
 
