@@ -228,6 +228,29 @@ When invoking `test.py` directly, use
 
 ## Rotation validation
 
+`test_rotate.bash` runs five molecules in ten orientations each (one reference
+and nine rotations), giving 45 energy comparisons. For a CSV from the original
+three-orientation set, use `--completed-only` to report the ten available
+comparisons and mark the 35 new orientations pending.
+
+Run independent energy-only SCF baselines on the same rotation dataset:
+
+```bash
+ROTATION_METHOD=b3lyp python scripts/direct_run_per_gpu.py --script test/test_rotate_baseline.bash --cpu
+ROTATION_METHOD=dm21  python scripts/direct_run_per_gpu.py --script test/test_rotate_baseline.bash --cpu
+ROTATION_METHOD=skala python scripts/direct_run_per_gpu.py --script test/test_rotate_baseline.bash --gpus 0
+```
+
+The baselines use density fitting, def2-QZVPPD, and the level-4 quadrature
+settings used by the E3T-DFT rotation run. No dispersion or VV10 is added.
+B3LYP and DM21 use CPU PySCF; Skala 1.1 uses GPU4PySCF and its own grid layout.
+DM21 and Skala require their separate environments (configure `DM21_PYTHON_BIN`
+and `SKALA_PYTHON_BIN`, plus `DM21_LIBRARY_PATH` or `SKALA_LIBRARY_PATH` if needed).
+Each run writes a new `validate/rotation-def2/<method>.csv`; use `ROTATION_CSV`
+to choose a different output path. For a smoke run, set
+`ROTATION_GEOMETRIES="Rotation-ch4-reference Rotation-ch4-y45"` and use
+`--completed-only` when analyzing the resulting CSV.
+
 Analyze the rotation CSV without running SCF:
 
 ```bash
@@ -238,7 +261,11 @@ python -m scripts.rotation_validation \
 ```
 
 The report compares `scf_ene` to each reference in Hartree and kcal/mol and,
-when present, compares rotated `scf_grad` in Hartree/Bohr. Diagnostic energy
+when present, compares rotated `scf_grad` in Hartree/Bohr. The summary also prints
+one energy RMSD per molecule in Hartree and kcal/mol under its chemical name.
+Each RMSD uses that molecule's converged rotations relative to its reference,
+excluding the reference itself. The summary shows how many rotations contribute
+and marks molecules with no converged pairs PENDING. Diagnostic energy
 and maximum-component gradient tolerances default to 1e-5; adjust them with
 `--energy-tol` and `--gradient-tol`. Energy-only comparisons mark gradients
 unavailable; partially missing gradient pairs are pending. `--require-gradients`

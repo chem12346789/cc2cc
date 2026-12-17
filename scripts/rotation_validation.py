@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from itertools import groupby
 from pathlib import Path
 
 import numpy as np
@@ -203,6 +204,23 @@ def main(argv=None):
           "geometry/atom order, units, or grid response.")
     for row in results:
         print(format_rotation_row(row))
+
+    display_names = dataset["rotation_validation"].get("display_names", {})
+    print("Energy RMSD by molecule:")
+    for case, rows in groupby(results, key=lambda row: row["case"]):
+        name = display_names.get(case, case)
+        rotated = [row for row in rows if row["orientation"] != "reference"]
+        deltas = np.array(
+            [row["delta_hartree"] for row in rotated if not row["missing"]],
+            dtype=np.float64,
+        )
+        coverage = f"{deltas.size}/{len(rotated)} rotated orientations"
+        if deltas.size:
+            rmsd = float(np.sqrt(np.mean(deltas ** 2)))
+            print(f"  {name} ({coverage}): {rmsd:.8e} Eh "
+                  f"({rmsd * AU2KCALMOL:.6f} kcal/mol)")
+        else:
+            print(f"  {name} ({coverage}): PENDING")
 
     pending = sum(
         bool(row["missing"]) or row["gradient_status"] == "PENDING" for row in results

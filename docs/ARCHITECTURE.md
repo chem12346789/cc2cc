@@ -687,11 +687,11 @@ created, and failures may occur after earlier files have been updated.
   For rotation checks, use `--script test/test_rotate.bash --gpus 0`.
   The `rotate` profile selects `molecule_Rotation` from `rotation-def2.json`:
   the CH4, H2O, open-shell OH, HAL59-BrBr_FCCH, and W4_11-sif4 center geometries
-  from `force-def2.json`,
-  each in its reference orientation, rotated 45 degrees about y, and rotated
-  30 degrees about x followed by 45 degrees about z (active rotations about
-  the origin, coordinates in Angstrom). Charges, spins and atom order are
-  preserved. Distinct molecule names keep results for all 15 geometries.
+  from `force-def2.json`, each in its reference orientation and nine fixed
+  rotations. `rotation_validation.orientations` lists the active rotations
+  about the origin in application order (angles in degrees, coordinates in
+  Angstrom). Charges, spins and atom order are preserved. Distinct molecule
+  names keep results for all 50 geometries.
   The script defaults to energy-only evaluation (`IF_GRAD=0`); optionally use
   `IF_GRAD=1 GRID_RESPONSE=1` for moving-grid response, or
   `GRID_RESPONSE=0` for fixed-grid gradient evaluation.
