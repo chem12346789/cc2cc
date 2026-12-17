@@ -13,6 +13,8 @@ SCRIPT_DIR="scripts"
 source "${SCRIPT_DIR}/__lib__/runtime.sh"
 source "${SCRIPT_DIR}/__lib__/test_job.sh"
 
+: "${DM21_PYTHON_BIN:?Set DM21_PYTHON_BIN in scripts/cluster.local.sh}"
+
 # export load_model_args="--load atom-82794 --load_epoch 10005"
 export load_model_args="--load test"
 # export load_model_args="--load atom-590022 --load_epoch 4940" # 2395 4940
@@ -30,8 +32,9 @@ select_molecule_profile tmc
 
 setup_gpu_test_job 20000 15000
 # Arguments: PySCF memory (MiB); minimum free GPU memory (MiB).
-export DM21_PYTHON_BIN="${DM21_PYTHON_BIN:-$HOME/anaconda3/envs/dm21-py3.8/bin/python}"
-export LD_LIBRARY_PATH="${DM21_LIBRARY_PATH:-$HOME/anaconda3/envs/dm21-py3.8/lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [[ -n "${DM21_LIBRARY_PATH:-}" ]]; then
+    export LD_LIBRARY_PATH="${DM21_LIBRARY_PATH}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
 
 sleep $SLURM_ARRAY_TASK_ID
 begin_test_job

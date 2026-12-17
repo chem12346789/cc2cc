@@ -46,6 +46,7 @@ UT = unit test
 - Preserve unrelated work and review the final diff for scope.
 - Run focused validation appropriate to the change when practical; avoid
   unrelated or disproportionately expensive checks.
+- Compile TeX documents after editing them.
 - For Python validation, prefer the interpreter selected in VS Code when available.
 - Shell scripts invoking project Python should use `PYTHON_BIN` from
   `scripts/__lib__/runtime.sh`, which loads `scripts/cluster.local.sh` when present.
