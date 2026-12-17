@@ -6,15 +6,16 @@
 twocolumn,
 amsmath,
 amssymb,
-groupedaddress,
+superscriptaddress,
 % preprint,%
-reprint,%
+% reprint,%
 % author-year,%
 % author-numerical,%
 % Conference Proceedings
 ]{revtex4-2}
 
 \usepackage{bm}
+\usepackage{graphicx}
 \usepackage{listings}
 \usepackage{subcaption}
 
@@ -41,14 +42,31 @@ reprint,%
 \captionsetup{justification=raggedright,singlelinecheck=false}
 
 \usepackage{silence}
+\usepackage[hidelinks]{hyperref}
 
 \begin{document}
 
 
 \title{
-  The Locality of Noncovalent Interactions: Machine-Learned Semilocal Corrections for DFT from Small Molecules
-}
-\author{XX}
+  Learning a Semilocal Correction to B3LYP from Small Systems
+}\author{Zi-Hao Chen}
+\affiliation{Hong Kong Quantum AI Lab, Hong Kong, China}
+\author{Yalun Zheng}
+\affiliation{Department of Chemistry, The University of Hong Kong, Pokfulam Road, Hong Kong, China}
+\author{Yang Zhou}
+\affiliation{Department of Chemistry, The University of Hong Kong, Pokfulam Road, Hong Kong, China}
+\author{Zipeng An}
+\affiliation{Department of Chemistry, Fudan University, Shanghai 200433, China}
+\author{Ziyang Hu}
+\affiliation{Department of Chemistry, The University of Hong Kong, Pokfulam Road, Hong Kong, China}
+\affiliation{Hong Kong Quantum AI Lab, Hong Kong, China}
+\author{Xiao Zheng}
+\email{xzheng@fudan.edu.cn}
+\affiliation{Department of Chemistry, Fudan University, Shanghai 200433, China}
+\author{GuanHua Chen}
+\email{ghc.hku@gmail.com}
+\affiliation{Department of Chemistry, The University of Hong Kong, Pokfulam Road, Hong Kong, China}
+\affiliation{Hong Kong Quantum AI Lab, Hong Kong, China}
 
 \date{\today}
 
@@ -56,11 +74,9 @@ reprint,%
   {
     In this article, we introduce a model structure and training loss for improving the accuracy of density functional theory (DFT) calculations using machine-learned semi-local corrections.
     % 
-    The model is trained on the energy density of small molecules and then applied to larger systems.
+    We evaluate our E3NN-Transformer DFT model (E3T-DFT) on DIET100, a 100-reaction subset of GMTKN55.
     % 
-    The results show that the learned corrections can significantly improve DFT accuracy for noncovalent interactions, even with a small training dataset whose largest molecules are C$_{2}$H$_{6}$, B$_{2}$H$_{6}$, and Si$_{2}$H$_{6}$.
-    % 
-    These findings demonstrate the transferability of semi-local corrections learned from small molecules to noncovalent interactions in larger systems.
+    With VV10 included self-consistently, seeds 0 and 1 yield WTMAD-2 values of 5.31 and 5.29~kcal/mol, respectively, compared with 6.54~kcal/mol for B3LYP-D3(BJ).
   }
 \end{abstract}
 
@@ -75,7 +91,7 @@ The well-known Kohn--Sham equation \cite{kohnSelfConsistentEquationsIncluding196
 % 
 Here, $\phi_{i}$ is the Kohn--Sham orbital, $\epsilon_{i}$ is the corresponding orbital energy, $v_{\mathrm{ext}}$ is the external potential (for example, the electrostatic potential of the nuclei), $v_{\mathrm{H}}$ is the Hartree potential, and $v_{\rm{xc}}$ is the exchange-correlation potential.
 % 
-According to the Hohenberg-Kohn theorem \cite{hohenbergInhomogeneousElectronGas1964-11-09}, the exchange-correlation energy density $e_{\rm{xc}}$ is a unique functional of the ground-state electron density, $\rho = n_{i} \vert \phi_{i} \vert^{2}$, where $n_{i}$ is the occupation number of the Kohn--Sham orbital.
+In ground-state DFT \cite{hohenbergInhomogeneousElectronGas1964-11-09}, the exchange-correlation energy $E_{\rm{xc}}$ is a functional of the density, $\rho = \sum_i n_i \vert \phi_i \vert^2$, where $n_i$ is the occupation of orbital $i$. Its energy-density representation is not unique.
 %
 The Kohn--Sham equations are then solved iteratively using the potential term $v_{\rm{xc}} = \delta E_{\rm{xc}} / \delta \rho$.
 % 
@@ -93,16 +109,16 @@ The most widely used benchmark for evaluating accuracy and transferability is GM
 % 
 For many ML functionals, the training set is designed to have a category composition similar to that of the test set, which helps generalization to unseen data \cite{kirkpatrickPushingFrontiersDensity2021-12-10,luiseAccurateScalableExchangecorrelation2025-06-23}.
 % 
-In this article, we train only on one category, reaction energies for small systems, while testing on the full GMTKN55 dataset.
+We train on individual atoms, ions, and small molecules and evaluate E3T-DFT on DIET100, a subset of 100 reactions from GMTKN55 \cite{goerigkLookDensityFunctional2017}.
 % 
-This design is intended to test the transferability of an ML functional trained on a narrowly scoped category.
+This design tests how well the learned corrections transfer to a broader range of chemical systems.
 
-The remainder of this article is organized as follows. In Section 2, we introduce the neural network architecture used to learn the functional. In Section 3, we present the training procedure and results on GMTKN55. Finally, we conclude with a discussion of transferability.
+Sections II and III describe the neural network architecture and training procedure. Section IV presents the DIET100 results for E3T-DFT.
 
 \input{nn_architecture_figure}
 
 \section{The NEURAL NETWORK}
-We use a Transformer \cite{vaswaniAttentionAllYou2023-08-02} and an e3nn network \cite{TODO} to learn the functional relationship between electron density and molecular energy density.
+We use a Transformer \cite{vaswaniAttentionAllYou2023-08-02} and an e3nn network \cite{geigerE3nnEuclideanNeural2022-07-18} to learn the functional relationship between electron density and molecular energy density.
 % 
 After training, the model predicts molecular energy from electron density and is then embedded in an iterative self-consistent field (SCF) procedure to optimize the density.
 
@@ -131,119 +147,116 @@ The energy density at the central grid point $\mathbf{r}$, denoted $e(\brm{r})$,
 % 
 where ${\rm{NN}}\big( \tilde{\bm{e}}(\brm{r}_{\rm{cube}}); \bm{\theta} \big)$ is the neural-network mapping parameterized by $\bm{\theta}$ and evaluated on $\tilde{\bm{e}}(\brm{r}_{\rm{cube}})$.
 % 
-The total exchange-correlation energy is obtained by integrating the energy density over the entire grid.
+The learned correction to the exchange-correlation energy is obtained by integrating $e_{\rm{NN}}$ over the central grid points.
 % 
-The exchange-correlation potential is then obtained as the functional derivative of this energy with respect to electron density and inserted into the Kohn--Sham equation \eq{eq:KS}, enabling molecular properties to be solved self-consistently.
+The derivative of this correction with respect to the AO density matrix is added to the generalized Kohn--Sham matrix, retaining the B3LYP baseline and, for SCF-VV10, the VV10 contribution.
 % 
 Notably, the predicted energy density at the central grid point depends only on the energy-density tensor of the local cube, $\tilde{\bm{e}}(\brm{r}_{\rm{cube}})$; therefore, we classify this model as a semi-local ML functional.
 
-The weights of these auxiliary grid points, $\mathbf{r}_{\rm{aux}}$, are set to zero, so they do not affect the number of electrons or the total energy, they only serve as additional features for the neural network.
-% 
-Auxiliary grid points do contribute to the exchange-correlation potential, which is calculated using the weights of the central grid point and integrated over the entire grid.
+Auxiliary grid points have no independent quadrature weights. Their features affect the central-point predictions and therefore contribute to the exchange-correlation matrix through the derivative of those predictions.
 % 
 Details of the formulation for exchange-correlation potential are provided in the Appendix.
 
 The network architecture is shown in \Fig{fig:arch}.
 % 
-The model contains approximately $1.2$ million parameters.
+E3T-DFT uses four E3NN blocks, a five-layer Transformer, and a softmax-weighted output.
 %
-The model input is the energy-density tensor ${\tilde{\bm{e}}_{\rm{cube}}(\brm{r})}$ of size $(N, 27, 4)$, and the output is the energy density ${e(\brm{r})}$ of size $(N, 1)$.
+The network takes an energy-density tensor ${\tilde{\bm{e}}_{\rm{cube}}(\brm{r})}$ of size $(N, 4, 27)$ and returns an energy-density correction of size $(N, 1)$.
 % 
 Here, $N$ denotes the number of grid points in a standard DFT calculation.
 % 
-We use a combination of E3nn, Transformer, and Mixture blocks to process the input features.
+The four E3NN blocks independently map the local input features to 27-dimensional representations, which are concatenated and passed through the Transformer and a dense network to predict one energy density per central grid point.
 % 
-The Mixture block combines outputs from these pathways to produce the final prediction, which is similar to the Mixture of Experts (MoE) architecture \cite{caiSurveyMixtureExperts2025}.
+The final prediction is the softmax-weighted sum of six outputs: the Transformer-based prediction, a prediction from the four central input features, and those four central features themselves.
 % 
-We use an E3nn block \cite{geigerE3nnEuclideanNeural2022-07-18} together with a Slice block to extract invariant features from $\tilde{\bm{e}}(\brm{r}_{\rm{cube}})$.
+The softmax gate is calculated from the flattened E3NN representations. A Slice block extracts the central input features used by the center-only outputs.
 %
-The Transformer block consists of multiple layers built from the scaled dot-product attention component of the original Transformer \cite{vaswaniAttentionAllYou2023-08-02}.
+The Transformer consists of five layers built from the scaled dot-product attention component of the original Transformer \cite{vaswaniAttentionAllYou2023-08-02}.
 % 
 We use GELU consistently in the scalar nonlinear layers as a smooth baseline activation. A radial-MLP comparison with SiLU showed comparable validation performance, providing no clear motivation to change the baseline.
 %
-Additional architectural details are provided in the GitHub repository\cite{TODO:}.
-
-% TODO: We have $105,316$ parameters in the neural network.
+The source code and additional architectural details are available at \url{https://github.com/chem12346789/cc2cc}.
 
 
 \section{Dataset and the loss function}
 \subsection{Dataset and the loss function}
-The dataset we use to train the neural network is listed in the Appendix.
-%
-We use 128 molecules which consistent of less than 1-2 heavy (non-hydrogen) atoms as the training set and 34 molecules contain 4-5 heavy atoms as the validation set.
+The training and validation datasets are listed in the Appendix. E3T-DFT uses the $A$+$B$+$C$ split (seed 1); 105 training and 31 validation systems were loaded after unavailable data were skipped.
 % 
 In this article, we use the CCSD(T)/Def2-QZVPPD \cite{bartlettCoupledclusterTheoryQuantum2007-02-22,weigendBalancedBasisSets2005,zhengMinimallyAugmentedKarlsruhe2011-02} to calculate the electron density and the energy density of the molecules.
 
-The loss function is defined as
+For each system, the model predicts the residual energy density $e_i$ at central grid point $i$ with quadrature weight $w_i$. The integrated correction is $E=\sum_i w_i e_i$. The atomization-energy correction $E^{\rm AE}$ is $E$ minus the stoichiometric sum of the predicted isolated-atom corrections. The nuclear-gradient correction $\mathbf G$ is the derivative of $E$ with respect to nuclear coordinates, including the response of both the input features and the quadrature weights. Bars denote reference corrections relative to B3LYP with post-SCF VV10. The training objective sums squared residuals:
 \onecolumngrid
 \begin{align}
   \label{eq:loss_self_scaled}
   L_{e} =
-   & N_{\rm{atom}} \frac{\big(\int \d \brm{r}_{i} \big(\bar{e}(\brm{r}_{i}) - e(\brm{r}_{i})\big) \big)^2}{\Big| \int \d \brm{r}_{i} \bar{e}(\brm{r}_{i}) \Big| + \epsilon}
-  + N_{\rm{atom}} \frac{\big(\bar{E}^{\rm{AE}} - E^{\rm{AE}} \big)^2}{\big| \bar{E}^{\rm{AE}} \big| + \epsilon} \nl
-  %  & + N_{\rm{atom}} \lambda_{\rm{ABS}} \frac{\big(\int \d \brm{r}_{i} \big| \bar{e}(\brm{r}_{i}) - e(\brm{r}_{i}) \big| \big)^2}{\Big| \int \d \brm{r}_{i} \big| \bar{e}(\brm{r}_{i})\big| \Big| + \epsilon} % normal version
-   & + N_{\rm{atom}} \lambda_{\rm{ABS}} {\int \d \brm{r}_{i} \big( \bar{e}(\brm{r}_{i}) - e(\brm{r}_{i}) \big)^2}
-  + N_{\rm{atom}} \big(\bar{F} - F \big)^2.
+   & s \left[
+  \frac{(\bar E-E)^2}{|\bar E|+\epsilon}
+  + \frac{(\bar E^{\rm AE}-E^{\rm AE})^2}{|\bar E^{\rm AE}|+\epsilon}
+  + \lambda_{\rm ABS}\sum_i \big[w_i(\bar e_i-e_i)\big]^2
+  + \|\bar{\mathbf G}-\mathbf G\|_2^2
+  \right].
 \end{align}
 \twocolumngrid
 % 
-where $N_{\rm{atom}}$ is the number of atoms in the molecule, $E^{\rm{AE}}$ and $\bar{E}^{\rm{AE}}$ are the predicted and target atomic energies, and $F$ and $\bar{F}$ are the predicted and target forces, respectively.
-%
-The parameter $\epsilon$ is a small constant introduced to avoid division by zero and control the scale of the loss; in this work, we set $\epsilon = 1 \times 10^{-4}$.
-%
-The first term represents the relative error in the total energy, the second term captures the atomic-energy error, the third term penalizes the absolute energy-density error, and the fourth term optimizes the force.
-% 
-The optimization of the force will stabilize the SCF procedure in the testing phase.
-% 
-See the Appendix for the definitions of atomic energy and force.
+The sample weight $s$ is the number of atoms for molecules and 4 for each single-atom sample. The energy and atomization-energy terms are normalized by the magnitude of the reference correction plus $\epsilon=10^{-10}$ in atomic units. The atomization term is omitted for near-zero or unavailable targets, and the grid and gradient terms are omitted when their targets are excluded from training.
 
 \subsection{Training details}
 The neural network is trained using the AdamW optimizer \cite{loshchilovDecoupledWeightDecay2019-01-04} with the scheduler of cosine annealing with warm restarts \cite{loshchilovSGDRStochasticGradient2017-05-03}.
 %
-We set the initial learning rate to be $1 \times 10^{-4}$ and then gradually decrease it to $0$ using the cosine annealing scheduler, with a restart every $160$ epochs and a multiplication factor of $2$ for the initial learning rate after each restart.
+The learning rate starts at $3 \times 10^{-4}$ and anneals toward $10^{-8}$ within each cycle. The first cycle lasts 160 epochs; at each restart, the learning rate returns to its initial value and the cycle length doubles.
 %
 The parameters of the AdamW optimizer are set to be $\beta_1 = 0.9$, $\beta_2 = 0.999$, and $\epsilon = 1 \times 10^{-8}$, and the weight decay is set to be $1 \times 10^{-12}$.
 % 
-The weights in the loss function \eq{eq:loss} are set to be $\lambda_{\rm{ABS}} = 0.01$.
+In \eq{eq:loss_self_scaled}, we set $\lambda_{\rm{ABS}} = 0.01$.
 %
-We use a batch size of $1$ and train the model for $10000$ epochs, the training process is last for around $20$ days.
+We trained E3T-DFT for 2400 epochs with a batch size of 1 and monitored validation performance every 5 epochs.
 %
-The training process is monitored using the validation set every $5$ epochs, and the model with the lowest validation loss is selected as the final model.
-
-The detail of the training dataset and validation dataset is listed in the Appendix.
+For DIET100, we used its epoch-2395 checkpoint.
+%
+Figure S1 of the Supporting Information reports the two seed results, and Table S1 lists the cumulative training-set additions.
 % 
-The training dataset consists of $69$ molecules (set A and set B) or $128$ molecules  (set A, set B and set C) with $1-2$ heavy (non-hydrogen) atoms, while the validation dataset consists of $115$ molecules with $4-5$ heavy atoms.
-% 
-The validation loss is calculated using only the first two items in the loss function \eq{eq:loss_self_scaled}, which are the relative error in the total energy and the atomic energy error, to avoid the difficulty of calculating the absolute error and force in the total energy for large molecules.
+Validation monitoring uses the mean absolute error of the integrated energy correction, not the weighted training objective.
 
-The training is performed on a single NVIDIA A100 GPU with 80 GB memory with double precision training using PyTorch \cite{paszkePyTorchImperativeStyle2019-12-03} and the training takes around $10$ days to complete. The version of PyTorch used is $2.8.0+$cu$128$, and CUDA version is $12.8$, the version of driver is $535.247.01$.
+Training used double precision on a single NVIDIA A100 GPU with 80 GB of memory and PyTorch \cite{paszkePyTorchImperativeStyle2019-12-03}. The version of PyTorch used is $2.8.0+$cu$128$, and CUDA version is $12.8$, the version of driver is $535.247.01$.
 
 \section{Results}
-\subsection{Testing on the GMTKN55 Dataset}
-We use the original GMTKN55 dataset and WTMAD-2 metric for evaluating the performance of our model.
-% 
-The first one is the model trained on set A and set B, while the second one is the model trained on set A, set B, and set C.
-% 
+\subsection{DIET100 results}
+We evaluated E3T-DFT with the VV10 energy and potential included in the self-consistent field (SCF-VV10), rather than adding VV10 after convergence.
+We report the weighted total mean absolute deviation (WTMAD-2) for DIET100 in \Tab{tab:diet100}.
+
+% Source: silder/diet100_scf_training_set_progression.pdf, p. 2, native SCF-VV10 column (105/s1).
 \begin{table}
-  \begin{tabular}{|l|c|c|c|c|}
-    \hline
-    Model   & Model 1 & Model 2 & B3LYP & \\
-    \hline
-    Subset1 &         &         &       & \\
-    Subset2 &         &         &       & \\
-    Subset3 &         &         &       & \\
-    Subset4 &         &         &       & \\
-    Subset5 &         &         &       & \\
-    \hline
-    Total   &         &         &       & \\
-    \hline
-  \end{tabular}
+  \caption{DIET100 WTMAD-2 (kcal/mol; lower is better). E3T-DFT rows report native SCF-VV10 for runs 3444212 (seed 0) and 3449770 (seed 1).}
+  \label{tab:diet100}
+  \begin{ruledtabular}
+    \begin{tabular}{lr}
+      Method           & WTMAD-2 \\
+      \colrule
+      B3LYP            & 16.00   \\
+      B3LYP-D3(BJ)     & 6.54    \\
+      E3T-DFT (seed 0) & 5.31    \\
+      E3T-DFT (seed 1) & 5.29    \\
+    \end{tabular}
+  \end{ruledtabular}
 \end{table}
-% 
-Others density functional approximation (DFA) can be found in the original GMTKN55 dataset.
+
+At 105 training molecules, E3T-DFT yields 5.31~kcal/mol for seed 0 (run 3444212) and 5.29~kcal/mol for seed 1 (run 3449770). Both runs are reported; the quoted 5.29~kcal/mol is the seed-1 score, not a two-seed average.
 
 \subsection{Comparison with other machine learning functionals}
-The main difference between our method and other machine learning functionals \cite{nagaiCompletingDensityFunctional2020-05-05,chenDeePKSComprehensiveDataDriven2021-01-12,kirkpatrickPushingFrontiersDensity2021-12-10,luiseAccurateScalableExchangecorrelation2025-06-23,anMitigatingErrorCancellation2025-08-07} is that we use the energy density as the target of the neural network instead of the total energy.
+Machine-learning exchange-correlation functionals differ in their representations, training targets, and physical constraints. Nagai et al.\ developed a differentiable neural functional relating density to energy and introduced a nonlocal density descriptor, while DeePKS provides a self-consistent generalized Kohn--Sham framework trained on multiple molecular properties \cite{nagaiCompletingDensityFunctional2020-05-05,chenDeePKSComprehensiveDataDriven2021-01-12}. DM21 incorporates fractional-electron and fractional-spin systems into training to address delocalization and strong-correlation errors \cite{kirkpatrickPushingFrontiersDensity2021-12-10}.
+
+Recent work has also focused on scaling and training objectives. Skala learns representations directly from data and uses large, high-accuracy training sets while targeting the computational cost of semi-local DFT \cite{luiseAccurateScalableExchangecorrelation2025-06-23}. An et al.\ train a B3LYP correction from absolute-energy references, attributing errors to real-space contributions and using a double-cycle protocol with self-consistent calculations \cite{anMitigatingErrorCancellation2025-08-07}.
+
+Zheng et al.\ train a machine-learning post-correction on 56 small G2 molecules and report transferability across datasets for several relative-energy properties \cite{zhengMachineLearningEnhancedDFT2025}.
+
+E3T-DFT instead predicts an energy-density correction at each real-space grid point from B3LYP component energy densities in a local $3 \times 3 \times 3$ neighborhood. Its E3NN--Transformer architecture uses this neighborhood to construct a semi-local correction, which is integrated and evaluated self-consistently with VV10.
+% 
+The cube only captures local information within the specified neighborhood, which is sufficient for constructing the semi-local energy-density correction.
+% 
+% The cube representation also does not need the coordinates of the surrounding points explicitly, allowing the energy surface prediction to be inherently smooth and continuous across the reaction coordinate.
+
+\section{Conclusion}
+We introduced E3T-DFT, which predicts a semilocal energy-density correction from local B3LYP features and evaluates that correction self-consistently with VV10. On DIET100, the two 105-molecule seeds yield WTMAD-2 values of 5.31 and 5.29~kcal/mol, compared with 6.54~kcal/mol for B3LYP-D3(BJ). These results are limited to the reported DIET100 subset; evaluation on the full GMTKN55 benchmark and broader seed and training-set studies are needed to establish generality.
 
 \bibliography{ref}
 
@@ -258,37 +271,26 @@ The main difference between our method and other machine learning functionals \c
 
 \begin{table*}
   \caption{
-    The training and validation dataset.
+    Unique systems used for training and validation.
     %
     \label{tab:dataset}
   }
   \begin{ruledtabular}
     \begin{tabular}{lcccc}
-           & Original Dataset & Size & Number of heavy (non-hydrogen) atoms & Number of hydrogen atoms \\
+           & Original Dataset             & Size & Number of heavy (non-hydrogen) atoms & Number of hydrogen atoms \\
       \colrule
-      A    & GMTKN55~$^{1}$   & 47   & $1$                                  & $0$                      \\
-      B    & W4-11            & 22   & $1$                                  & $\neq0$                  \\
-      C    & W4-11            & 59   & $2$                                  & --                       \\
-      A$'$ & GMTKN55          & 23   & $5$                                  & $\leq3$                  \\
-      B$'$ & GMTKN55          & 11   & $6$                                  & $\leq3$                  \\
-      \colrule
-      \multicolumn{5}{l}{$^{1}$\footnotesize{Not include all atoms-species in the GMTKN55 dataset, such as Se, Ge, As, Te, I, Bi, Pb, and Sb.
-      }}                                                                                               \\
+      A    & GMTKN55 and additional atoms & 55   & $0$--$1$                             & $0$--$1$                 \\
+      B    & W4-11                        & 22   & $0$--$1$                             & $1$--$4$                 \\
+      C    & W4-11                        & 28   & $2$                                  & --                       \\
+      A$'$ & GMTKN55                      & 21   & $5$                                  & $\leq3$                  \\
+      B$'$ & GMTKN55                      & 10   & $6$                                  & $\leq3$                  \\
     \end{tabular}
   \end{ruledtabular}
 \end{table*}
 
-The dataset we use are listed in \Tab{tab:dataset}, all the Datasets are obtained from the GMTKN55 datasets \cite{goerigkLookDensityFunctional2017}.
-% 
-We use the molecules in datasets A, B, and C as the training set and the molecules in datasets A$'$ and B$'$ as the validation set.
-% 
-Datasets A, B, and C are defined as follows: dataset A comprises single-atom systems from GMTKN55 \cite{goerigkLookDensityFunctional2017}; dataset B comprises molecules with one heavy (non-hydrogen) atom from W4-11; and dataset C comprises molecules with two heavy atoms from W4-11.
-% 
-This lead to 47 atoms/ions and $81$ molecules in the training set and $34$ molecules in the validation set, while the number of molecules in GMTKN55 datasets is 2462 \cite{goerigkLookDensityFunctional2017}.
-% % TODO: ablation study on the dataset size.
-To improve training efficiency and balance the dataset across different atom species, we add 9 additional copies of dataset A.
+In \Tab{tab:dataset}, set A contains 47 atoms and ions from GMTKN55 \cite{goerigkLookDensityFunctional2017} and eight additional atoms. Set B includes H$_2$ and 21 molecules with one heavy atom. Set C contains 28 two-heavy-atom molecules. E3T-DFT uses sets A--C for training and sets A$'$--B$'$ for validation. Each member of set A occurs ten times per training epoch but is counted only once in the table.
 
-In this article, we use the electron density and energy density from CCSD(T)/Def2-QZVPPD \cite{bartlettCoupledclusterTheoryQuantum2007-02-22,weigendBalancedBasisSets2005,zhengMinimallyAugmentedKarlsruhe2011-02} as the input and target of the molecules.
+E3T-DFT uses features computed from the B3LYP density and reference energies from CCSD(T)/def2-QZVPPD \cite{bartlettCoupledclusterTheoryQuantum2007-02-22,weigendBalancedBasisSets2005,zhengMinimallyAugmentedKarlsruhe2011-02}.
 %
 This leads to a significant label error, which is estimated to be 2.33 kcal/mol as the mean absolute error (MAE) for the W4-11 dataset.
 %
@@ -305,9 +307,20 @@ This choice is motivated by the very wide dynamic range of the electron density,
 %
 By using the energy densities from established components (LDA, VWN3, B88, LYP) as input features, we provide numerically stable, physically informed representations of the local electronic environment.
 
-The network outputs the residual energy density, defined as $e(\brm{r}) = e_{\rm{xc}}^{\rm{CCSD(T)}}(\brm{r}) - e_{\rm{xc}}^{\rm{B3LYP}}(\brm{r})$, where the B3LYP term is computed from the input features and the CCSD(T) term serves as the target.
+For training, we subtract the VV10 energy density evaluated on the fixed B3LYP density from the CCSD(T) minus B3LYP energy-density difference.
 % 
-The total exchange-correlation energy density is then reconstructed by adding the B3LYP energy density back to the predicted residual, $E_{\rm{xc}}^{\rm{pred}} = E'_{\rm{xc}} + E_{\rm{xc}}^{\rm{B3LYP}}$.
+In the DIET100 calculations, we add the learned residual to B3LYP and evaluate VV10 self-consistently with the model.
+
+For nuclear coordinate $R_{A\alpha}$, the nuclear-gradient correction used in the loss is the total derivative of the integrated learned energy correction,
+\begin{align}
+  G_{A\alpha}
+  = \frac{\partial}{\partial R_{A\alpha}}\sum_i w_i e_i
+  = \sum_i \left(
+  w_i\frac{\partial e_i}{\partial R_{A\alpha}}
+  + e_i\frac{\partial w_i}{\partial R_{A\alpha}}
+  \right).
+\end{align}
+The derivative of $e_i$ includes the response of all input features in its local cube to nuclear motion. Its reference $\bar{\mathbf G}$ is the CCSD(T) nuclear gradient minus the B3LYP-plus-post-SCF-VV10 nuclear gradient.
 
 \section{Auxiliary Grid Points}
 To provide additional features for the neural network, we consider a small cube surrounding each grid point $\mathbf{r}_{i} = (x_{i},y_{i},z_{i})$.
@@ -320,35 +333,24 @@ To make it clear, the auxiliary grid points $\mathbf{r}_{i;\rm{aux}}$ are define
    & \big\{ \mathbf{r}'_{i} \in \mathbf{r}_{i;\rm{cube}} \text{ and } \mathbf{r}'_{i} \neq \mathbf{r}_{i} \big\}.
 \end{align}
 
-In the standard DFT procedure, each grid point is assigned a weight $w_{i}$, which is used to perform numerical integration.
-% 
-We set all the weights of the auxiliary grid points ($w_{i;\rm{aux}}$) to be zero. Thus, they do not contribute to the total energy in the DFT procedure.
-% 
+Let $\mathbf q_{ij}$ be point $j$ in the cube centered on quadrature point $\mathbf r_i$, and let $f_a(\mathbf q_{ij})$ be component energy-density feature $a$, evaluated from both spin densities in unrestricted SCF. Write $e_i=e_{\rm NN}(\mathbf r_i)$ for the network output from the full cube. The ML energy and its derivative at fixed geometry and quadrature are
 \begin{align}
-  E'_{\rm{xc}} =
-   & \int e_{\rm{NN}}(\mathbf{r}) \d \mathbf{r} = \int \d {\rm{NN}}\big( \tilde{\bm{e}}(\brm{r}_{\rm{cube}}); \bm{\theta} \big).
+  E'_{\rm{xc}} & = \sum_i w_i e_i, \nl
+  F_{\mu\nu,\sigma}^{\rm ML}
+               & = \frac{\partial E'_{\rm{xc}}}{\partial P^\sigma_{\mu\nu}} \nl
+               & = \sum_i w_i \sum_{j,a}
+  \frac{\partial e_i}{\partial f_a(\mathbf q_{ij})}
+  \frac{\partial f_a(\mathbf q_{ij})}{\partial P^\sigma_{\mu\nu}} .
 \end{align}
-% 
-The contribution of the electron density $\rho$ to the $\mu \nu$-th element of Fock matrix which contributed by the ML exchange-correlation, ${\rm{NN}}\big( \tilde{\bm{e}}(\brm{r}_{\rm{cube}}); \bm{\theta} \big)$,  is calculated as
-% 
+For real AO basis functions, the feature derivative includes both the density and density-gradient responses:
 \begin{align}
-  F_{\mu \nu}^{\rm{ML}}
-  = & \frac{\delta E'_{\rm{xc}}}{\delta P_{\mu \nu}} \nl
-  = & \int \d \brm{r} \sum_{\brm{r}' \in \brm{r}_{\rm{cube}}} \frac{\delta e_{\rm{NN}}(\brm{r}')} {\delta \rho(\brm{r}')} \chi_{\mu}(\brm{r}') \chi_{\nu}(\brm{r}') \nl
-  = & \int \d \brm{r} \sum_{\brm{r}' \in \brm{r}_{\rm{cube}}} \frac{\delta {\rm{NN}}\big( \tilde{\bm{e}}(\brm{r}'); \bm{\theta} \big)}{\delta \rho(\brm{r}')} \chi_{\mu}(\brm{r}') \chi_{\nu}(\brm{r}') \nl
-  = & \int \d \brm{r} \sum_{\brm{r}' \in \brm{r}_{\rm{cube}}} \frac{\partial {\rm{NN}}\big( \tilde{\bm{e}}(\brm{r}'); \bm{\theta} \big)}{\partial \tilde{e}(\brm{r}')} \frac{\delta \tilde{e}(\brm{r}')}{\delta \rho(\brm{r}')} \chi_{\mu}(\brm{r}') \chi_{\nu}(\brm{r}').
+  \frac{\partial f_a}{\partial P^\sigma_{\mu\nu}}
+  ={} & \frac{\partial f_a}{\partial \rho_\sigma}
+  \chi_\mu \chi_\nu \nl
+      & + \frac{\partial f_a}{\partial(\nabla\rho_\sigma)}
+  \cdot\nabla(\chi_\mu\chi_\nu),
 \end{align}
-% 
-% \begin{align}
-% 	v'_{\rm{xc}}(\brm{r})
-% 	 & = \frac{\delta E'_{\rm{xc}}}{\delta \rho(\brm{r})} \nl
-% 	 & = \int \frac{\delta e_{\rm{NN}}(\mathbf{r}_{\rm{cube}}) }{\delta \rho(\brm{r})} \d \mathbf{r}_{\rm{cube}}
-% \end{align}
-and the contribution of the derivative of the electron density $\nabla \rho$ to the Fock matrix is calculated similarly.
-% 
-Consequently, the auxiliary grid points influence the potential just like the center points with the same weights, $w_{i}$.
-% 
-This ensures the procedure remains consistent with the standard DFT framework with only minor modifications.
+with all factors evaluated at $\mathbf q_{ij}$. For a restricted calculation, the spin indices are omitted and the spin-summed density is used. Each auxiliary-point contribution carries the weight $w_i$ of the central prediction it affects, not an independent weight. The implementation differentiates the weighted grid sum and adds the VV10 energy and matrix contributions separately when VV10 is enabled.
 
 To make the neural network can capture more information about the local environment of the grid point $\brm{r}_{i}$ in the training set, we set the cube to be aligned with the main rotation axis of the secondary derivative matrix of the electron density at the grid point $\brm{r}_{i}$.
 %
@@ -372,8 +374,6 @@ The eigenvectors $\mathbf{u}(\brm{r}_{i})$ of this matrix represent the main rot
 % 
 Although this alignment process adds some computational cost, it provides a much more local reference frame for the input features, which may help the model learn more effectively.
 % 
-While in the test set, we do not perform this alignment process, and the cube is aligned with the global coordinate system.
-
-\section{Ablation Study}
+While in the test and benchmark set, we do not perform this alignment process, and the cube is aligned with the global coordinate system.
 
 \end{document}

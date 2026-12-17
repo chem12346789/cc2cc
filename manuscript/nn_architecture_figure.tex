@@ -4,65 +4,57 @@
         block/.style={rectangle, draw, fill=blue!20, text centered, rounded corners, minimum height=0.6cm},
         block1/.style={rectangle, fill=none},
     }
+    \resizebox{\textwidth}{!}{%
     \begin{tikzpicture}[auto, node distance=1.5cm]
         % We start by placing the blocks
         \node [block1] (input-1) {};
         \node [block1, right=of input-1, xshift=-1.5cm] (input) {};
-        \node [block, right=of input] (e3nn) {E3nn};
+        \node [block, right=of input] (e3nn) {E3NN x 4};
         \node [block, right=of e3nn.center] (transformer) {Transformer};
         \node [block, right=of transformer] (flatten) {Flatten};
         \node [block, right=of flatten] (linear) {MLP};
         \node [block, right=of linear] (cat) {CAT};
         \node [block, right=of cat, xshift=-0.2cm] (output) {Mixture};
         \node [block1, right=of output] (output_final) {};
-        \draw [-] (input-1) -- node[xshift=0.625cm] {$(N, 27, 4)$} (input.center);
-        \draw [->] (input.center) -- (e3nn);
-        \draw [->] (e3nn) -- (transformer);
-        \draw [->] (transformer) -- node {$(N, 27, 4)$} (flatten);
-        \draw [->] (flatten) -- node {$(N, 108)$} (linear);
-        \draw [->] (linear) -- node {$(N, 1)$} (cat);
-        \draw [->] (cat) -- node {$(N, 7)$} (output);
+        \draw [-] (input-1) -- node[xshift=0.625cm] {$(N, 4, 27)$} (input.center);
+        \draw [->] (input.center) -- (e3nn.west);
+        \draw [->] (e3nn.east) -- (transformer.west);
+        \draw [->] (transformer.east) -- node {$(N, 4, 27)$} (flatten.west);
+        \draw [->] (flatten.east) -- node {$(N, 108)$} (linear.west);
+        \draw [->] (linear.east) -- node {$(N, 1)$} (cat.west);
+        \draw [->] (cat.east) -- node {$(N, 6)$} (output.west);
         \draw [->] (output) -- node {$(N, 1)$} (output_final);
 
         \node [block1, above=of e3nn.center, yshift=-0.5cm] (E3-Tr_above) {};
-        \node [block, right=of E3-Tr_above.center, xshift=2.5cm] (linear) {Linear};
-        \node [block, right=of linear.center, xshift=2cm] (softmax) {Softmax};
+        \node [block, right=of E3-Tr_above.center, xshift=2.5cm] (gate_linear) {Flatten + Linear};
+        \node [block, right=of gate_linear.center, xshift=2cm] (softmax) {Softmax};
         \node [block1, above=of output.center, yshift=-0.5cm] (output_above) {};
-        \draw [->, rounded corners] ([xshift=0.75cm] e3nn.center) -- ([xshift=0.75cm] E3-Tr_above.center) -- (linear);
-        \draw [->, rounded corners] (softmax) -- node {$(N, 7)$}  (output_above.center) -- (output);
-        \draw [->] (linear) -- node {$(N, 7)$} (softmax);
+        \draw [->, rounded corners] ([xshift=1.125cm] e3nn.center) -- ([xshift=1.125cm] E3-Tr_above.center) -- (gate_linear);
+        \draw [->, rounded corners] (softmax) -- node {$(N, 6)$}  (output_above.center) -- (output);
+        \draw [->] (gate_linear.east) -- node {$(N, 6)$} (softmax.west);
 
-        \node [block1, below=of e3nn.center, yshift=0.5cm] (E3-Tr_below) {};
-        \node [block, right=of E3-Tr_below.center] (transformer1) {Transformer};
-        \node [block, right=of transformer1] (flatten1) {Flatten};
-        \node [block, right=of flatten1] (linear1) {MLP};
-        \node [block1, below=of cat.center, yshift=0.5cm] (linear1-output1) {};
-        \draw [->, rounded corners] ([xshift=0.75cm] e3nn.center) -- ([xshift=0.75cm] E3-Tr_below.center) -- (transformer1);
-        \draw [->, rounded corners] (transformer1) -- node {$(N, 27, 4)$} (flatten1);
-        \draw [->, rounded corners] (flatten1) -- node {$(N, 108)$} (linear1);
-        \draw [->, rounded corners] (linear1) -- node {$(N, 1)$} (linear1-output1.center) -- (cat);
-
-        \node [block1, below=of input.center, yshift=-0.5cm] (input1) {};
+        \node [block1, below=1.1cm of input.center] (input1) {};
         \node [block, right=of input1.center, xshift=2cm] (Slice) {Slice};
         \node [block, right=of Slice.center, xshift=2cm] (linear2) {MLP};
-        \node [block1, below=of cat.center, yshift=-0.5cm] (MLP-output1) {};
+        \node [block1, below=1.1cm of cat.center] (MLP-output1) {};
         \draw [->, rounded corners] ([xshift=1.25cm] input.center) -- ([xshift=1.25cm] input1.center) -- (Slice);
-        \draw [->] (Slice) -- node {$(N, 4)$} (linear2);
+        \draw [->] (Slice.east) -- node {$(N, 4)$} (linear2.west);
         \draw [->, rounded corners] (linear2) -- node{$(N, 1)$} (MLP-output1.center) -- (cat);
 
-        \node [block1, below=of input.center, yshift=-1.5cm] (input2) {};
+        \node [block1, below=2.1cm of input.center] (input2) {};
         \node [block, right=of input2.center, xshift=5cm] (Slice2) {Slice};
-        \node [block1, below=of cat.center, yshift=-1.5cm] (MLP-output2) {};
+        \node [block1, below=2.1cm of cat.center] (MLP-output2) {};
         \draw [->, rounded corners] ([xshift=1.25cm] input.center) -- ([xshift=1.25cm] input2.center) -- (Slice2);
         \draw [->, rounded corners] (Slice2) -- node{$(N, 4)$} (MLP-output2.center) -- (cat);
-    \end{tikzpicture}
+    \end{tikzpicture}%
+    }
     \caption{
         % 
         The architecture of the neural network.
         % 
-        The E3nn block \cite{geigerE3nnEuclideanNeural2022-07-18} and the Slice block extract the invariant features from the input.
+        Four E3NN blocks produce the features processed by the Transformer.
         % 
-        The Mixture block combines the outputs from the different paths to produce the final prediction.
+        The gate combines the Transformer-based prediction, a center-feature prediction, and the four central input features.
         % 
         The output of the neural network is the predicted energy density for the central grid point.
     }

@@ -1,0 +1,72 @@
+\documentclass[
+  onecolumn,
+  amsmath,
+  amssymb,
+  superscriptaddress,
+]{revtex4-2}
+
+\usepackage{graphicx}
+
+\begin{document}
+
+\title{Supporting Information for\\
+  Learning a Semilocal Correction to B3LYP from Small Systems}
+\author{Zi-Hao Chen}
+\affiliation{Hong Kong Quantum AI Lab, Hong Kong, China}
+\author{Yalun Zheng}
+\affiliation{Department of Chemistry, The University of Hong Kong, Pokfulam Road, Hong Kong, China}
+\author{Yang Zhou}
+\affiliation{Department of Chemistry, The University of Hong Kong, Pokfulam Road, Hong Kong, China}
+\author{Zipeng An}
+\affiliation{Department of Chemistry, Fudan University, Shanghai 200433, China}
+\author{Ziyang Hu}
+\affiliation{Department of Chemistry, The University of Hong Kong, Pokfulam Road, Hong Kong, China}
+\affiliation{Hong Kong Quantum AI Lab, Hong Kong, China}
+\author{Xiao Zheng}
+\email{xzheng@fudan.edu.cn}
+\affiliation{Department of Chemistry, Fudan University, Shanghai 200433, China}
+\author{GuanHua Chen}
+\email{ghc.hku@gmail.com}
+\affiliation{Department of Chemistry, The University of Hong Kong, Pokfulam Road, Hong Kong, China}
+\affiliation{Hong Kong Quantum AI Lab, Hong Kong, China}
+\date{\today}
+
+\maketitle
+
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thetable}{S\arabic{table}}
+
+\section{Rotation-Invariance Check}
+
+The SCF-level orientation-validation protocol compares five molecules (CH$_4$, H$_2$O, OH, HAL59-BrBr\_FCCH, and W4\_11-SiF$_4$) in their reference geometries and after rotations of 45$^\circ$ about \(y\), or 30$^\circ$ about \(x\) followed by 45$^\circ$ about \(z\). Atom order, charge, and spin are preserved. Energy differences are measured relative to each reference orientation; when gradients are available, covariance is checked using \(\mathbf{g}_{\rm rot}=\mathbf{g}_{\rm ref}\mathbf{R}^{\mathsf T}\). Because each orientation rebuilds the atom-centered quadrature grid, the energy differences also include grid-discretization effects.
+% 
+We also add the b3lyp orientation-invariance check as the baseline for comparison.
+
+\section{Effect of Training-Set Size on DIET100 Performance}
+
+\noindent
+Figure~\ref{fig:scf-training-size} compares E3T-DFT's native SCF-VV10 results for seeds 0 and 1 with the B3LYP-NL and B3LYP-D3(BJ) references. No seed-1 result was reported for the 84-molecule set due to the training failure. Table~\ref{tab:training-expansions} lists the molecules added at each step.
+
+\begin{table}[htbp]
+  \caption{Cumulative expansions of the training sets.}
+  \label{tab:training-expansions}
+  \begin{ruledtabular}
+    \begin{tabular}{lp{0.78\linewidth}}
+      Training-set size & Molecules added                                                                         \\
+      \colrule
+      \(77 \to 84\)     & \texttt{n2, o2, co, c2h2, c2h4, h2co, methanol}                                         \\
+      \(84 \to 91\)     & \texttt{f2, cl2, no, hooh, hcn, ch3f, n2h4}                                             \\
+      \(91 \to 105\)    & \texttt{c-n2h2, ch2nh, clf, cs, hnc, hno, hocl, hof, nh2cl, s2, sih3f, sio, so, t-n2h2} \\
+    \end{tabular}
+  \end{ruledtabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics{diet100_scf_seeds.pdf}
+  \caption{Native SCF-VV10 DIET100 WTMAD-2 at epoch 2395 for E3T-DFT, seeds 0 and 1. Baselines are B3LYP-NL (post-SCF VV10 on the B3LYP density) and B3LYP-D3(BJ).}
+  \label{fig:scf-training-size}
+\end{figure}
+
+\end{document}
