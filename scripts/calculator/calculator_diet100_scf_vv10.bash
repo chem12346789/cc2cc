@@ -11,17 +11,22 @@ export basis_args="${basis_args:-def2-QZVP(D)}"
 export model_load_epoch_pairs=(
     "atom-dft:1000:scf_d3bj_ene:B3LYP"
     # ==================================================
-    "atom-3037335-vv10:2395:scf_d3bj_ene:vv10 scaled seed 0 77"
-    "atom-377224-vv10:2395:scf_d3bj_ene:vv10 seed 0 77"
-    "atom-2770481-vv10:2395:scf_d3bj_ene:post vv10 seed 1 77"
-    "atom-518279-vv10:2395:scf_d3bj_ene:vv10 seed 2 77"
-    "atom-377929-vv10:2395:scf_d3bj_ene:vv10 seed 0 84"
-    "atom-2771196-vv10:2395:scf_d3bj_ene:post vv10 seed 2 84"
-    "atom-378911-vv10:2395:scf_d3bj_ene:vv10 seed 0 91"
-    "atom-486832-vv10:2395:scf_d3bj_ene:post vv10 seed 1 91"
+    # "atom-3037335-vv10:2395:scf_d3bj_ene:vv10 scaled seed 0 77"
+    # "atom-377224-vv10:2395:scf_d3bj_ene:vv10 seed 0 77"
+    # "atom-2770481-vv10:2395:scf_d3bj_ene:post vv10 seed 1 77"
+    # "atom-518279-vv10:2395:scf_d3bj_ene:vv10 seed 2 77"
+    # "atom-377929-vv10:2395:scf_d3bj_ene:vv10 seed 0 84"
+    # "atom-2771196-vv10:2395:scf_d3bj_ene:post vv10 seed 2 84"
+    # "atom-378911-vv10:2395:scf_d3bj_ene:vv10 seed 0 91"
+    # "atom-486832-vv10:2395:scf_d3bj_ene:post vv10 seed 1 91"
     "atom-3444212-vv10:2395:scf_d3bj_ene:post vv10 seed 0 105"
     "atom-3449770-vv10:2395:scf_d3bj_ene:post vv10 seed 1 105"
-    "atom-3362260-vv10:2395:scf_d3bj_ene:vv10 seed 0 126"
+    # "atom-3362260-vv10:2395:scf_d3bj_ene:vv10 seed 0 126"
+    # ==================================================
+    "atom-3011233-vv10:2395:scf_d3bj_ene:post vv10 zmp_vv10"
+    "atom-3010642-vv10:2395:scf_d3bj_ene:post vv10 dft_scf_vv10"
+    "atom-3011040-vv10:2395:scf_d3bj_ene:post vv10 zmp"
+    "atom-3012888-vv10:2395:scf_d3bj_ene:post vv10 dft_post_vv10"
 )
 
 # find log folder with 4 days old files

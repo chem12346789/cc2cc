@@ -31,7 +31,6 @@ export name_mol_input="${ROTATION_SET:-${name_mol_input}}"
 setup_gpu_test_job 256000 16000
 # Arguments: PySCF memory (MiB); minimum free GPU memory (MiB).
 
-sleep $SLURM_ARRAY_TASK_ID
 begin_test_job
 run_test_job --max_memory_gpu 8000 --max_cycle 50 
 finish_test_job

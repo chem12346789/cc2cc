@@ -12,24 +12,28 @@ source "${SCRIPT_DIR}/__lib__/runtime.sh"
 source "${SCRIPT_DIR}/__lib__/test_job.sh"
 
 method="${ROTATION_METHOD:-b3lyp}"
+library_path=""
 case "${method}" in
     (b3lyp)
         python_bin="${PYTHON_BIN}"
         ;;
     (dm21)
-        python_bin="${DM21_PYTHON_BIN:-$HOME/anaconda3/envs/dm21-py3.8/bin/python}"
+        python_bin="${DM21_PYTHON_BIN:?Set DM21_PYTHON_BIN in scripts/cluster.local.sh}"
         export CUDA_VISIBLE_DEVICES=""
-        export LD_LIBRARY_PATH="${DM21_LIBRARY_PATH:-$HOME/anaconda3/envs/dm21-py3.8/lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        library_path="${DM21_LIBRARY_PATH:-}"
         ;;
     (skala)
-        python_bin="${SKALA_PYTHON_BIN:-$HOME/anaconda3/envs/skala-py3.11/bin/python}"
-        export LD_LIBRARY_PATH="${SKALA_LIBRARY_PATH:-$HOME/anaconda3/envs/skala-py3.11/lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        python_bin="${SKALA_PYTHON_BIN:?Set SKALA_PYTHON_BIN in scripts/cluster.local.sh}"
+        library_path="${SKALA_LIBRARY_PATH:-}"
         ;;
     (*)
         echo "Unknown ROTATION_METHOD: ${method} (expected b3lyp, dm21, or skala)" >&2
         exit 2
         ;;
 esac
+if [[ -n "${library_path}" ]]; then
+    export LD_LIBRARY_PATH="${library_path}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
 if ! command -v "${python_bin}" >/dev/null; then
     echo "Python interpreter for ${method} not found: ${python_bin}" >&2
     exit 1

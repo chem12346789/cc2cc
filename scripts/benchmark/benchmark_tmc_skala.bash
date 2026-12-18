@@ -13,6 +13,8 @@ SCRIPT_DIR="scripts"
 source "${SCRIPT_DIR}/__lib__/runtime.sh"
 source "${SCRIPT_DIR}/__lib__/test_job.sh"
 
+: "${SKALA_PYTHON_BIN:?Set SKALA_PYTHON_BIN in scripts/cluster.local.sh}"
+
 # export load_model_args="--load atom-82794 --load_epoch 10005"
 export load_model_args="--load test"
 # export load_model_args="--load atom-590022 --load_epoch 4940" # 2395 4940
@@ -31,8 +33,9 @@ select_molecule_profile tmc
 setup_gpu_test_job 20000 15000
 # Arguments: PySCF memory (MiB); minimum free GPU memory (MiB).
 export PYTHONUNBUFFERED=1
-export SKALA_PYTHON_BIN="${SKALA_PYTHON_BIN:-$HOME/anaconda3/envs/skala-py3.11/bin/python}"
-export LD_LIBRARY_PATH="${SKALA_LIBRARY_PATH:-$HOME/anaconda3/envs/skala-py3.11/lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [[ -n "${SKALA_LIBRARY_PATH:-}" ]]; then
+    export LD_LIBRARY_PATH="${SKALA_LIBRARY_PATH}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
 
 sleep $SLURM_ARRAY_TASK_ID
 begin_test_job

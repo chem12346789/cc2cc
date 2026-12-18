@@ -244,8 +244,9 @@ ROTATION_METHOD=skala python scripts/direct_run_per_gpu.py --script test/test_ro
 The baselines use density fitting, def2-QZVPPD, and the level-4 quadrature
 settings used by the E3T-DFT rotation run. No dispersion or VV10 is added.
 B3LYP and DM21 use CPU PySCF; Skala 1.1 uses GPU4PySCF and its own grid layout.
-DM21 and Skala require their separate environments (configure `DM21_PYTHON_BIN`
-and `SKALA_PYTHON_BIN`, plus `DM21_LIBRARY_PATH` or `SKALA_LIBRARY_PATH` if needed).
+DM21 and Skala require separate environments. For both rotation and TMC runs,
+set `DM21_PYTHON_BIN` or `SKALA_PYTHON_BIN` in `scripts/cluster.local.sh`,
+plus `DM21_LIBRARY_PATH` or `SKALA_LIBRARY_PATH` if needed.
 Each run writes a new `validate/rotation-def2/<method>.csv`; use `ROTATION_CSV`
 to choose a different output path. For a smoke run, set
 `ROTATION_GEOMETRIES="Rotation-ch4-reference Rotation-ch4-y45"` and use
