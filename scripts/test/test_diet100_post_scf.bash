@@ -14,11 +14,9 @@ source "${SCRIPT_DIR}/__lib__/runtime.sh"
 source "${SCRIPT_DIR}/__lib__/test_job.sh"
 
 case "${MODEL_INDEX:-0}" in
-    (0) export load_model_args="--load atom-486832 --load_epoch 2395 --test_mode post-b3lyp" ;;
-    (1) export load_model_args="--load atom-2770481 --load_epoch 2395 --test_mode post-b3lyp" ;;
-    (2) export load_model_args="--load atom-2771196 --load_epoch 2395 --test_mode post-b3lyp" ;;
-    (3) export load_model_args="--load atom-3444212 --load_epoch 2395 --test_mode post-b3lyp" ;;
-    (4) export load_model_args="--load atom-3449770 --load_epoch 2395 --test_mode post-b3lyp" ;;
+    (0) export load_model_args="--load atom-3011233 --load_epoch 2395 --test_mode post-b3lyp" ;;
+    (1) export load_model_args="--load atom-3010642 --load_epoch 2395 --test_mode post-b3lyp" ;;
+    (2) export load_model_args="--load atom-3011040 --load_epoch 2395 --test_mode post-b3lyp" ;;
     (*) echo "Unknown MODEL_INDEX: ${MODEL_INDEX}" >&2; exit 1 ;;
 esac
 
@@ -40,7 +38,6 @@ echo "NUMBER_OF_THREADS=${NUMBER_OF_THREADS}"
 find "${PYSCF_TMPDIR}" -type f -mtime +4 -exec rm -f {} \;
 find "${PYSCF_TMPDIR}" -type d -empty -delete
 
-sleep $SLURM_ARRAY_TASK_ID
 begin_test_job
 test_mode="${TEST_MODE}"
 if [[ "${load_model_args:-}" =~ --test_mode[[:space:]=]+([^[:space:]]+) ]]; then

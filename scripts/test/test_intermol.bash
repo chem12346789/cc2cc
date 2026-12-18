@@ -38,7 +38,6 @@ echo "NUMBER_OF_THREADS=${NUMBER_OF_THREADS}"
 find "${PYSCF_TMPDIR}" -type f -mtime +4 -exec rm -f {} \;
 find "${PYSCF_TMPDIR}" -type d -empty -delete
 
-sleep "${SLURM_ARRAY_TASK_ID}"
 begin_test_job
 test_mode="${TEST_MODE}"
 if [[ "${load_model_args:-}" =~ --test_mode[[:space:]=]+([^[:space:]]+) ]]; then

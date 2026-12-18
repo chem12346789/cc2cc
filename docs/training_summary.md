@@ -2,7 +2,7 @@
 
 ## Training run summary
 
-This summary retains earlier reported runs except those on the user blacklist. The five top-level regular logs modified within 30 days were re-scanned on 2026-12-10. Four eligible present logs (`948572`, `955946`, `956167`, `956320`) all recorded an epoch greater than 250 and were `Running` at the snapshot; `4143519` was also `Running` without logging an epoch above 250 and is excluded from the tables. These are log snapshots, not final results. Historical entries whose source logs are absent remain unchanged. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
+This summary retains earlier reported runs except those on the user blacklist. The five top-level regular logs modified within 30 days were re-scanned on 2026-12-10. Four eligible present logs (`948572`, `955946`, `956167`, `956320`) all recorded an epoch greater than 250 and were `Running` at the snapshot; `4143519` was also `Running` without logging an epoch above 250 and is excluded from the tables. On 2026-12-18, the `log/` path contained no top-level regular files, so the 30-day scan had no logs to evaluate and existing run snapshots were not refreshed. These are log snapshots, not final results. Historical entries whose source logs are absent remain unchanged. Filtered scans excluded lines matching `warning|key|Loading|Adjusted`; excluded lines were not analyzed. `Adjusted scale` coefficients were examined separately.
 
 ### Run and loss settings
 

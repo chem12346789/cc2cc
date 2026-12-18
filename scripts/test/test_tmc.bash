@@ -28,7 +28,6 @@ select_molecule_profile tmc
 setup_gpu_test_job 16000 15000
 # Arguments: PySCF memory (MiB); minimum free GPU memory (MiB).
 
-sleep $SLURM_ARRAY_TASK_ID
 begin_test_job
 run_test_job --max_cycle 50
 finish_test_job

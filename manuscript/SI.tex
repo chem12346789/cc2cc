@@ -6,6 +6,7 @@
 ]{revtex4-2}
 
 \usepackage{graphicx}
+\usepackage[version=4]{mhchem}
 
 \begin{document}
 
@@ -44,18 +45,18 @@ For each of the five systems in Table~\ref{tab:rotation-invariance}, we evaluate
 For each method and system, we computed the root-mean-square deviation (RMSD) and maximum absolute shift of the converged rotated energies relative to that method's reference energy. The reference does not count as a rotation. For E3T-DFT, the dibromine--fluoroethyne complex rotated by \(45^\circ\) about \(y\) did not converge even after a level-shifted retry and was excluded. All Skala calculations converged, but the energy shifts exceeded the diagnostic tolerance of \(10^{-5}\) hartree for all nine dibromine--fluoroethyne rotations and three of the nine silicon tetrafluoride rotations.
 
 \begin{table}[htbp]
-  \caption{SCF energy sensitivity to molecular orientation. RMSDs and maximum absolute shifts are in kcal/mol.}
+  \caption{SCF energy sensitivity to molecular orientation. RMSDs and maximum absolute shifts are in kcal/mol. \ce{HO^.}: hydroxyl radical; \ce{Br2\bond{...}F-C#C-H}: dibromine--fluoroethyne complex.}
   \label{tab:rotation-invariance}
   \begin{ruledtabular}
     \begin{tabular}{l@{\hspace{1em}}rr@{\hspace{1em}}rr@{\hspace{1em}}rr}
       \multicolumn{1}{c@{\hspace{1em}}}{} & \multicolumn{2}{c@{\hspace{1em}}}{E3T-DFT} & \multicolumn{2}{c@{\hspace{1em}}}{B3LYP} & \multicolumn{2}{c}{Skala 1.1} \\
       \multicolumn{1}{c@{\hspace{1em}}}{System} & \multicolumn{1}{c}{RMSD} & \multicolumn{1}{c@{\hspace{1em}}}{Max. shift} & \multicolumn{1}{c}{RMSD} & \multicolumn{1}{c@{\hspace{1em}}}{Max. shift} & \multicolumn{1}{c}{RMSD} & \multicolumn{1}{c}{Max. shift} \\
       \colrule
-      Methane                                      & 0.001483 & 0.002852 & 0.000042 & 0.000094 & 0.001834 & 0.002479 \\
-      Water                                        & 0.003920 & 0.005605 & 0.000065 & 0.000113 & 0.003618 & 0.005606 \\
-      Hydroxyl radical                             & 0.002263 & 0.004065 & 0.000091 & 0.000172 & 0.001841 & 0.004252 \\
-      Dibromine--fluoroethyne complex               & 0.003704 & 0.006668 & 0.002688 & 0.005187 & 0.033467 & 0.054062 \\
-      Silicon tetrafluoride                        & 0.029165 & 0.032432 & 0.000482 & 0.000754 & 0.016294 & 0.039561 \\
+      \ce{CH4}                      & 0.001483 & 0.002852 & 0.000042 & 0.000094 & 0.001834 & 0.002479 \\
+      \ce{H2O}                      & 0.003920 & 0.005605 & 0.000065 & 0.000113 & 0.003618 & 0.005606 \\
+      \ce{HO^.}                     & 0.002263 & 0.004065 & 0.000091 & 0.000172 & 0.001841 & 0.004252 \\
+      \ce{Br2\bond{...}F-C#C-H}     & 0.003704 & 0.006668 & 0.002688 & 0.005187 & 0.033467 & 0.054062 \\
+      \ce{SiF4}                     & 0.029165 & 0.032432 & 0.000482 & 0.000754 & 0.016294 & 0.039561 \\
     \end{tabular}
   \end{ruledtabular}
 \end{table}

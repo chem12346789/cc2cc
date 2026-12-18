@@ -15,17 +15,21 @@ export model_load_epoch_pairs=(
     "atom-82794-post-b3lyp:4940:post_scf_vv10_ene:best before"
     "atom-82794-post-b3lyp:10005:post_scf_vv10_ene:best before"
     # ==================================================
-    "atom-3037335-post-b3lyp:2395:post_scf_vv10_ene:post vv10 scaled seed 0 77"
-    "atom-377224-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 0 77"
-    "atom-2770481-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 1 77"
-    "atom-518279-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 2 77"
-    "atom-377929-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 0 84"
-    "atom-2771196-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 2 84"
-    "atom-378911-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 0 91"
-    "atom-486832-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 1 91"
+    # "atom-3037335-post-b3lyp:2395:post_scf_vv10_ene:post vv10 scaled seed 0 77"
+    # "atom-377224-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 0 77"
+    # "atom-2770481-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 1 77"
+    # "atom-518279-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 2 77"
+    # "atom-377929-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 0 84"
+    # "atom-2771196-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 2 84"
+    # "atom-378911-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 0 91"
+    # "atom-486832-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 1 91"
     "atom-3444212-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 0 105"
     "atom-3449770-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 1 105"
-    "atom-3362260-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 0 126"
+    # "atom-3362260-post-b3lyp:2395:post_scf_vv10_ene:post vv10 seed 0 126"
+    # ==================================================
+    "atom-3011233-post-b3lyp:2395:post_scf_vv10_ene:post vv10 zmp_vv10"
+    "atom-3010642-post-b3lyp:2395:post_scf_vv10_ene:post vv10 dft_scf_vv10"
+    "atom-3011040-post-b3lyp:2395:post_scf_vv10_ene:post vv10 zmp"
 )
 
 # find log folder with 4 days old files

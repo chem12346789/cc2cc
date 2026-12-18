@@ -34,7 +34,6 @@ export name_mol_input="${FORCE_SET:-molecule_Force}"
 setup_gpu_test_job 256000 16000
 # Arguments: PySCF memory (MiB); minimum free GPU memory (MiB).
 
-sleep $SLURM_ARRAY_TASK_ID
 begin_test_job
 run_test_job --max_memory_gpu 8000 --max_cycle 50 --grid_response 1
 finish_test_job
