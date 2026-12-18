@@ -1,0 +1,74 @@
+\documentclass[10pt]{standalone}
+\usepackage{varwidth}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\definecolor{ccaccent}{HTML}{0E7470}
+\definecolor{ccnavy}{HTML}{0F172A}
+\definecolor{ccslate}{HTML}{475569}
+\definecolor{ccgrid}{HTML}{E2E8F0}
+\definecolor{ccsoft}{HTML}{E6F5F4}
+\definecolor{ccamber}{HTML}{D97706}
+\definecolor{ccamberlight}{HTML}{FEF3C7}
+
+\begin{document}
+\begin{tikzpicture}[x=1pt,y=1pt]
+  \clip (0,0) rectangle (1191,670);
+  \fill[white] (0,0) rectangle (1191,670);
+
+  \fill[ccaccent] (0,610) rectangle (1191,670);
+  \node[anchor=west,text=white,font=\bfseries\fontsize{16}{18}\selectfont]
+    at (54,640) {VV10 INTERPRETATION / DOUBLE COUNTING};
+
+  \node[anchor=north west,text=ccnavy,font=\bfseries\fontsize{26}{30}\selectfont]
+    at (54,584) {The neural XC and explicit VV10 must not describe the same dispersion};
+
+  \node[anchor=north west,text=ccslate,font=\fontsize{13}{16}\selectfont,text width=1080]
+    at (54,540) {
+      \textbf{Training target.} The residual target removes the VV10 contribution:\quad
+      $\Delta E_{\mathrm{target}}=\Delta E_{\mathrm{CC}}-\Delta E_{\mathrm{B3LYP}}-\Delta E_{\mathrm{VV10}}$.
+    };
+
+  % Residual-flow equation
+  \node[draw=ccgrid,rounded corners=4,fill=ccgrid!40,minimum width=1080,minimum height=96,
+        anchor=north west] (flow) at (54,490) {};
+  \node[anchor=center,font=\bfseries\fontsize{15}{18}\selectfont,text=ccnavy]
+    at (594,442) {$\underbrace{E_{\mathrm{CC}}}_{\mathrm{reference}}
+      -\underbrace{E_{\mathrm{B3LYP}}}_{\mathrm{dispersionless}}
+      -\underbrace{E_{\mathrm{VV10}}}_{\mathrm{explicit\ dispersion}}
+      =\underbrace{\Delta E_{\mathrm{XC}}}_{\mathrm{neural\ XC\ residual}}$};
+
+  % r definition
+  \node[anchor=north west,text=ccnavy,font=\bfseries\fontsize{16}{20}\selectfont]
+    at (54,228) {$r$ is a correlation diagnostic};
+  \node[anchor=north west,text=ccslate,font=\fontsize{14}{18}\selectfont,text width=1080]
+    at (54,198) {
+      Define $\Delta E_{\mathrm{correct}}\equiv\Delta E_{\mathrm{model}}-\Delta E_{\mathrm{B3LYP}}$.
+      $r=\mathrm{corr}\left(\Delta E_{\mathrm{correct}},\Delta E_{\mathrm{VV10}}\right)$ on 47 DIET100 sub4+5 reactions.
+      It measures VV10 coupling, not the fraction of VV10 dispersion added or subtracted.
+    };
+  \node[anchor=north west,draw=ccaccent,fill=ccsoft,rounded corners=4,
+        text width=1080,minimum height=58] at (54,158) {
+    \fontsize{13}{17}\selectfont
+    \textbf{Why $r\approx0$ is better:} $\Delta E_{\mathrm{correct}}$ no longer covaries with
+    $\Delta E_{\mathrm{VV10}}$, so the neural correction is separated from the long-range dispersion term.
+    It can then repair B3LYP+VV10 short-/medium-range errors without applying VV10 dispersion twice.
+  };
+
+  % Interpretation strip
+  \node[draw=ccgrid,rounded corners=4,fill=white,minimum width=1080,minimum height=74,
+        anchor=north west] (strip) at (54,118) {};
+  \node[anchor=west,text=ccamber,font=\bfseries\fontsize{15}{18}\selectfont]
+    at (78,81) {$r\approx +0.90--0.95$: leakage / likely double counting};
+  \node[anchor=east,text=ccaccent,font=\bfseries\fontsize{15}{18}\selectfont]
+    at (1110,81) {$r\approx -0.03--0.00$: decoupling / residual XC};
+
+  \node[anchor=south west,text=ccslate,font=\fontsize{13}{16}\selectfont]
+    at (54,38) {$\Delta E_{\mathrm{model+VV10}}-\Delta E_{\mathrm{B3LYP}}
+      =\Delta E_{\mathrm{correct}}+\Delta E_{\mathrm{VV10}}$};
+  \node[anchor=south west,text=ccslate,font=\fontsize{11}{14}\selectfont]
+    at (54,20) {Thus $r\approx0$ means decoupling, not a correction of zero magnitude.};
+\end{tikzpicture}
+\end{document}

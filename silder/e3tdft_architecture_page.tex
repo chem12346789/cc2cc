@@ -1,0 +1,109 @@
+\documentclass[10pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+
+\definecolor{ccaccent}{HTML}{0E7470}
+\definecolor{ccnavy}{HTML}{0F172A}
+\definecolor{ccslate}{HTML}{475569}
+\definecolor{ccgrid}{HTML}{E2E8F0}
+\definecolor{ccsoft}{HTML}{E6F5F4}
+\definecolor{ccamber}{HTML}{D97706}
+\definecolor{ccamberlight}{HTML}{FEF3C7}
+
+\begin{document}
+\begin{tikzpicture}[x=1pt,y=1pt,
+  block/.style={draw=ccgrid,rounded corners=3,fill=white,align=center,
+    text=ccnavy,font=\fontsize{11}{13}\selectfont,minimum height=42},
+  branch/.style={draw=ccaccent,rounded corners=3,fill=ccsoft,align=center,
+    text=ccnavy,font=\fontsize{10}{12}\selectfont,minimum height=38},
+  arrow/.style={-{Latex[length=5pt]},line width=1.1pt,draw=ccslate}]
+  \clip (0,0) rectangle (1191,670);
+  \fill[white] (0,0) rectangle (1191,670);
+
+  \fill[ccnavy] (0,610) rectangle (1191,670);
+  \node[anchor=west,text=white,font=\bfseries\fontsize{16}{18}\selectfont]
+    at (54,640) {MODEL ARCHITECTURE / E3T-DFT};
+
+  \node[anchor=north west,text=ccnavy,font=\bfseries\fontsize{24}{28}\selectfont]
+    at (54,584) {Predict a grid-point energy-density correction from a local $3\times3\times3$ neighborhood};
+
+  % Input
+  \node[block,minimum width=150,minimum height=105] (input) at (146,430) {};
+  \node[text=ccnavy,font=\bfseries\fontsize{12}{15}\selectfont] at (146,463)
+    {Local cube input};
+  \node[text=ccslate,font=\fontsize{10}{13}\selectfont] at (146,430)
+    {$\tilde{e}_{\mathrm{cube}}(r)$\\$N\times4\times27$\\27 neighbors};
+  \node[text=ccslate,font=\fontsize{9}{11}\selectfont] at (146,390)
+    {Four B3LYP components};
+
+  % Four E3NN branches
+  \node[branch,minimum width=150] (e0) at (355,500) {$E3NN\;(l_{\max}=0)$};
+  \node[branch,minimum width=150] (e1) at (355,450) {$E3NN\;(l_{\max}=1)$};
+  \node[branch,minimum width=150] (e2) at (355,400) {$E3NN\;(l_{\max}=2)$};
+  \node[branch,minimum width=150] (e3) at (355,350) {$E3NN\;(l_{\max}=3)$};
+  \draw[arrow] (221,430) -- (278,430) -- (278,500) -- (280,500);
+  \draw[arrow] (221,430) -- (278,430) -- (278,450) -- (280,450);
+  \draw[arrow] (221,430) -- (278,430) -- (278,400) -- (280,400);
+  \draw[arrow] (221,430) -- (278,430) -- (278,350) -- (280,350);
+  \node[text=ccslate,font=\fontsize{9}{11}\selectfont] at (355,316)
+    {Four independent $27$-D representations};
+
+  % Concatenate and Transformer
+  \node[branch,minimum width=170,minimum height=48,fill=ccsoft] (cat) at (560,425)
+    {Concat\\$N\times4\times27$};
+  \foreach \b in {e0,e1,e2,e3} {\draw[arrow] (\b.east) -- (cat.west);}
+
+  \node[block,minimum width=170,minimum height=76] (trans) at (790,425) {};
+  \node[text=ccnavy,font=\bfseries\fontsize{12}{15}\selectfont] at (790,446)
+    {5-layer Transformer};
+  \node[text=ccslate,font=\fontsize{9}{11}\selectfont] at (790,418)
+    {scaled attention\\GELU feed-forward};
+  \draw[arrow] (645,425) -- (705,425);
+
+  % Parallel branches
+  \node[branch,minimum width=154,minimum height=58] (dense) at (790,305)
+    {Dense network\\$108\times5$\\GELU};
+  \node[branch,minimum width=154,minimum height=58] (center) at (790,220)
+    {Slice center\\then dense\\$N\times4$};
+  \draw[arrow] (705,425) -- (705,305) -- (713,305);
+  \draw[arrow] (221,390) -- (250,390) -- (250,220) -- (713,220);
+
+  % Gate and mixture
+  \node[block,minimum width=170,minimum height=90] (gate) at (1005,425) {};
+  \node[text=ccnavy,font=\bfseries\fontsize{12}{15}\selectfont] at (1005,454)
+    {Softmax gate};
+  \node[text=ccslate,font=\fontsize{10}{13}\selectfont] at (1005,421)
+    {Flatten $N\times108$\\Linear $\rightarrow N\times6$};
+  \draw[arrow] (875,425) -- (920,425);
+
+  \node[branch,minimum width=170,minimum height=100,fill=ccamberlight,draw=ccamber] (mix) at (1005,250) {};
+  \node[text=ccnavy,font=\bfseries\fontsize{12}{15}\selectfont] at (1005,284)
+    {Six-way mixture};
+  \node[text=ccslate,font=\fontsize{9}{12}\selectfont,text width=150] at (1005,245)
+    {1 Transformer output\\1 center-feature MLP\\4 raw center features};
+  \draw[arrow] (920,425) -- (920,250) -- (920,250);
+  \draw[arrow] (867,305) -- (920,305) -- (920,250);
+  \draw[arrow] (867,220) -- (920,220) -- (920,250);
+
+  % Output and SCF
+  \node[block,minimum width=190,minimum height=58,fill=ccsoft] (output) at (1005,125)
+    {Per-grid-point output\\$\Delta e(r)$: $N\times1$\\$\Delta E_{\mathrm{correct}}=\int\Delta e(r)dr$};
+  \draw[arrow] (1005,200) -- (output.north);
+
+  \draw[arrow] (1005,96) -- (1005,76) -- (815,76);
+  \node[block,minimum width=260,minimum height=48,fill=ccamberlight,draw=ccamber]
+    (scf) at (685,76) {Integrate $\int \Delta e(r)\,dr$};
+  \draw[arrow] (555,76) -- (405,76);
+  \node[block,minimum width=200,minimum height=48,fill=ccsoft]
+    (vv10) at (305,76) {Add $\Delta E_{\mathrm{VV10}}$ explicitly\\in the SCF potential};
+  \draw[arrow] (205,76) -- (145,76);
+  \node[block,minimum width=150,minimum height=48]
+    (energy) at (70,76) {SCF energy\\and density};
+
+  \node[anchor=south west,text=ccslate,font=\fontsize{10}{12}\selectfont]
+    at (54,26) {$\Delta E_{\mathrm{total}}-\Delta E_{\mathrm{B3LYP}}
+      =\Delta E_{\mathrm{correct}}+\Delta E_{\mathrm{VV10}}$};
+\end{tikzpicture}
+\end{document}
