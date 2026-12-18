@@ -30,6 +30,7 @@ export model_load_epoch_pairs=(
     "atom-3011233-post-b3lyp:2395:post_scf_vv10_ene:post vv10 zmp_vv10"
     "atom-3010642-post-b3lyp:2395:post_scf_vv10_ene:post vv10 dft_scf_vv10"
     "atom-3011040-post-b3lyp:2395:post_scf_vv10_ene:post vv10 zmp"
+    "atom-3012888-post-b3lyp:2395:post_scf_vv10_ene:post vv10 dft_post_vv10"
 )
 
 # find log folder with 4 days old files

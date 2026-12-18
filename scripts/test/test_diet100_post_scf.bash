@@ -17,6 +17,7 @@ case "${MODEL_INDEX:-0}" in
     (0) export load_model_args="--load atom-3011233 --load_epoch 2395 --test_mode post-b3lyp" ;;
     (1) export load_model_args="--load atom-3010642 --load_epoch 2395 --test_mode post-b3lyp" ;;
     (2) export load_model_args="--load atom-3011040 --load_epoch 2395 --test_mode post-b3lyp" ;;
+    (3) export load_model_args="--load atom-3012888 --load_epoch 2395 --test_mode post-b3lyp" ;;
     (*) echo "Unknown MODEL_INDEX: ${MODEL_INDEX}" >&2; exit 1 ;;
 esac
 

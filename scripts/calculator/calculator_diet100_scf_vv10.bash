@@ -19,9 +19,14 @@ export model_load_epoch_pairs=(
     # "atom-2771196-vv10:2395:scf_d3bj_ene:post vv10 seed 2 84"
     # "atom-378911-vv10:2395:scf_d3bj_ene:vv10 seed 0 91"
     # "atom-486832-vv10:2395:scf_d3bj_ene:post vv10 seed 1 91"
-    # "atom-3444212-vv10:2395:scf_d3bj_ene:post vv10 seed 0 105"
-    # "atom-3449770-vv10:2395:scf_d3bj_ene:post vv10 seed 1 105"
+    "atom-3444212-vv10:2395:scf_d3bj_ene:post vv10 seed 0 105"
+    "atom-3449770-vv10:2395:scf_d3bj_ene:post vv10 seed 1 105"
     # "atom-3362260-vv10:2395:scf_d3bj_ene:vv10 seed 0 126"
+    # ==================================================
+    "atom-3011233-vv10:2395:scf_d3bj_ene:post vv10 zmp_vv10"
+    "atom-3010642-vv10:2395:scf_d3bj_ene:post vv10 dft_scf_vv10"
+    "atom-3011040-vv10:2395:scf_d3bj_ene:post vv10 zmp"
+    "atom-3012888-vv10:2395:scf_d3bj_ene:post vv10 dft_post_vv10"
 )
 
 # find log folder with 4 days old files
