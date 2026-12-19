@@ -27,9 +27,12 @@ export model_load_epoch_pairs=(
     # "atom-3449770-post-b3lyp:2395:scf_d3bj_ene:post seed 1 105"
     # "atom-3362260-post-b3lyp:2395:scf_d3bj_ene:post seed 0 126"
     # ==================================================
-    "atom-3011233:2395:scf_d3bj_ene:post B3LYP"
-    "atom-3010642:2395:scf_d3bj_ene:post B3LYP"
-    "atom-3011040:2395:scf_d3bj_ene:post B3LYP"
+    "atom-3011233-post-b3lyp:2395:scf_d3bj_ene:zmp_vv10"
+    "atom-3010642-post-b3lyp:2395:scf_d3bj_ene:dft_scf_vv10"
+    "atom-3011040-post-b3lyp:2395:scf_d3bj_ene:zmp"
+    "atom-3012888-post-b3lyp:2395:scf_d3bj_ene:dft_post_vv10"
+    "atom-53506-post-b3lyp:2395:scf_d3bj_ene:dft_scf_vv10 atom only"
+    "atom-3065728-post-b3lyp:2395:scf_d3bj_ene:dft_scf_vv10 117"
     # ==================================================
     # "atom-3259973:2395:scf_d3bj_ene:vv10"
     # "atom-3259973:2395:post_scf_vv10_ene:vv10"
