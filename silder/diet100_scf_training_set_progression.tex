@@ -268,10 +268,11 @@
     5/{CC--B3LYPNL / seeds 0/1}/{91}/{+0.16}/{9.31 to 10.24}/{8.14 to 8.42}/{9.33 to 10.05}/{7.91 to 8.28}/{+0.61}/{+0.56 to +0.58}/0,
     6/{CC--B3LYPNL / seeds 0/1}/{105}/{+0.04}/{13.22 to 13.34}/{5.27 to 5.31}/{13.20 to 13.38}/{5.29 to 5.31}/{-0.03 to 0.00}/{-0.06 to -0.02}/0,
     7/{CC--B3LYPNL / seed 0}/{126}/{-0.07}/{9.05}/{9.74}/{9.01}/{9.81}/{+0.70}/{+0.68}/0,
-    8/{CC--B3LYP@ZMP / seed 1}/{109}/{--}/{12.74}/{5.44}/{--}/{5.36}/{+0.04}/{-- (native: 0.00)}/0,
-    9/{CC--B3LYPNL / seed 1}/{109}/{--}/{13.08}/{5.04}/{--}/{5.03}/{-0.02}/{-- (native: -0.06)}/1
+    8/{CC--B3LYPVV10 / seed 1}/{109}/{--}/{12.51}/{5.61}/{--}/{5.64}/{+0.09}/{+0.06}/0,
+    9/{CC--B3LYP@ZMP / seed 1}/{109}/{--}/{12.74}/{5.44}/{--}/{5.36}/{+0.04}/{-- (native: 0.00)}/0,
+    10/{CC--B3LYPNL / seed 1}/{109}/{--}/{13.08}/{5.04}/{--}/{5.03}/{-0.02}/{-- (native: -0.06)}/1
   }{
-    \pgfmathsetmacro{\ry}{361.75 - \idx * 24}
+    \pgfmathsetmacro{\ry}{361.75 - \idx * 22}
     \ifnum\ishigh=1
       \fill[ccsoft,rounded corners=3pt] (78,{\ry-10}) rectangle (1117.7,{\ry+10});
     \else
@@ -292,9 +293,9 @@
   \draw[ccdivider,line width=1.0pt] (892,115) -- (892,413);
 
   \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (90,97)
-    {B3LYP@ZMP denotes B3LYP on the ZMP density. Post-SCF +VV10 uses the corrected score. *VV10 on B3LYP density. Dashes indicate unavailable values.};
+    {B3LYP@ZMP denotes B3LYP on the ZMP density; B3LYP@SCF-VV10 uses its self-consistent VV10 density. Post-SCF +VV10 uses the corrected score. *VV10 on B3LYP density. Dashes indicate unavailable values.};
   \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (90,80)
-    {The 109-system runs lack plain SCF energies. Native $r$ correlates the SCF-VV10 shift from B3LYPNL with the post-B3LYP VV10 contribution across 47 sub4+5 reactions.};
+    {The 109-system runs lack plain SCF results. Native $r$ correlates the SCF-VV10 shift from B3LYPNL with VV10 across 47 sub4+5 reactions; model 3010642 converged for 238/240 systems.};
   \node[anchor=west,font=\fontsize{8.5}{10}\selectfont,text=ccslate] at (61.97,27.0)
     {Model 82794 at other epochs (post-SCF AI / +VV10): 1115: 8.81 / 16.91 \quad 4940: 8.45 / 13.16 \quad 10005: 8.74 / 12.46.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ PAIRED RESULTS};
