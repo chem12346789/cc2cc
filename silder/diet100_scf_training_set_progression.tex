@@ -676,7 +676,7 @@
     238.58/{STEP 1}/{85}/{mol2\_add\_ex2.json}/{white}/{ccborder}/{1pt}/{ccambersoft}/{ccamber!45}/{ccamber}/{+0.29},
     419.38/{STEP 2}/{93}/{mol2\_add\_ex3.json}/{white}/{ccborder}/{1pt}/{ccrowalt}/{ccborder}/{ccslate}/{+0.16},
     600.18/{STEP 3 $\cdot$ BEST (5.27)}/{109}/{mol2\_add\_ex4.json}/{ccsoft}/{ccaccent}/{1.5pt}/{white}/{ccaccent!65}/{ccaccent}/{+0.04},
-    780.98/{STEP 4}/{121}/{mol2\_add\_ex5.json}/{white}/{ccborder}/{1pt}/{ccrowalt}/{ccborder}/{ccslate}/{\text{--}},
+    780.98/{STEP 4}/{121}/{mol2\_add\_ex5.json}/{white}/{ccborder}/{1pt}/{ccrowalt}/{ccborder}/{ccslate}/{-0.11},
     961.78/{STEP 5}/{131}/{mol2\_add\_exf.json}/{white}/{ccborder}/{1pt}/{ccrowalt}/{ccborder}/{ccslate}/{-0.07}
   }{
     \filldraw[fill=\bg,draw=\bdr,line width=\lw,rounded corners=10pt] (\bx,448) rectangle ({\bx+166},538);
@@ -748,7 +748,7 @@
 
   % Footer
   \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (61.97,27.0)
-    {Counts are cumulative unique training systems from the JSON splits. Train $r$ was not reported for the 121-system set.};
+    {The 121-system Train $r$ uses 91 nonzero atomization-energy pairs. The 30 neutral reference atoms contribute zero to both quantities and are excluded.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {TRAINING SET $\cdot$ COMPARISON};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
   \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {7\ /\ 7};
