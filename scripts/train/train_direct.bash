@@ -223,5 +223,5 @@ export -f train_run
 
 export PID_THIS_RUN=$$
 echo "Starting train script with PID ${PID_THIS_RUN}..."
-nohup bash -c "train_run" >"${LOG_DIR}/train-${PID_THIS_RUN}.log" 2>&1 &
+nohup bash -c "train_run" >"${LOG_DIR}/train-${PID_THIS_RUN}.log" 2>"${LOG_DIR}/train-${PID_THIS_RUN}.err" &
 echo $! >>"${LOG_DIR}/save_pid.txt"

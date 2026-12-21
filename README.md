@@ -123,6 +123,9 @@ from the launcher's existing GPU-to-NUMA mapping; its NUMA node is selected
 automatically. The launcher logs all three selections. These overrides do not
 change epochs, atomic weighting, or the single-GPU process count.
 
+The launcher writes standard output to `log/train-<PID>.log` and standard error
+to `log/train-<PID>.err`, using the launcher PID printed at startup.
+
 Set `MODEL=vv10` to train
 [transformer+dense_mix_e3nn_4_vv10.py](cc2cc/utils/model/transformer+dense_mix_e3nn_4_vv10.py)
 with the launcher's existing `dft_post_vv10` input and float64 precision:

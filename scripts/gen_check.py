@@ -20,8 +20,8 @@ separately from kcal/mol energy errors.
 Generation can optionally compare fixed-density and relaxed post-DFT VV10
 gradients from cached training references with finite differences using
 gen_data.py --check_post_vv10_gradient.
-Optional ZMP checks validate requested constraint fields and sidecar shapes.
-Sidecars may be in zmp_sidecars/ or at their legacy recorded paths.
+Optional ZMP checks validate the requested archive metadata and the compact
+OV chain (.npy and .json in zmp_sidecars/), not legacy dense sidecars.
 Set GEN_CONFIG to select the archive config in the ZMP sidecar launcher
 (scripts/gen_data/gen_zmp_sidecars_direct.bash).
 Use scripts/gen_data/gen_vv10_inputs_direct.bash --molecules NAME --check with
