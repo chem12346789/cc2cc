@@ -198,6 +198,8 @@ select_molecule_profile() {
         load_name="${load_name}-${test_mode}"
     elif [[ "${baseline}" == *-vv10 ]]; then
         load_name="${load_name}-vv10"
+    elif [[ "${baseline}" == "b3lyp-nl" ]]; then
+        load_name="${load_name}-nl"
     fi
     local set_name="${name_mol_input#molecule_}"
     local log_dir="${REPO_ROOT}/log/detail/${load_name}/${load_epoch}/${basis_args:?basis_args must be set}"

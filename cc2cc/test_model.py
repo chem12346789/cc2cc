@@ -16,7 +16,11 @@ import pyscf.dft
 from cc2cc.utils.helper.chemistry.density_metrics import diff_rho
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH
 from cc2cc.utils.helper.units import AU2KCALMOL
-from cc2cc.utils.helper.workflow.run_helpers import load_post_scf_density, load_post_scf_vv10
+from cc2cc.utils.helper.workflow.run_helpers import (
+    compute_post_scf_vv10,
+    load_post_scf_density,
+    load_post_scf_vv10,
+)
 from cc2cc.utils.reference.test_data_dft import TestDataDFT
 
 pyscf.lib.logger.TIMER_LEVEL = 4
@@ -37,9 +41,13 @@ def validate_model(
     time_ai_start = timeit.default_timer()
     test_mode = getattr(args, "test_mode", "scf")
     post_scf = test_mode != "scf"
+    scf_vv10 = args.baseline == f"{modeldict.baseline}-vv10"
+    post_model_vv10 = args.baseline == "b3lyp-nl" and modeldict.baseline == "b3lyp"
     if post_scf and args.if_grad:
         raise ValueError("Post-SCF density modes do not support nuclear gradients.")
-    if args.baseline is not None and args.baseline != f"{modeldict.baseline}-vv10":
+    if post_model_vv10 and (post_scf or args.if_grad or args.max_cycle <= 0):
+        raise ValueError("b3lyp-nl requires model SCF iterations without gradients.")
+    if args.baseline is not None and not (scf_vv10 or post_model_vv10):
         raise ValueError("VV10 baseline must match the checkpoint baseline.")
     scf_class = pyscf.dft.UKS if unrestricted else pyscf.dft.RKS
     method = "UKS" if unrestricted else "RKS"
@@ -63,7 +71,7 @@ def validate_model(
         get_veff_modified(mdft, modeldict, unrestricted=unrestricted)
 
     mdft.xc = modeldict.baseline
-    if args.baseline is not None or test_mode in (
+    if scf_vv10 or test_mode in (
         "post-b3lyp-nl",
         "post-b3lyp-vv10",
         "post-pbe-nl",
@@ -127,6 +135,13 @@ def validate_model(
 
         dm1_scf = mdft.make_rdm1()
         e_scf = mdft.e_tot
+        if post_model_vv10:
+            mdft.nlc = "vv10"
+            mdft.initialize_grids(mol, dm1_scf)
+            enlc = compute_post_scf_vv10(mdft, dm1_scf, unrestricted=unrestricted)
+            mdft.nlc = ""
+            print(f"Post-SCF VV10 correction for {name}: {enlc:.12g} Ha.")
+            e_scf += enlc
 
     if (
         args.s6 is None
@@ -193,6 +208,10 @@ def validate_model(
         "converged": None if post_scf else mdft.converged,
         "test_mode": test_mode,
     }
+
+    if post_model_vv10:
+        # Otherwise collect_info can add a second VV10 term from the reference density.
+        dict_["post_scf_vv10_ene"] = e_scf
 
     if args.if_grad:
         if grad_mdft is not None:

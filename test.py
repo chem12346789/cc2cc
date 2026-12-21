@@ -99,9 +99,10 @@ def main():
     )
     parser.add_argument(
         "--baseline",
-        choices=("b3lyp-vv10", "pbe-vv10"),
+        choices=("b3lyp-vv10", "pbe-vv10", "b3lyp-nl"),
         default=None,
-        help="Include self-consistent VV10 in the matching checkpoint baseline. "
+        help="Use a matching checkpoint: -vv10 includes VV10 self-consistently; "
+        "b3lyp-nl adds VV10 once on the final model SCF density (energy only). "
         "Use --if_continue 0 to recompute previously saved results.",
     )
     parser.add_argument(
@@ -165,6 +166,13 @@ def main():
         help="The alp parameter for the D3 dispersion correction. Default is None, which means it is the DEFAULT value.",
     )
     args = add_args(parser)
+    if args.baseline == "b3lyp-nl" and (
+        args.test_mode != "scf" or args.if_grad or args.max_cycle <= 0
+    ):
+        parser.error(
+            "--baseline b3lyp-nl requires --test_mode scf, --if_grad 0, "
+            "and a positive --max_cycle."
+        )
     if args.test_mode != "scf":
         if args.if_grad:
             parser.error("Post-SCF density modes do not support nuclear gradients.")

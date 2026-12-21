@@ -536,12 +536,16 @@ created, and failures may occur after earlier files have been updated.
     `scf_d3bj_ene`; `scf_ene` remains the energy without D3BJ.
     The D3 mode uses B3LYP D3BJ damping unless all six custom D3 parameters
     are supplied.
-    `--test_mode post-b3lyp-nl` also uses the B3LYP density and reports
-    the post-SCF VV10 energy in `post_scf_vv10_ene`.
+    `--test_mode post-b3lyp-nl` also uses the B3LYP density and includes
+    the cached post-SCF VV10 correction in `scf_ene`.
     `--test_mode post-b3lyp-vv10` uses cached `dm1_scf_vv10` with the
     B3LYP+VV10 baseline. None of these modes runs model SCF; `--max_cycle` is
     ignored for model evaluation.
-    The default `--test_mode scf` preserves model SCF.
+  - In the default `--test_mode scf`, `--baseline b3lyp-nl` evaluates VV10
+    once on the final model density without updating the reference cache.
+    The `${load}-nl` CSV retains model convergence and stores the corrected
+    energy in both `scf_ene` and `post_scf_vv10_ene`. The `-vv10` baselines
+    instead include the VV10 potential during SCF.
   - All post-SCF modes read and write only `${name}_dft.npz` in `DATA_TEST_PATH`
     (default `data/test/`), never training-data or addon caches.
     If the file or requested density/energy pair is missing, plain B3LYP or
