@@ -40,10 +40,10 @@
 \begin{document}
 
 % ==============================================================================
-% Page 1: Neural network architecture diagram (from manuscript/nn_architecture_figure.tex)
+% Page 1: Softmax model forward pass
 % ==============================================================================
 \noindent\begin{tikzpicture}[x=1pt,y=1pt,
-  nnnode/.style={draw=ccborder,line width=1.1pt,rounded corners=6pt,fill=ccrowalt,align=center,font=\fontsize{10.5}{13}\selectfont\bfseries,text=ccnavy,minimum height=34pt},
+  nnnode/.style={draw=ccborder,line width=1.1pt,rounded corners=6pt,fill=ccrowalt,align=center,font=\fontsize{11}{15}\selectfont,text=ccnavy,minimum height=52pt},
   nnaccent/.style={nnnode,draw=ccaccent,fill=ccsoft,text=ccaccent},
   nnamber/.style={nnnode,draw=ccamber,fill=ccambersoft,text=ccamber},
   nnarr/.style={-{Latex[length=5.5pt]},line width=1.1pt,draw=ccslate,rounded corners=6pt}
@@ -62,85 +62,67 @@
   \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
   \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {MODEL ARCHITECTURE / E3T-DFT};
   \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Neural network architecture};
-  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {4-channel E3NN + Transformer + DenseNet backbone $\cdot$ 6-way mixture head predicting central grid-point energy density};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Four parallel E3NN encoders + Transformer + DenseNet $\cdot$ six-way softmax readout};
 
   % Main diagram card
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,166) rectangle (1137.7,538);
   \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (78,514) {Forward pass \& tensor shapes};
-  \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccmuted] at (1117.7,514) {Local $3\times 3\times 3$ cube $(N, 4, 27) \to \Delta e(r)\ (N, 1)$};
+  \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccmuted] at (1117.7,514) {$N$ = number of central grid points};
 
-  % Main path blocks (y = 352)
-  \node[nnaccent,minimum width=92pt] (e3nn) at (228,352) {E3NN x 4};
-  \node[nnaccent,minimum width=112pt] (trans) at (396,352) {Transformer};
-  \node[nnnode,minimum width=76pt] (flat) at (562,352) {Flatten};
-  \node[nnaccent,minimum width=68pt] (mlp1) at (698,352) {MLP};
-  \node[nnnode,minimum width=60pt] (cat) at (824,352) {CAT};
-  \node[nnamber,minimum width=84pt] (mix) at (958,352) {Mixture};
+  \node[nnnode,minimum width=130pt] (input) at (147,345)
+    {\textbf{Local input cube}\\$x:(N,4,27)$};
+  \node[nnaccent,minimum width=172pt] (encode) at (350,345)
+    {\textbf{Four parallel E3NNs}\\Each: $(N,1,27)$\\Stack: $(N,4,27)$};
+  \node[nnaccent,minimum width=176pt] (cube) at (580,345)
+    {\textbf{5-layer Transformer}\\Flatten: $(N,4,27)\to(N,108)$\\DenseNet $\to (N,1)$};
+  \node[nnnode,minimum width=146pt] (cat) at (800,345)
+    {\textbf{Concatenate values}\\$v:(N,6)$};
+  \node[nnamber,minimum width=168pt] (mix) at (1020,345)
+    {\textbf{Weighted sum}\\Multiply $w\odot v$; sum over 6\\$\Delta e(r):(N,1)$};
 
-  % Upper softmax gate branch (y = 434)
-  \node[nnamber,minimum width=138pt] (gatelin) at (510,434) {Flatten + Linear};
-  \node[nnamber,minimum width=92pt] (softmax) at (698,434) {Softmax};
+  \node[nnamber,minimum width=176pt] (gate) at (580,445)
+    {\textbf{Softmax weights}\\Flatten, then linear $108\to6$\\Softmax $\to w:(N,6)$};
 
-  % Middle center-MLP branch (y = 272)
-  \node[nnnode,minimum width=68pt,minimum height=32pt] (slice1) at (290,272) {Slice};
-  \node[nnaccent,minimum width=68pt,minimum height=32pt] (mlp2) at (484,272) {MLP};
+  \node[nnnode,minimum width=172pt] (center) at (350,236)
+    {\textbf{Take cube center}\\$c:(N,4)$};
+  \node[nnaccent,minimum width=176pt] (densecenter) at (580,236)
+    {\textbf{Center DenseNet}\\$(N,4)\to(N,1)$};
 
-  % Bottom raw-center skip branch (y = 208)
-  \node[nnnode,minimum width=68pt,minimum height=32pt] (slice2) at (484,208) {Slice};
-
-  % Main path arrows + tensor labels
-  \draw[nnarr] (84,352) -- (e3nn.west);
-  \node[anchor=south,font=\fontsize{9.5}{11}\selectfont,text=ccslate] at (118,357) {$(N, 4, 27)$};
-  \draw[nnarr] (e3nn.east) -- (trans.west);
-  \draw[nnarr] (trans.east) -- (flat.west);
-  \node[anchor=south,font=\fontsize{9.5}{11}\selectfont,text=ccslate] at (488,357) {$(N, 4, 27)$};
-  \draw[nnarr] (flat.east) -- (mlp1.west);
-  \node[anchor=south,font=\fontsize{9.5}{11}\selectfont,text=ccslate] at (632,357) {$(N, 108)$};
-  \draw[nnarr] (mlp1.east) -- (cat.west);
-  \node[anchor=south,font=\fontsize{9.5}{11}\selectfont,text=ccslate] at (763,357) {$(N, 1)$};
+  \draw[nnarr] (input.east) -- (encode.west);
+  \node[anchor=south,font=\fontsize{9}{11}\selectfont,text=ccslate] at (238,345) {Transpose};
+  \node[anchor=north,font=\fontsize{9}{11}\selectfont,text=ccslate] at (238,345) {$(N,27,4)$};
+  \draw[nnarr] (encode.east) -- (cube.west);
+  \draw[nnarr] (cube.east) -- (cat.west);
   \draw[nnarr] (cat.east) -- (mix.west);
-  \node[anchor=south,font=\fontsize{9.5}{11}\selectfont,text=ccslate] at (885,357) {$(N, 6)$};
-  \draw[nnarr] (mix.east) -- (1094,352);
-  \node[anchor=south,font=\fontsize{9.5}{11}\selectfont,text=ccslate] at (1047,357) {$(N, 1)$};
 
-  % Upper branch arrows
-  \draw[nnarr] (304,352) |- (gatelin.west);
-  \draw[nnarr] (gatelin.east) -- (softmax.west);
-  \node[anchor=south,font=\fontsize{9.5}{11}\selectfont,text=ccslate] at (615.5,439) {$(N, 6)$};
-  \draw[nnarr] (softmax.east) -| (mix.north);
-  \node[anchor=south,font=\fontsize{9.5}{11}\selectfont,text=ccslate] at (851,439) {$(N, 6)$};
+  \draw[nnarr] (encode.north) |- (gate.west);
+  \draw[nnarr] (gate.east) -| (mix.north);
 
-  % Middle center-MLP branch arrows
-  \draw[nnarr] (152,352) |- (slice1.west);
-  \draw[nnarr] (slice1.east) -- (mlp2.west);
-  \node[anchor=south,font=\fontsize{9.5}{11}\selectfont,text=ccslate] at (387,277) {$(N, 4)$};
-  \draw[nnarr] (mlp2.east) -| (814,335);
-  \node[anchor=south,font=\fontsize{9.5}{11}\selectfont,text=ccslate] at (666,277) {$(N, 1)$};
-
-  % Bottom raw-center skip branch arrows
-  \draw[nnarr] (152,272) |- (slice2.west);
-  \draw[nnarr] (slice2.east) -| (834,335);
-  \node[anchor=south,font=\fontsize{9.5}{11}\selectfont,text=ccslate] at (676,213) {$(N, 4)$};
+  \draw[nnarr] (input.south) |- (center.west);
+  \draw[nnarr] (center.east) -- (densecenter.west);
+  \draw[nnarr] (densecenter.east) -| ([xshift=-24pt]cat.south);
+  \draw[nnarr] (center.south) -- (350,190) -| ([xshift=24pt]cat.south);
+  \node[anchor=south,font=\fontsize{10}{12}\selectfont,text=ccslate] at (580,190) {Four raw center values $(N,4)$};
 
   % Bottom 3 summary cards
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (404,148);
   \node[anchor=west,font=\fontsize{9.2}{11}\selectfont\bfseries,text=ccmuted] at (78,128) {EQUIVARIANT BACKBONE};
-  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont\bfseries,text=ccaccent] at (78,106) {4 $\times$ E3NN + Transformer};
-  \node[anchor=west,font=\fontsize{9.5}{11.5}\selectfont,text=ccslate] at (78,83) {Encodes 27-point local cube $(N, 4, 27)$ into $(N, 108)$};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont\bfseries,text=ccaccent] at (78,106) {27 cube points, 4 input channels};
+  \node[anchor=west,font=\fontsize{9.5}{11.5}\selectfont,text=ccslate] at (78,83) {Each E3NN sees all four B3LYP components.};
 
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (424,64) rectangle (770,148);
   \node[anchor=west,font=\fontsize{9.2}{11}\selectfont\bfseries,text=ccmuted] at (444,128) {CENTER \& SKIP BRANCHES};
-  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont\bfseries,text=ccnavy] at (444,106) {Slice $\to$ MLP + 4 raw channels};
-  \node[anchor=west,font=\fontsize{9.5}{11.5}\selectfont,text=ccslate] at (444,83) {Feeds 1 Transformer, 1 center-MLP, and 4 raw inputs to CAT};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont\bfseries,text=ccnavy] at (444,106) {Two learned values, four raw values};
+  \node[anchor=west,font=\fontsize{9.5}{11.5}\selectfont,text=ccslate] at (444,83) {Cube DenseNet, center DenseNet, and raw center features.};
 
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (790,64) rectangle (1137.7,148);
   \node[anchor=west,font=\fontsize{9.2}{11}\selectfont\bfseries,text=ccmuted] at (810,128) {SIX-WAY MIXTURE HEAD};
-  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont\bfseries,text=ccamber] at (810,106) {Softmax gate $\to \Delta e(r)$};
-  \node[anchor=west,font=\fontsize{9.5}{11.5}\selectfont,text=ccslate] at (810,83) {Outputs per-grid-point energy density $(N, 1)$; integrates to $\Delta E$};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont\bfseries,text=ccamber] at (810,106) {One correction per central point};
+  \node[anchor=west,font=\fontsize{9.5}{11.5}\selectfont,text=ccslate] at (810,83) {The six weights come from the pre-Transformer encoding.};
 
   % Footer
   \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (61.97,27.0)
-    {Source: \texttt{manuscript/nn\_architecture\_figure.tex} (4-channel E3NN + Transformer + DenseNet mixing head).};
+    {Source: \texttt{transformer+dense\_mix\_e3nn\_4\_correct.py} (see page 6 for the decoupled gate).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ E3T-DFT};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
   \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {1\ /\ 9};
@@ -218,7 +200,7 @@
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 3: Post-SCF + VV10 performance report
+% Page 3: Post-SCF and native SCF-VV10 by training size
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -234,199 +216,94 @@
 
   % Header accent bar + titles
   \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
-  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {POST-SCF BENCHMARK / DIET100};
-  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Post-SCF + VV10 performance report};
-  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {B3LYP density $\cdot$ VV10-trained models (epoch 2395) $\cdot$ exact post-SCF VV10 dispersion};
+  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {DIET100 BENCHMARK / TRAINING SIZES AND MODEL VARIANTS};
+  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Post-SCF and native SCF-VV10 comparison};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Model results at epoch 2395 $\cdot$ Train $r$ counts each molecule or atom once $\cdot$ Ranges show the minimum and maximum across seeds};
 
   % Top KPI cards
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,462) rectangle (588,538);
-  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccmuted] at (78,518) {BEST POST-SCF + VV10 $\cdot$ DIET100};
-  \node[anchor=west,font=\fontsize{26}{28}\selectfont\bfseries,text=ccaccent] at (78,487) {5.27};
-  \node[anchor=west,font=\fontsize{11}{13}\selectfont\bfseries,text=ccnavy] at (180,494) {seed 0 $\cdot$ 105 mols};
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (180,476) {beats B3LYP-D3BJ (6.54) by 1.27};
+  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccmuted] at (78,518) {BEST POST-SCF + VV10};
+  \node[anchor=west,font=\fontsize{26}{28}\selectfont\bfseries,text=ccaccent] at (78,487) {5.04};
+  \node[anchor=west,font=\fontsize{11}{13}\selectfont\bfseries,text=ccnavy] at (180,494) {DFT post-VV10 $\cdot$ model 3012888};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (180,476) {0.23 kcal/mol below the best 105-molecule result (5.27)};
 
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (608,462) rectangle (1137.7,538);
-  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccmuted] at (628,518) {VV10 DECOUPLING $\cdot$ 105 MOLS};
-  \node[anchor=west,font=\fontsize{22}{26}\selectfont\bfseries,text=ccnavy] at (628,487) {$r \approx 0.00$};
-  \node[anchor=west,font=\fontsize{11}{13}\selectfont\bfseries,text=ccaccent] at (754,494) {VV10 $r = \text{-}0.03$ / $0.00$};
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (754,476) {down from $+0.90\text{--}0.95$ at 77--84};
+  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccmuted] at (628,518) {BEST NATIVE SCF-VV10};
+  \node[anchor=west,font=\fontsize{26}{28}\selectfont\bfseries,text=ccaccent] at (628,487) {5.03};
+  \node[anchor=west,font=\fontsize{11}{13}\selectfont\bfseries,text=ccnavy] at (730,494) {DFT post-VV10 $\cdot$ model 3012888};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (730,476) {All 240 systems converged; 0.01 kcal/mol below the post-SCF score};
 
-  % Table card
+  % Paired results table
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (1137.7,446);
-  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (78,426) {Post-SCF results (WTMAD-2 on DIET100, epoch 2395)};
-  \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccmuted] at (1117.7,426) {WTMAD-2 $\cdot$ lower is better};
+  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (78,426) {DIET100 WTMAD-2 by training configuration};
+  \node[anchor=east,font=\fontsize{9}{11}\selectfont,text=ccmuted] at (1117.7,426) {kcal/mol; lower is better};
 
-  % Group super-header separating Training Set vs. DIET100 Benchmark
-  \fill[cctrainhdr,rounded corners=3pt] (78,395) rectangle (586,413);
-  \node[anchor=center,font=\fontsize{8.2}{10}\selectfont\bfseries,text=ccslate] at (332,404) {TRAINING SET (10$\times$ SINGLE-ATOM REPEATS)};
-  \fill[ccbenchhdr,rounded corners=3pt] (598,395) rectangle (1117.7,413);
-  \node[anchor=center,font=\fontsize{8.2}{10}\selectfont\bfseries,text=ccaccent] at (857.85,404) {DIET100 BENCHMARK (POST-SCF WTMAD-2 $\cdot$ VV10 $r$)};
+  \fill[cctrainhdr,rounded corners=3pt] (78,395) rectangle (381,413);
+  \node[anchor=center,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (229.5,404) {TRAINING CONFIGURATION};
+  \fill[ccbenchhdr,rounded corners=3pt] (389,395) rectangle (654,413);
+  \node[anchor=center,font=\fontsize{9}{11}\selectfont\bfseries,text=ccaccent] at (521.5,404) {POST-SCF};
+  \fill[cctrainhdr,rounded corners=3pt] (662,395) rectangle (888,413);
+  \node[anchor=center,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (775,404) {SCF};
+  \fill[ccbenchhdr,rounded corners=3pt] (896,395) rectangle (1117.7,413);
+  \node[anchor=center,font=\fontsize{9}{11}\selectfont\bfseries,text=ccaccent] at (1006.85,404) {VV10 CORRELATION};
 
-  % Table header strip
   \fill[ccrowalt] (78,371) rectangle (1117.7,393);
   \draw[ccborder,line width=0.8pt] (78,371) -- (1117.7,371);
-  \node[anchor=west,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (90,382) {TRAINING CONFIG};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (462,382) {TRAIN SIZE};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (578,382) {TRAIN $r$ ($\mathrm{ae}\ne 0$)};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (698,382) {POST AI};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (832,382) {POST + D3BJ};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccaccent] at (974,382) {POST + VV10};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (1105,382) {VV10 $r$};
+  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (90,382) {TARGET / SEEDS OR ID};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (296,382) {TRAIN SIZE};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (373,382) {TRAIN $r$ (1$\times$)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccaccent] at (503,382) {AI (range)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccaccent] at (646,382) {+VV10 (range)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (754,382) {AI (range)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (880,382) {NATIVE VV10 (range)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccaccent] at (999,382) {POST $r$ (range)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1110,382) {SCF $r$ (range)};
 
-  % Rows: 13 rows from y=359 down by 22.2pt per row
-  \foreach \idx/\cfg/\tsize/\tr/\pai/\pd/\pvv/\vr/\ishigh in {
-    0/{B3LYP (reference)}/{--}/{--}/{16.00}/{6.54}/{7.48}/{--}/0,
-    1/{$E_{\mathrm{CC}} - E_{\mathrm{B3LYP}}$ (best before)}/{--}/{--}/{8.27}/{8.37}/{14.22}/{+0.95}/0,
-    2/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (scaled, s0)}/{77}/{+0.48}/{8.13}/{7.98}/{13.23}/{+0.94}/0,
-    3/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s0)}/{77}/{+0.48}/{8.21}/{9.45}/{14.90}/{+0.90}/0,
-    4/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s1)}/{77}/{+0.48}/{7.69}/{8.01}/{13.22}/{+0.95}/0,
-    5/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s2)}/{77}/{+0.48}/{7.97}/{7.79}/{11.88}/{+0.92}/0,
-    6/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s0)}/{84}/{+0.46}/{7.63}/{8.05}/{12.46}/{+0.91}/0,
-    7/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s2)}/{84}/{+0.46}/{8.80}/{10.42}/{17.08}/{+0.95}/0,
-    8/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s0)}/{91}/{+0.42}/{9.31}/{8.40}/{8.42}/{+0.61}/0,
-    9/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s1)}/{91}/{+0.42}/{10.24}/{9.01}/{8.14}/{+0.61}/0,
-    10/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s0)}/{105}/{+0.37}/{13.34}/{11.75}/{5.27}/{-0.03}/1,
-    11/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s1)}/{105}/{+0.37}/{13.22}/{11.68}/{5.31}/{0.00}/1,
-    12/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s0)}/{126}/{+0.31}/{9.05}/{8.54}/{9.74}/{+0.70}/0
+  \foreach \idx/\cfg/\tsize/\tr/\pai/\pvv/\sai/\svv/\pr/\sr/\ishigh in {
+    0/{B3LYP reference}/{--}/{--}/{16.00}/{7.48}/{16.00}/{7.48*}/{--}/{--}/0,
+    1/{CC--B3LYP / 82794}/{--}/{--}/{8.27}/{14.22}/{8.11}/{13.89*}/{+0.95}/{+0.96}/0,
+    2/{CC--B3LYPNL / scaled, seed 0}/{77}/{+0.40}/{8.13}/{13.23}/{8.06}/{13.20}/{+0.94}/{+0.94}/0,
+    3/{CC--B3LYPNL / seeds 0/1/2}/{77}/{+0.40}/{7.69 to 8.21}/{11.88 to 14.90}/{7.46 to 8.09}/{11.68 to 15.04}/{+0.90 to +0.95}/{+0.88 to +0.94}/0,
+    4/{CC--B3LYPNL / seeds 0/2}/{84}/{+0.29}/{7.63 to 8.80}/{12.46 to 17.08}/{7.46 to 8.54}/{12.34 to 17.28}/{+0.91 to +0.95}/{+0.91 to +0.95}/0,
+    5/{CC--B3LYPNL / seeds 0/1}/{91}/{+0.16}/{9.31 to 10.24}/{8.14 to 8.42}/{9.33 to 10.05}/{7.91 to 8.28}/{+0.61}/{+0.56 to +0.58}/0,
+    6/{CC--B3LYPNL / seeds 0/1}/{105}/{+0.04}/{13.22 to 13.34}/{5.27 to 5.31}/{13.20 to 13.38}/{5.29 to 5.31}/{-0.03 to 0.00}/{-0.06 to -0.02}/0,
+    7/{CC--B3LYPNL / seed 0}/{126}/{-0.07}/{9.05}/{9.74}/{9.01}/{9.81}/{+0.70}/{+0.68}/0,
+    8/{CC--B3LYP@ZMP / seed 1}/{109}/{--}/{12.74}/{5.44}/{--}/{5.36}/{+0.04}/{-- (native: 0.00)}/0,
+    9/{CC--B3LYPNL / seed 1}/{109}/{--}/{13.08}/{5.04}/{--}/{5.03}/{-0.02}/{-- (native: -0.06)}/1
   }{
-    \pgfmathsetmacro{\ry}{359 - \idx * 22.2}
+    \pgfmathsetmacro{\ry}{361.75 - \idx * 24}
     \ifnum\ishigh=1
-      \fill[ccsoft,rounded corners=3pt] (78,{\ry-10.2}) rectangle (1117.7,{\ry+10.2});
-      \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (90,\ry) {\cfg};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (462,\ry) {\tsize};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (578,\ry) {\tr};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (698,\ry) {\pai};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (832,\ry) {\pd};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (974,\ry) {\pvv};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (1105,\ry) {\vr};
+      \fill[ccsoft,rounded corners=3pt] (78,{\ry-10}) rectangle (1117.7,{\ry+10});
     \else
-      \draw[ccgrid,line width=0.5pt] (78,{\ry-11.0}) -- (1117.7,{\ry-11.0});
-      \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (90,\ry) {\cfg};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (462,\ry) {\tsize};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (578,\ry) {\tr};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (698,\ry) {\pai};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (832,\ry) {\pd};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont\bfseries,text=ccnavy] at (974,\ry) {\pvv};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (1105,\ry) {\vr};
+      \draw[ccgrid,line width=0.5pt] (78,{\ry-12}) -- (1117.7,{\ry-12});
     \fi
+    \node[anchor=west,font=\fontsize{11}{13}\selectfont,text=ccnavy] at (90,\ry) {\cfg};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccslate] at (296,\ry) {\tsize};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccslate] at (373,\ry) {\tr};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccnavy] at (503,\ry) {\pai};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont\bfseries,text=ccaccent] at (646,\ry) {\pvv};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccnavy] at (754,\ry) {\sai};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont\bfseries,text=ccaccent] at (880,\ry) {\svv};
+    \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccaccent] at (999,\ry) {\pr};
+    \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (1110,\ry) {\sr};
   }
-  % Vertical divider separating training-set and benchmark groups
-  \draw[ccdivider,line width=1.1pt] (592,81) -- (592,413);
+  \draw[ccdivider,line width=1.0pt] (385,115) -- (385,413);
+  \draw[ccdivider,line width=1.0pt] (658,115) -- (658,413);
+  \draw[ccdivider,line width=1.0pt] (892,115) -- (892,413);
 
-  % Footer
-  \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (61.97,27.0)
-    {Train $r$: real training set ($\mathrm{ae}\ne 0$, 10$\times$ single-atom repeats). VV10 $r = r(\Delta E_{\mathrm{Post\ AI}}-\Delta E_{\mathrm{B3LYP}},\,\Delta E_{\mathrm{VV10}})$ on 47 sub4+5 rxns.};
-  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ POST-SCF + VV10};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (90,97)
+    {B3LYP@ZMP denotes B3LYP on the ZMP density. Post-SCF +VV10 uses the corrected score. *VV10 on B3LYP density. Dashes indicate unavailable values.};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (90,80)
+    {The 109-system runs lack plain SCF energies. Native $r$ correlates the SCF-VV10 shift from B3LYPNL with the post-B3LYP VV10 contribution across 47 sub4+5 reactions.};
+  \node[anchor=west,font=\fontsize{8.5}{10}\selectfont,text=ccslate] at (61.97,27.0)
+    {Model 82794 at other epochs (post-SCF AI / +VV10): 1115: 8.81 / 16.91 \quad 4940: 8.45 / 13.16 \quad 10005: 8.74 / 12.46.};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ PAIRED RESULTS};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
   \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {3\ /\ 9};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 4: Native SCF-VV10 performance report
-% ==============================================================================
-\newpage
-\noindent\begin{tikzpicture}[x=1pt,y=1pt]
-  \clip (0,0) rectangle (1195.52,672.48);
-
-  \shade[top color=ccbgtop,bottom color=ccbgbot] (0,0) rectangle (1195.52,672.48);
-
-  \fill[ccringfill,opacity=0.45] (1105.87,617.69) circle (194.27);
-  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (194.27);
-  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (135);
-
-  \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
-  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {SCF BENCHMARK / DIET100};
-  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Native SCF-VV10 performance report};
-  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Self-consistent model + VV10 density (epoch 2395) $\cdot$ DIET100 (240 molecules) $\cdot$ 237--240/240 converged};
-
-  % Top KPI cards
-  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,462) rectangle (588,538);
-  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccmuted] at (78,518) {BEST NATIVE SCF-VV10 $\cdot$ DIET100};
-  \node[anchor=west,font=\fontsize{26}{28}\selectfont\bfseries,text=ccaccent] at (78,487) {5.29};
-  \node[anchor=west,font=\fontsize{11}{13}\selectfont\bfseries,text=ccnavy] at (180,494) {seed 1 $\cdot$ 105 mols};
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (180,476) {seed 0 hits 5.31 $\cdot$ beats B3LYP-D3BJ (6.54) by 1.25};
-
-  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (608,462) rectangle (1137.7,538);
-  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccmuted] at (628,518) {NATIVE VS.\ POST-VV10 SHIFT};
-  \node[anchor=west,font=\fontsize{26}{28}\selectfont\bfseries,text=ccnavy] at (628,487) {0.02};
-  \node[anchor=west,font=\fontsize{11}{13}\selectfont\bfseries,text=ccaccent] at (730,494) {$\Delta$ at 105 s1 (0.04 at s0)};
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (730,476) {within -0.01..+0.17 WTMAD-2 across all 11 runs};
-
-  % Table card
-  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (1137.7,446);
-  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (78,426) {SCF \& native SCF-VV10 results (WTMAD-2 on DIET100, epoch 2395)};
-  \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccmuted] at (1117.7,426) {Native SCF-VV10 = AI column $\cdot$ lower is better};
-
-  % Group super-header separating Training Set vs. DIET100 Benchmark
-  \fill[cctrainhdr,rounded corners=3pt] (78,395) rectangle (542,413);
-  \node[anchor=center,font=\fontsize{8.2}{10}\selectfont\bfseries,text=ccslate] at (310,404) {TRAINING SET (10$\times$ SINGLE-ATOM REPEATS)};
-  \fill[ccbenchhdr,rounded corners=3pt] (554,395) rectangle (1117.7,413);
-  \node[anchor=center,font=\fontsize{8.2}{10}\selectfont\bfseries,text=ccaccent] at (835.85,404) {DIET100 BENCHMARK (SCF WTMAD-2 $\cdot$ CONVERGENCE $\cdot$ VV10 $r$)};
-
-  % Table header strip
-  \fill[ccrowalt] (78,371) rectangle (1117.7,393);
-  \draw[ccborder,line width=0.8pt] (78,371) -- (1117.7,371);
-  \node[anchor=west,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (90,382) {TRAINING CONFIG};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (434,382) {TRAIN SIZE};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (536,382) {TRAIN $r$ ($\mathrm{ae}\ne 0$)};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (638,382) {SCF AI};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (752,382) {SCF + D3BJ};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccaccent] at (874,382) {SCF-VV10};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (996,382) {CONVERGED};
-  \node[anchor=east,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (1105,382) {VV10 $r$};
-
-  % Rows: 13 rows from y=359 down by 22.2pt per row
-  \foreach \idx/\cfg/\tsize/\tr/\sai/\sd/\svv/\conv/\vr/\ishigh in {
-    0/{B3LYP (reference)}/{--}/{--}/{16.00}/{6.54}/{7.48*}/{--}/{--}/0,
-    1/{$E_{\mathrm{CC}} - E_{\mathrm{B3LYP}}$ (best before)}/{--}/{--}/{8.11}/{8.22}/{13.89*}/{237/240}/{+0.96}/0,
-    2/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (scaled, s0)}/{77}/{+0.48}/{8.06}/{7.97}/{13.20}/{240/240}/{+0.94}/0,
-    3/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s0)}/{77}/{+0.48}/{8.09}/{9.56}/{15.04}/{240/240}/{+0.88}/0,
-    4/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s1)}/{77}/{+0.48}/{7.46}/{7.89}/{13.11}/{237/240}/{+0.94}/0,
-    5/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s2)}/{77}/{+0.48}/{7.75}/{7.64}/{11.68}/{239/240}/{+0.91}/0,
-    6/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s0)}/{84}/{+0.46}/{7.46}/{7.97}/{12.34}/{238/240}/{+0.91}/0,
-    7/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s2)}/{84}/{+0.46}/{8.54}/{10.32}/{17.28}/{240/240}/{+0.95}/0,
-    8/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s0)}/{91}/{+0.42}/{9.33}/{8.42}/{8.28}/{240/240}/{+0.56}/0,
-    9/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s1)}/{91}/{+0.42}/{10.05}/{8.97}/{7.91}/{240/240}/{+0.58}/0,
-    10/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s0)}/{105}/{+0.37}/{13.38}/{11.84}/{5.31}/{239/240}/{-0.06}/1,
-    11/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s1)}/{105}/{+0.37}/{13.20}/{11.66}/{5.29}/{240/240}/{-0.02}/1,
-    12/{$E_{\mathrm{CC}} - E_{\mathrm{VV10}} - E_{\mathrm{B3LYP}}$ (s0)}/{126}/{+0.31}/{9.01}/{8.54}/{9.81}/{240/240}/{+0.68}/0
-  }{
-    \pgfmathsetmacro{\ry}{359 - \idx * 22.2}
-    \ifnum\ishigh=1
-      \fill[ccsoft,rounded corners=3pt] (78,{\ry-10.2}) rectangle (1117.7,{\ry+10.2});
-      \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (90,\ry) {\cfg};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (434,\ry) {\tsize};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (536,\ry) {\tr};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (638,\ry) {\sai};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (752,\ry) {\sd};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (874,\ry) {\svv};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (996,\ry) {\conv};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (1105,\ry) {\vr};
-    \else
-      \draw[ccgrid,line width=0.5pt] (78,{\ry-11.0}) -- (1117.7,{\ry-11.0});
-      \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (90,\ry) {\cfg};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (434,\ry) {\tsize};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (536,\ry) {\tr};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (638,\ry) {\sai};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (752,\ry) {\sd};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont\bfseries,text=ccnavy] at (874,\ry) {\svv};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (996,\ry) {\conv};
-      \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (1105,\ry) {\vr};
-    \fi
-  }
-  % Vertical divider separating training-set and benchmark groups
-  \draw[ccdivider,line width=1.1pt] (548,81) -- (548,413);
-
-  % Footer
-  \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (61.97,27.0)
-    {Train $r$: real training set ($\mathrm{ae}\ne 0$, 10$\times$ single-atom repeats). *Post-B3LYP VV10. VV10 $r = r(\Delta E_{\mathrm{SCF\ AI}}-\Delta E_{\mathrm{B3LYP}},\,\Delta E_{\mathrm{VV10}})$ (no VV10).};
-  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ NATIVE SCF-VV10};
-  \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {4\ /\ 9};
-\end{tikzpicture}
-
-% ==============================================================================
-% Page 5: Why 105 wins once VV10 is restored (pure native TikZ)
+% Page 4: Why 105 wins once VV10 is restored (pure native TikZ)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -587,11 +464,11 @@
     {Native self-consistent SCF-VV10 matches Post-SCF + VV10 within 0.02--0.23 WTMAD-2 (5.29--5.31 vs.\ 5.27--5.31 at 105 molecules).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ DIAGNOSTIC};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {5\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {4\ /\ 9};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 6: Training-set progression (pure native TikZ)
+% Page 5: Training-set progression (pure native TikZ)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -606,84 +483,94 @@
   \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
   \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {TRAINING DATA / SPLIT COMPARISON};
   \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Training-set progression};
-  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Unique loaded molecule entries $\cdot$ VV10 splits $\cdot$ def2-QZVPPD};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Unique molecule entries $\cdot$ Train $r$ uses 1$\times$ per molecule (atoms included) $\cdot$ def2-QZVPPD};
 
-  % Top row: 5 split boxes
+  % Top row: training-set progression
   \foreach \bx/\step/\cnt/\cfg/\bg/\bdr/\lw/\trbg/\trbdr/\trtxt/\trval in {
-    57.78/{BASELINE}/{77}/{mol2\_add\_ex1.json}/{white}/{ccborder}/{1pt}/{ccambersoft}/{ccamber!45}/{ccamber}/{+0.48},
-    280.95/{STEP 1}/{84}/{mol2\_add\_ex2.json}/{white}/{ccborder}/{1pt}/{ccambersoft}/{ccamber!45}/{ccamber}/{+0.46},
-    504.12/{STEP 2}/{91}/{mol2\_add\_ex3.json}/{white}/{ccborder}/{1pt}/{ccrowalt}/{ccborder}/{ccslate}/{+0.42},
-    727.28/{STEP 3 $\cdot$ BEST (5.27)}/{105}/{mol2\_add\_ex4.json}/{ccsoft}/{ccaccent}/{1.5pt}/{white}/{ccaccent!65}/{ccaccent}/{+0.37},
-    950.45/{STEP 4}/{126}/{mol2\_add\_exf.json}/{white}/{ccborder}/{1pt}/{ccrowalt}/{ccborder}/{ccslate}/{+0.31}
+    57.78/{BASELINE}/{77}/{mol2\_add\_ex1.json}/{white}/{ccborder}/{1pt}/{ccambersoft}/{ccamber!45}/{ccamber}/{+0.40},
+    238.58/{STEP 1}/{85}/{mol2\_add\_ex2.json}/{white}/{ccborder}/{1pt}/{ccambersoft}/{ccamber!45}/{ccamber}/{+0.29},
+    419.38/{STEP 2}/{93}/{mol2\_add\_ex3.json}/{white}/{ccborder}/{1pt}/{ccrowalt}/{ccborder}/{ccslate}/{+0.16},
+    600.18/{STEP 3 $\cdot$ BEST (5.27)}/{109}/{mol2\_add\_ex4.json}/{ccsoft}/{ccaccent}/{1.5pt}/{white}/{ccaccent!65}/{ccaccent}/{+0.04},
+    780.98/{STEP 4}/{121}/{mol2\_add\_ex5.json}/{white}/{ccborder}/{1pt}/{ccrowalt}/{ccborder}/{ccslate}/{\text{--}},
+    961.78/{STEP 5}/{131}/{mol2\_add\_exf.json}/{white}/{ccborder}/{1pt}/{ccrowalt}/{ccborder}/{ccslate}/{-0.07}
   }{
-    \filldraw[fill=\bg,draw=\bdr,line width=\lw,rounded corners=10pt] (\bx,448) rectangle ({\bx+187.25},538);
+    \filldraw[fill=\bg,draw=\bdr,line width=\lw,rounded corners=10pt] (\bx,448) rectangle ({\bx+166},538);
     \ifx\bg\relax\fi
-    \node[anchor=west,font=\fontsize{9}{11}\selectfont\bfseries,text=ccmuted] at ({\bx+16},521) {\step};
-    \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at ({\bx+16},490) {\cnt};
+    \node[anchor=west,font=\fontsize{8.3}{10}\selectfont\bfseries,text=ccmuted] at ({\bx+14},521) {\step};
+    \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at ({\bx+14},490) {\cnt};
     \node[anchor=east,fill=\trbg,draw=\trbdr,line width=0.8pt,rounded corners=4pt,inner xsep=6pt,inner ysep=4pt,font=\fontsize{9}{11}\selectfont\bfseries,text=\trtxt]
-      at ({\bx+171},490) {Train $r = \trval$};
-    \node[anchor=west,font=\fontsize{9}{11}\selectfont,text=ccslate] at ({\bx+16},464) {\texttt{\cfg}};
+      at ({\bx+151},490) {Train $r = \trval$};
+    \node[anchor=west,font=\fontsize{8}{10}\selectfont,text=ccslate] at ({\bx+14},464) {\texttt{\cfg}};
   }
-  \foreach \ax in {253, 476.17, 699.33, 922.50}{
-    \draw[-{Latex[length=5pt]},line width=1.2pt,draw=cccyan] (\ax,493) -- ({\ax+20},493);
+  \foreach \ax in {224, 404.8, 585.6, 766.4, 947.2}{
+    \draw[-{Latex[length=5pt]},line width=1.2pt,draw=cccyan] (\ax,493) -- ({\ax+14},493);
   }
 
-  % Bottom row: 4 molecule-diff cards
+  % Bottom row: 5 molecule-diff cards
   % Card 1: 77 -> 84
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (245.78,428);
-  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (74,404) {77 $\to$ 84};
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (74,382) {+7 added};
-  \foreach \k/\mname in {0/n2, 1/o2, 2/co, 3/c2h2, 4/c2h4, 5/h2co, 6/methanol}{
+  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (74,404) {77 $\to$ 85};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (74,382) {+8 added};
+  \foreach \k/\mname in {0/n2, 1/o2, 2/co, 3/c2h2, 4/c2h4, 5/c2h6, 6/h2co, 7/methanol}{
     \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (74,{344 - \k*26}) {\mname};
   }
   \node[anchor=west,font=\fontsize{9.5}{11}\selectfont,text=ccmuted] at (74,82) {0 removed};
 
   % Card 2: 84 -> 91
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (265.78,64) rectangle (453.78,428);
-  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (282,404) {84 $\to$ 91};
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (282,382) {+7 added};
-  \foreach \k/\mname in {0/f2, 1/cl2, 2/no, 3/hooh, 4/hcn, 5/ch3f, 6/n2h4}{
+  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (282,404) {85 $\to$ 93};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (282,382) {+8 added};
+  \foreach \k/\mname in {0/f2, 1/cl2, 2/no, 3/hooh, 4/hcn, 5/ch3nh2, 6/ch3f, 7/n2h4}{
     \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (282,{344 - \k*26}) {\mname};
   }
   \node[anchor=west,font=\fontsize{9.5}{11}\selectfont,text=ccmuted] at (282,82) {0 removed};
 
   % Card 3: 91 -> 105 (highlighted border)
   \filldraw[fill=white,draw=ccaccent,line width=1.4pt,rounded corners=10pt] (473.78,64) rectangle (745.78,428);
-  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccaccent] at (490,404) {91 $\to$ 105};
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (490,382) {+14 added $\cdot$ best +VV10 (5.27)};
-  \foreach \k/\mname in {0/c-n2h2, 1/ch2nh, 2/clf, 3/cs, 4/hnc, 5/hno, 6/hocl}{
+  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccaccent] at (490,404) {93 $\to$ 109};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (490,382) {+16 added $\cdot$ best +VV10 (5.27)};
+  \foreach \k/\mname in {0/hocl, 1/nh2cl, 2/clf, 3/si2h6, 4/b2h6, 5/ch2nh, 6/hnc, 7/hno}{
     \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (490,{344 - \k*26}) {\mname};
   }
-  \foreach \k/\mname in {0/hof, 1/nh2cl, 2/s2, 3/sih3f, 4/sio, 5/so, 6/t-n2h2}{
+  \foreach \k/\mname in {0/hof, 1/sio, 2/so, 3/cs, 4/t-n2h2, 5/c-n2h2, 6/sih3f, 7/s2}{
     \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (620,{344 - \k*26}) {\mname};
   }
   \node[anchor=west,font=\fontsize{9.5}{11}\selectfont,text=ccmuted] at (490,82) {0 removed $\cdot$ mostly closed-shell / 2nd-row};
 
-  % Card 4: 105 -> 126 (3 columns)
-  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (765.78,64) rectangle (1137.70,428);
-  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (782,404) {105 $\to$ 126};
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccamber] at (782,382) {+21 added $\cdot$ mostly radicals / MR};
-  \foreach \k/\mname in {0/alcl, 1/alf, 2/bf, 3/bn3pi, 4/c-hcoh, 5/cch, 6/cf}{
+  % Card 4: 105 -> 117
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (765.78,64) rectangle (941.74,428);
+  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (782,404) {109 $\to$ 121};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (782,382) {+12 added};
+  \foreach \k/\mname in {0/bf, 1/alf, 2/alcl, 3/hco, 4/cf, 5/sif}{
     \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (782,{344 - \k*26}) {\mname};
   }
-  \foreach \k/\mname in {0/ch2c, 1/ch2ch, 2/ch2nh2, 3/clo, 4/cn, 5/h2cn, 6/hcnh}{
-    \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (902,{344 - \k*26}) {\mname};
+  \foreach \k/\mname in {0/ch2nh2, 1/ch3nh, 2/ssh, 3/t-hcoh, 4/c-hcoh, 5/ch2c}{
+    \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (862,{344 - \k*26}) {\mname};
   }
-  \foreach \k/\mname in {0/hco, 1/hoo, 2/n2h, 3/p2, 4/sif, 5/ssh, 6/t-hcoh}{
-    \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (1022,{344 - \k*26}) {\mname};
+  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont,text=ccmuted] at (782,82) {0 removed};
+
+  % Card 5: 117 -> 126
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (961.74,64) rectangle (1137.70,428);
+  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (978,404) {121 $\to$ 131};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (978,382) {+10 added};
+  \foreach \k/\mname in {0/p2, 1/hoo, 2/cn, 3/cch, 4/clo}{
+    \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (978,{344 - \k*26}) {\mname};
   }
-  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont,text=ccmuted] at (782,82) {0 removed $\cdot$ +VV10 regressed to 9.74};
+  \foreach \k/\mname in {0/ch2ch, 1/h2cn, 2/hcnh, 3/n2h, 4/bn3pi}{
+    \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccnavy] at (1058,{344 - \k*26}) {\mname};
+  }
+  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont,text=ccmuted] at (978,82) {0 removed $\cdot$ +VV10: 9.74};
 
   % Footer
   \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (61.97,27.0)
-    {All names use prefix \texttt{W4\_11-} and suffix \texttt{\_def2-QZVPPD}. Sources: \texttt{configs/mol2\_add\_ex*.json} and epoch-2395 train CSVs.};
+    {Counts are cumulative unique training systems from the JSON splits. Train $r$ was not reported for the 121-system set.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {TRAINING SET $\cdot$ COMPARISON};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {6\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {5\ /\ 9};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 7: Old 6-way softmax vs. new decoupled gate (pure native TikZ)
+% Page 6: Old 6-way softmax vs. new decoupled gate (pure native TikZ)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt,
@@ -805,11 +692,11 @@
     {Source: \texttt{cc2cc/utils/model/transformer+dense\_mix\_e3nn\_4\_gate.py} vs.\ \texttt{...\_4\_correct.py} / \texttt{...\_4\_scaled.py} (CPU float64 verified).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ GATING HEAD};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {7\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {6\ /\ 9};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 8: Why Pure AI rises (7.97 -> 13.34) (pure native TikZ)
+% Page 7: Why Pure AI rises (7.97 -> 13.34) (pure native TikZ)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -953,11 +840,11 @@
     {Native self-consistent SCF-VV10 shows the same flip: Raw SCF AI rises 7.75 (77) to 13.38 (105), while SCF-VV10 drops 11.68 to 5.29--5.31.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ VV10 $r$ MECHANISM};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {8\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {7\ /\ 9};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 9: Training-set r(E_CC - E_B3LYP - E_VV10, E_VV10)
+% Page 8: Training-set r(E_CC - E_B3LYP - E_VV10, E_VV10)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -1085,9 +972,9 @@
       \color{ccslate}\bfseries $r\ (\mathrm{UNIQ}\ 1\times)$ &
       \color{ccaccent}\bfseries DIET100 $r$ \\
       \midrule
-      \texttt{mol2\_add\_ex1} & 77  & 272 & $+0.480$ & $+0.514$ & $+0.397$ & $+0.92$ (s2) \\
-      \texttt{mol2\_add\_ex2} & 84  & 279 & $+0.456$ & $+0.487$ & $+0.289$ & $+0.91$ (s0) \\
-      \texttt{mol2\_add\_ex3} & 91  & 286 & $+0.421$ & $+0.447$ & $+0.155$ & $+0.61$ (s1) \\
+      \texttt{mol2\_add\_ex1} & 77  & 272 & $+0.480$ & $+0.514$ & $+0.397$ & $+0.92$ (seed 2) \\
+      \texttt{mol2\_add\_ex2} & 84  & 279 & $+0.456$ & $+0.487$ & $+0.289$ & $+0.91$ (seed 0) \\
+      \texttt{mol2\_add\_ex3} & 91  & 286 & $+0.421$ & $+0.447$ & $+0.155$ & $+0.61$ (seed 1) \\
       \rowcolor{ccsoft}
       \color{ccaccent}\bfseries\texttt{mol2\_add\_ex4} &
       \color{ccaccent}\bfseries 105 &
@@ -1095,8 +982,8 @@
       \color{ccaccent}\bfseries $+0.371$ &
       \color{ccaccent}\bfseries $+0.387$ &
       \color{ccaccent}\bfseries $+0.035$ &
-      \color{ccaccent}\bfseries $-0.03$ (s0) \\
-      \texttt{mol2\_add\_exf} & 126 & 321 & $+0.307$ & $+0.304$ & $-0.065$ & $+0.70$ (s0) \\
+      \color{ccaccent}\bfseries $-0.03$ (seed 0) \\
+      \texttt{mol2\_add\_exf} & 126 & 321 & $+0.307$ & $+0.304$ & $-0.065$ & $+0.70$ (seed 0) \\
       \bottomrule
     \end{tabular}
   };
@@ -1124,6 +1011,106 @@
   \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (61.97,27.0)
     {Sources: \texttt{data/grids\_dft/data\_*\_def2-QZVPPD.npz} (\texttt{BasicDataset} \texttt{append\_mol0=9}: 250 ion + 300 neutral atom entries per epoch; Post-VV10 vs.\ SCF-VV10 $\Delta r < 0.0004$).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ TRAIN VV10 $r$};
+  \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {8\ /\ 9};
+\end{tikzpicture}
+
+% ==============================================================================
+% Page 9: Paired training-size comparison
+% ==============================================================================
+\newpage
+\noindent\begin{tikzpicture}[x=1pt,y=1pt]
+  \clip (0,0) rectangle (1195.52,672.48);
+
+  % Background gradient matching Slides 3-9
+  \shade[top color=ccbgtop,bottom color=ccbgbot] (0,0) rectangle (1195.52,672.48);
+
+  % Decorative circles in upper-right corner
+  \fill[ccringfill,opacity=0.45] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (135);
+
+  % Header accent bar + titles
+  \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
+  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {DIET100 BENCHMARK / PAIRED TRAINING-SIZE RESULTS};
+  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Post-SCF and native SCF-VV10 comparison};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Grouped by training size (epoch 2395) $\cdot$ Train $r$ is unweighted: 1$\times$ per molecule, atoms included};
+
+  % Top KPI cards
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,462) rectangle (588,538);
+  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccmuted] at (78,518) {BEST POST-SCF + VV10};
+  \node[anchor=west,font=\fontsize{26}{28}\selectfont\bfseries,text=ccaccent] at (78,487) {5.27};
+  \node[anchor=west,font=\fontsize{11}{13}\selectfont\bfseries,text=ccnavy] at (180,494) {seed 0 $\cdot$ 105 mols};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (180,476) {beats B3LYP-D3BJ by 1.27};
+
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (608,462) rectangle (1137.7,538);
+  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccmuted] at (628,518) {BEST NATIVE SCF-VV10 IN SIZE SWEEP};
+  \node[anchor=west,font=\fontsize{22}{26}\selectfont\bfseries,text=ccnavy] at (628,487) {5.29};
+  \node[anchor=west,font=\fontsize{11}{13}\selectfont\bfseries,text=ccaccent] at (730,494) {seed 1 $\cdot$ 105 molecules};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (730,476) {0.02 lower than its matched post-SCF result};
+
+  % Paired results table
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (1137.7,446);
+  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (78,426) {DIET100 WTMAD-2 by training size};
+  \node[anchor=east,font=\fontsize{9}{11}\selectfont,text=ccmuted] at (1117.7,426) {kcal/mol; lower is better};
+
+  \fill[cctrainhdr,rounded corners=3pt] (78,395) rectangle (381,413);
+  \node[anchor=center,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (229.5,404) {TRAINING CONFIGURATION};
+  \fill[ccbenchhdr,rounded corners=3pt] (389,395) rectangle (654,413);
+  \node[anchor=center,font=\fontsize{9}{11}\selectfont\bfseries,text=ccaccent] at (521.5,404) {POST-SCF};
+  \fill[cctrainhdr,rounded corners=3pt] (662,395) rectangle (888,413);
+  \node[anchor=center,font=\fontsize{9}{11}\selectfont\bfseries,text=ccslate] at (775,404) {SCF};
+  \fill[ccbenchhdr,rounded corners=3pt] (896,395) rectangle (1117.7,413);
+  \node[anchor=center,font=\fontsize{9}{11}\selectfont\bfseries,text=ccaccent] at (1006.85,404) {VV10 CORRELATION};
+
+  \fill[ccrowalt] (78,371) rectangle (1117.7,393);
+  \draw[ccborder,line width=0.8pt] (78,371) -- (1117.7,371);
+  \node[anchor=west,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (90,382) {TARGET / SEEDS};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (296,382) {TRAIN SIZE};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (373,382) {TRAIN $r$ (1$\times$)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccaccent] at (503,382) {AI (range)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccaccent] at (646,382) {+VV10 (range)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (754,382) {AI (range)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (880,382) {NATIVE VV10 (range)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccaccent] at (999,382) {POST $r$ (range)};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1110,382) {SCF $r$ (range)};
+
+  \foreach \idx/\cfg/\tsize/\tr/\pai/\pvv/\sai/\svv/\pr/\sr/\ishigh in {
+    0/{B3LYP reference}/{--}/{--}/{16.00}/{7.48}/{16.00}/{7.48*}/{--}/{--}/0,
+    1/{CC--B3LYP / best before}/{--}/{--}/{8.27}/{14.22}/{8.11}/{13.89*}/{+0.95}/{+0.96}/0,
+    2/{CC--B3LYPNL / scaled, seed 0}/{77}/{+0.40}/{8.13}/{13.23}/{8.06}/{13.20}/{+0.94}/{+0.94}/0,
+    3/{CC--B3LYPNL / seeds 0/1/2}/{77}/{+0.40}/{7.69--8.21}/{11.88--14.90}/{7.46--8.09}/{11.68--15.04}/{+0.90 to +0.95}/{+0.88 to +0.94}/0,
+    4/{CC--B3LYPNL / seeds 0/2}/{84}/{+0.29}/{7.63--8.80}/{12.46--17.08}/{7.46--8.54}/{12.34--17.28}/{+0.91 to +0.95}/{+0.91 to +0.95}/0,
+    5/{CC--B3LYPNL / seeds 0/1}/{91}/{+0.16}/{9.31--10.24}/{8.14--8.42}/{9.33--10.05}/{7.91--8.28}/{+0.61}/{+0.56 to +0.58}/0,
+    6/{CC--B3LYPNL / seeds 0/1}/{105}/{+0.04}/{13.22--13.34}/{5.27--5.31}/{13.20--13.38}/{5.29--5.31}/{-0.03 to 0.00}/{-0.06 to -0.02}/1,
+    7/{CC--B3LYPNL / seed 0}/{126}/{-0.07}/{9.05}/{9.74}/{9.01}/{9.81}/{+0.70}/{+0.68}/0
+  }{
+    \pgfmathsetmacro{\ry}{355 - \idx * 32}
+    \ifnum\ishigh=1
+      \fill[ccsoft,rounded corners=3pt] (78,{\ry-15}) rectangle (1117.7,{\ry+15});
+    \else
+      \draw[ccgrid,line width=0.5pt] (78,{\ry-16}) -- (1117.7,{\ry-16});
+    \fi
+    \node[anchor=west,font=\fontsize{11}{13}\selectfont,text=ccnavy] at (90,\ry) {\cfg};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccslate] at (296,\ry) {\tsize};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccslate] at (373,\ry) {\tr};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccnavy] at (503,\ry) {\pai};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont\bfseries,text=ccaccent] at (646,\ry) {\pvv};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccnavy] at (754,\ry) {\sai};
+    \node[anchor=east,font=\fontsize{11}{13}\selectfont\bfseries,text=ccaccent] at (880,\ry) {\svv};
+    \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccaccent] at (999,\ry) {\pr};
+    \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (1110,\ry) {\sr};
+  }
+  \draw[ccdivider,line width=1.0pt] (385,115) -- (385,413);
+  \draw[ccdivider,line width=1.0pt] (658,115) -- (658,413);
+  \draw[ccdivider,line width=1.0pt] (892,115) -- (892,413);
+
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (90,90)
+    {CC--B3LYPNL abbreviates $E_{\mathrm{CC}}-E_{\mathrm{B3LYP}}-E_{\mathrm{VV10}}$. Numeric ranges show min--max across listed seeds; *post-B3LYP VV10.};
+
+  \node[anchor=west,font=\fontsize{8.5}{10}\selectfont,text=ccslate] at (61.97,27.0)
+    {Except for the reference and best-before rows, the training target is $E_{\mathrm{CC}}-E_{\mathrm{B3LYP}}-E_{\mathrm{VV10}}$. Post $r$ and SCF $r$ are separate VV10 correlations.};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ PAIRED RESULTS};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
   \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {9\ /\ 9};
 \end{tikzpicture}
