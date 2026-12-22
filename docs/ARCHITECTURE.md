@@ -536,12 +536,16 @@ created, and failures may occur after earlier files have been updated.
     `scf_d3bj_ene`; `scf_ene` remains the energy without D3BJ.
     The D3 mode uses B3LYP D3BJ damping unless all six custom D3 parameters
     are supplied.
-    `--test_mode post-b3lyp-nl` also uses the B3LYP density and reports
-    the post-SCF VV10 energy in `post_scf_vv10_ene`.
+    `--test_mode post-b3lyp-nl` also uses the B3LYP density and includes
+    the cached post-SCF VV10 correction in `scf_ene`.
     `--test_mode post-b3lyp-vv10` uses cached `dm1_scf_vv10` with the
     B3LYP+VV10 baseline. None of these modes runs model SCF; `--max_cycle` is
     ignored for model evaluation.
-    The default `--test_mode scf` preserves model SCF.
+  - In the default `--test_mode scf`, `--baseline b3lyp-nl` evaluates VV10
+    once on the final model density without updating the reference cache.
+    The `${load}-nl` CSV retains model convergence and stores the corrected
+    energy in both `scf_ene` and `post_scf_vv10_ene`. The `-vv10` baselines
+    instead include the VV10 potential during SCF.
   - All post-SCF modes read and write only `${name}_dft.npz` in `DATA_TEST_PATH`
     (default `data/test/`), never training-data or addon caches.
     If the file or requested density/energy pair is missing, plain B3LYP or
@@ -687,11 +691,11 @@ created, and failures may occur after earlier files have been updated.
   For rotation checks, use `--script test/test_rotate.bash --gpus 0`.
   The `rotate` profile selects `molecule_Rotation` from `rotation-def2.json`:
   the CH4, H2O, open-shell OH, HAL59-BrBr_FCCH, and W4_11-sif4 center geometries
-  from `force-def2.json`, each in its reference orientation and nine fixed
+  from `force-def2.json`, each in its reference orientation and eleven fixed
   rotations. `rotation_validation.orientations` lists the active rotations
   about the origin in application order (angles in degrees, coordinates in
   Angstrom). Charges, spins and atom order are preserved. Distinct molecule
-  names keep results for all 50 geometries.
+  names keep results for all 60 geometries.
   The script defaults to energy-only evaluation (`IF_GRAD=0`); optionally use
   `IF_GRAD=1 GRID_RESPONSE=1` for moving-grid response, or
   `GRID_RESPONSE=0` for fixed-grid gradient evaluation.

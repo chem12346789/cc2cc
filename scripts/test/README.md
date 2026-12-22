@@ -228,10 +228,10 @@ When invoking `test.py` directly, use
 
 ## Rotation validation
 
-`test_rotate.bash` runs five molecules in ten orientations each (one reference
-and nine rotations), giving 45 energy comparisons. For a CSV from the original
+`test_rotate.bash` runs five molecules in twelve orientations each (one reference
+and eleven rotations), giving 55 energy comparisons. For a CSV from the original
 three-orientation set, use `--completed-only` to report the ten available
-comparisons and mark the 35 new orientations pending.
+comparisons and mark the 45 new orientations pending.
 
 Run independent energy-only SCF baselines on the same rotation dataset:
 

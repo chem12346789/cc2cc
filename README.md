@@ -123,6 +123,9 @@ from the launcher's existing GPU-to-NUMA mapping; its NUMA node is selected
 automatically. The launcher logs all three selections. These overrides do not
 change epochs, atomic weighting, or the single-GPU process count.
 
+The launcher writes standard output to `log/train-<PID>.log` and standard error
+to `log/train-<PID>.err`, using the launcher PID printed at startup.
+
 Set `MODEL=vv10` to train
 [transformer+dense_mix_e3nn_4_vv10.py](cc2cc/utils/model/transformer+dense_mix_e3nn_4_vv10.py)
 with the launcher's existing `dft_post_vv10` input and float64 precision:
@@ -511,16 +514,16 @@ Data generation with `gen_data.py --if_eval true` retains CCSD(T) total
 energies but skips CC densities and gradients. CC density comparisons and
 CC-dependent ZMP data are therefore skipped; non-CC VV10 checks remain enabled.
 
-Pass `--baseline b3lyp-vv10` (B3LYP checkpoint) or `--baseline pbe-vv10`
-(PBE checkpoint) to `test.py` to include VV10 energy and potential
-in the model SCF on CPU or GPU. The log reports `NLC (vv10) energy` during
-integration. With this baseline, `scf_ene` already includes VV10 and is also
-saved as `scf_vv10_ene`. Without VV10 in the SCF, `scf_vv10_ene` is blank.
-Without this baseline, the runners calculate and save `post_scf_vv10_ene`.
-With `--baseline b3lyp-vv10`, they skip the post-SCF VV10 calculation and
-leave `post_scf_vv10_ene` blank.
+With `test.py --test_mode scf` (the default), choose a baseline that matches
+the checkpoint:
 
-When switching an existing validation run to this baseline, pass
-`--if_continue 0` (or set `if_continue_args=0` in the launch script).
-Resume checks molecule names, not baseline settings, so otherwise saved
-results can be skipped without any new SCF calculation.
+- `--baseline b3lyp-vv10` or `--baseline pbe-vv10` includes the VV10 energy
+  and potential during model SCF. VV10 can change the density.
+- `--baseline b3lyp-nl` runs model SCF without VV10, then adds the VV10
+  energy once on the final model density. It requires a B3LYP checkpoint,
+  a positive `--max_cycle`, and `--if_grad 0`. In contrast, `--test_mode
+  post-b3lyp-nl` uses a fixed B3LYP reference density without running model SCF.
+
+Both variants include VV10 in `scf_ene` and add D3BJ to that energy in
+`scf_d3bj_ene`. They use separate validation labels (`${load}-vv10` and
+`${load}-nl`) so `--if_continue 1` does not reuse plain model SCF results.

@@ -41,6 +41,8 @@ def build_record_path(args) -> Path:
         model_load = f"{model_load}-{test_mode}"
     elif baseline and baseline.endswith("-vv10"):
         model_load = f"{model_load}-vv10"
+    elif baseline == "b3lyp-nl":
+        model_load = f"{model_load}-nl"
     if "gmtkn-diet" in args.dataset.lower():
         base = f"ccdft_{args.basis}_{model_load}_gmtkn-def2"
     else:
@@ -133,6 +135,15 @@ def load_post_scf_density(
     return density
 
 
+def compute_post_scf_vv10(mf, density, *, unrestricted: bool) -> float:
+    """Evaluate VV10 on a fixed density without updating the reference cache."""
+    dm_tot = density[0] + density[1] if unrestricted else density
+    _, enlc, _ = mf._numint.nr_nlc_vxc(
+        mf.mol, mf.nlcgrids, "vv10", dm_tot, max_memory=mf.max_memory,
+    )
+    return float(enlc)
+
+
 def load_post_scf_vv10(mf, name, density, *, unrestricted):
     """Cache the post-SCF VV10 energy for an exact density and NLC grid."""
     from hashlib import sha256
@@ -168,11 +179,7 @@ def load_post_scf_vv10(mf, name, density, *, unrestricted):
             print(f"Using cached post-SCF VV10 correction for {name}.")
             return float(cached["enlc_post_vv10"])
 
-    dm_tot = density[0] + density[1] if unrestricted else density
-    _, enlc, _ = mf._numint.nr_nlc_vxc(
-        mf.mol, mf.nlcgrids, "vv10", dm_tot, max_memory=mf.max_memory,
-    )
-    enlc = float(enlc)
+    enlc = compute_post_scf_vv10(mf, density, unrestricted=unrestricted)
     cached.update({
         "enlc_post_vv10": enlc,
         "enlc_post_vv10_fingerprint": fingerprint,
