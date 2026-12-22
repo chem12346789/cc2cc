@@ -144,7 +144,7 @@ sync_directory() {
     local server
     for server in "$@"; do
         [[ ${server} == "${self_server}" ]] && continue
-        if [[ ${rel_path%%/*} == data && ( ${self_server} == h200 || ${server} == h200 ) ]]; then
+        if [[ ${rel_path%%/*} == data && (${self_server} == h200 || ${server} == h200) ]]; then
             continue
         fi
         peers+=("${server}")
