@@ -272,8 +272,10 @@ loading raises an explicit error.
 The shared OV and observable-response sidecar is stored in the dataset's
 `zmp_sidecars/` subdirectory; archives remain at the dataset root.
 `scripts/work/sync.sh` includes `zmp_sidecars/` and any legacy sidecars at the
-dataset root in grid pulls, pushes, and backups. When run locally outside SSH,
-it pulls grids from `dgx1`, `hkqai`, and `data_generation` into
+dataset root in grid pulls, pushes, and backups. H200 syncs validation results,
+training logs, and checkpoints, but never sends or receives `data/` through
+this script. When run locally outside SSH, the script pulls grids from
+`dgx1`, `hkqai`, and `data_generation` into
 `~/workspace/2025.1/data/grids_dft/`. It skips newer destination files and
 does not delete files. To rebuild missing sidecars locally:
 

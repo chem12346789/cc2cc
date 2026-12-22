@@ -4,8 +4,8 @@ backup=~/workspace/2025.1
 checkpoint_options=(-Pauv --exclude 'trash' --exclude 'backup' --exclude 'saved')
 grids_options=(-Pauv)
 train_log_options=(-Pauv --exclude '*/' --include '/train*.log' --include '/train*.err' --exclude '*')
-all_servers=(hkqai dgx1 dgx2 data_generation)
-training_servers=(hkqai dgx1 dgx2)
+all_servers=(hkqai dgx1 dgx2 h200 data_generation)
+training_servers=(hkqai dgx1 dgx2 h200)
 omitted_servers=()
 connection_error_servers=()
 
@@ -143,6 +143,9 @@ sync_directory() {
     local server
     for server in "$@"; do
         [[ ${server} == "${self_server}" ]] && continue
+        if [[ ${rel_path%%/*} == data && ( ${self_server} == h200 || ${server} == h200 ) ]]; then
+            continue
+        fi
         peers+=("${server}")
     done
     ((${#peers[@]} == 0)) && return 0
@@ -175,6 +178,9 @@ if [[ -n $SSH_CONNECTION ]]; then
         ;;
     "dgxa100svr02" | "dgxa100svr02".*)
         self_server="dgx2"
+        ;;
+    "h200" | "h200".*)
+        self_server="h200"
         ;;
     "user-MZ73-LM1-000" | "user-MZ73-LM1-000".*)
         self_server="data_generation"
