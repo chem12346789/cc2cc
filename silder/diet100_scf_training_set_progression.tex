@@ -60,7 +60,7 @@
 
   % Header accent bar + titles
   \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
-  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {MODEL ARCHITECTURE / E3T-DFT};
+  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {MODEL ARCHITECTURE / CubeXC};
   \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Neural network architecture};
   \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Four parallel E3NN encoders + Transformer + DenseNet $\cdot$ six-way softmax readout};
 
@@ -123,7 +123,7 @@
   % Footer
   \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (61.97,27.0)
     {Source: \texttt{transformer+dense\_mix\_e3nn\_4\_correct.py} (see page 6 for the decoupled gate).};
-  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ E3T-DFT};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ CubeXC};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
   \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {1\ /\ 7};
 \end{tikzpicture}
@@ -278,7 +278,7 @@
   \filldraw[fill=white,draw=ccborder,rounded corners=8pt] (58,154) rectangle (1138,530);
   \node[anchor=west,font=\fontsize{15}{18}\selectfont\bfseries,text=ccnavy] at (78,500) {Energy shifts by system};
   \node[anchor=east,text=ccslate] at (1118,500) {RMSD and maximum absolute shift in kcal/mol};
-  \foreach \centerpos/\method/\counttext in {458/E3T-DFT/{10 of 44},722/B3LYP/{0 of 45},986/Skala 1.1/{12 of 45}}{
+  \foreach \centerpos/\method/\counttext in {458/CubeXC/{10 of 44},722/B3LYP/{0 of 45},986/Skala 1.1/{12 of 45}}{
     \fill[ccbenchhdr] ({\centerpos-129},444) rectangle ({\centerpos+129},477);
     \node[font=\fontsize{14}{16}\selectfont\bfseries,text=ccaccent] at (\centerpos,460) {\method};
     \node[text=ccslate] at ({\centerpos-64},425) {RMSD};
@@ -301,10 +301,10 @@
   }
   \draw[ccdivider] (78,209) -- (1118,209);
   \node[anchor=west,font=\large\bfseries,text=ccnavy] at (88,186) {Shifts above $10^{-5}$ hartree};
-  \node[anchor=west,font=\fontsize{15}{18}\selectfont\bfseries,text=ccaccent] at (78,121) {SiF\textsubscript{4} accounts for 9 of the 10 E3T-DFT shifts above tolerance.};
-  \node[anchor=west,text=ccslate] at (78,93) {* The E3T-DFT calculation for the $45^\circ$ rotation about the $y$ axis did not converge. The statistics exclude this rotation.};
+  \node[anchor=west,font=\fontsize{15}{18}\selectfont\bfseries,text=ccaccent] at (78,121) {SiF\textsubscript{4} accounts for 9 of the 10 CubeXC shifts above tolerance.};
+  \node[anchor=west,text=ccslate] at (78,93) {* The CubeXC calculation for the $45^\circ$ rotation about the $y$ axis did not converge. The statistics exclude this rotation.};
   \node[anchor=west,text=ccslate] at (78,70) {Each rotation used a rebuilt, unpruned level-4 grid, so the shifts include quadrature effects.};
-  \node[anchor=west,text=ccslate] at (62,27) {E3T-DFT: seed 1, epoch 2395 $\cdot$ def2-QZVPPD $\cdot$ No dispersion or VV10};
+  \node[anchor=west,text=ccslate] at (62,27) {CubeXC: seed 1, epoch 2395 $\cdot$ def2-QZVPPD $\cdot$ No dispersion or VV10};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27) {ROTATION TEST};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
   \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {3\ /\ 7};

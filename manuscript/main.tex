@@ -74,7 +74,7 @@ superscriptaddress,
   {
     In this article, we introduce a model structure and training loss for improving the accuracy of density functional theory (DFT) calculations using machine-learned semi-local corrections.
     % 
-    We evaluate our E3NN-Transformer DFT model (E3T-DFT) on DIET100, a 100-reaction subset of GMTKN55.
+    We evaluate CubeXC, our cube-based exchange-correlation correction model with an E3NN--Transformer architecture, on DIET100, a 100-reaction subset of GMTKN55.
     % 
     With VV10 included self-consistently, seeds 0 and 1 yield WTMAD-2 values of 5.31 and 5.29~kcal/mol, respectively, compared with 6.54~kcal/mol for B3LYP-D3(BJ).
   }
@@ -109,11 +109,11 @@ The most widely used benchmark for evaluating accuracy and transferability is GM
 % 
 For many ML functionals, the training set is designed to have a category composition similar to that of the test set, which helps generalization to unseen data \cite{kirkpatrickPushingFrontiersDensity2021-12-10,luiseAccurateScalableExchangecorrelation2025-06-23}.
 % 
-We train on individual atoms, ions, and small molecules and evaluate E3T-DFT on DIET100, a subset of 100 reactions from GMTKN55 \cite{goerigkLookDensityFunctional2017}.
+We train on individual atoms, ions, and small molecules and evaluate CubeXC on DIET100, a subset of 100 reactions from GMTKN55 \cite{goerigkLookDensityFunctional2017}.
 % 
 This design tests how well the learned corrections transfer to a broader range of chemical systems.
 
-Sections II and III describe the neural network architecture and training procedure. Section IV presents the DIET100 results for E3T-DFT.
+Sections II and III describe the neural network architecture and training procedure. Section IV presents the DIET100 results for CubeXC.
 
 \input{nn_architecture_figure}
 
@@ -159,7 +159,7 @@ Details of the formulation for exchange-correlation potential are provided in th
 
 The network architecture is shown in \Fig{fig:arch}.
 % 
-E3T-DFT uses four E3NN blocks, a five-layer Transformer, and a softmax-weighted output.
+CubeXC uses four E3NN blocks, a five-layer Transformer, and a softmax-weighted output.
 %
 The network takes an energy-density tensor ${\tilde{\bm{e}}_{\rm{cube}}(\brm{r})}$ of size $(N, 4, 27)$ and returns an energy-density correction of size $(N, 1)$.
 % 
@@ -180,7 +180,7 @@ The source code and additional architectural details are available at \url{https
 
 \section{Dataset and the loss function}
 \subsection{Dataset and the loss function}
-The training and validation datasets are listed in the Appendix. E3T-DFT uses the $A$+$B$+$C$ split (seed 1); 105 training and 31 validation systems were loaded after unavailable data were skipped.
+The training and validation datasets are listed in the Appendix. CubeXC uses the $A$+$B$+$C$ split (seed 1); 105 training and 31 validation systems were loaded after unavailable data were skipped.
 % 
 In this article, we use the CCSD(T)/Def2-QZVPPD \cite{bartlettCoupledclusterTheoryQuantum2007-02-22,weigendBalancedBasisSets2005,zhengMinimallyAugmentedKarlsruhe2011-02} to calculate the electron density and the energy density of the molecules.
 
@@ -209,7 +209,7 @@ The parameters of the AdamW optimizer are set to be $\beta_1 = 0.9$, $\beta_2 = 
 % 
 In \eq{eq:loss_self_scaled}, we set $\lambda_{\rm{ABS}} = 0.01$.
 %
-We trained E3T-DFT for 2400 epochs with a batch size of 1 and monitored validation performance every 5 epochs.
+We trained CubeXC for 2400 epochs with a batch size of 1 and monitored validation performance every 5 epochs.
 %
 For DIET100, we used its epoch-2395 checkpoint.
 %
@@ -221,12 +221,12 @@ Training used double precision on a single NVIDIA A100 GPU with 80 GB of memory 
 
 \section{Results}
 \subsection{DIET100 results}
-We evaluated E3T-DFT with the VV10 energy and potential included in the self-consistent field (SCF-VV10), rather than adding VV10 after convergence.
+We evaluated CubeXC with the VV10 energy and potential included in the self-consistent field (SCF-VV10), rather than adding VV10 after convergence.
 We report the weighted total mean absolute deviation (WTMAD-2) for DIET100 in \Tab{tab:diet100}.
 
 % Source: silder/diet100_scf_training_set_progression.pdf, p. 2, native SCF-VV10 column (105/s1).
 \begin{table}
-  \caption{DIET100 WTMAD-2 (kcal/mol; lower is better). E3T-DFT rows report native SCF-VV10 for runs 3444212 (seed 0) and 3449770 (seed 1).}
+  \caption{DIET100 WTMAD-2 (kcal/mol; lower is better). CubeXC rows report native SCF-VV10 for runs 3444212 (seed 0) and 3449770 (seed 1).}
   \label{tab:diet100}
   \begin{ruledtabular}
     \begin{tabular}{lr}
@@ -234,13 +234,13 @@ We report the weighted total mean absolute deviation (WTMAD-2) for DIET100 in \T
       \colrule
       B3LYP            & 16.00   \\
       B3LYP-D3(BJ)     & 6.54    \\
-      E3T-DFT (seed 0) & 5.31    \\
-      E3T-DFT (seed 1) & 5.29    \\
+      CubeXC (seed 0) & 5.31    \\
+      CubeXC (seed 1) & 5.29    \\
     \end{tabular}
   \end{ruledtabular}
 \end{table}
 
-At 105 training molecules, E3T-DFT yields 5.31~kcal/mol for seed 0 (run 3444212) and 5.29~kcal/mol for seed 1 (run 3449770). Both runs are reported; the quoted 5.29~kcal/mol is the seed-1 score, not a two-seed average.
+At 105 training molecules, CubeXC yields 5.31~kcal/mol for seed 0 (run 3444212) and 5.29~kcal/mol for seed 1 (run 3449770). Both runs are reported; the quoted 5.29~kcal/mol is the seed-1 score, not a two-seed average.
 
 \subsection{Comparison with other machine learning functionals}
 Machine-learning exchange-correlation functionals differ in their representations, training targets, and physical constraints. Nagai et al.\ developed a differentiable neural functional relating density to energy and introduced a nonlocal density descriptor, while DeePKS provides a self-consistent generalized Kohn--Sham framework trained on multiple molecular properties \cite{nagaiCompletingDensityFunctional2020-05-05,chenDeePKSComprehensiveDataDriven2021-01-12}. DM21 incorporates fractional-electron and fractional-spin systems into training to address delocalization and strong-correlation errors \cite{kirkpatrickPushingFrontiersDensity2021-12-10}.
@@ -249,7 +249,7 @@ Recent work has also focused on scaling and training objectives. Skala learns re
 
 Zheng et al.\ train a machine-learning post-correction on 56 small G2 molecules and report transferability across datasets for several relative-energy properties \cite{zhengMachineLearningEnhancedDFT2025}.
 
-E3T-DFT instead predicts an energy-density correction at each real-space grid point from B3LYP component energy densities in a local $3 \times 3 \times 3$ neighborhood. Its E3NN--Transformer architecture uses this neighborhood to construct a semi-local correction, which is integrated and evaluated self-consistently with VV10.
+CubeXC predicts an energy-density correction at each real-space grid point from B3LYP component energy densities in a local $3 \times 3 \times 3$ neighborhood. Its E3NN--Transformer architecture uses this neighborhood to construct a semi-local correction, which is integrated and evaluated self-consistently with VV10.
 % 
 To assess the numerical sensitivity of the self-consistent energies to molecular orientation, we compared rigidly rotated geometries with their reference orientations (see Supporting Information).
 % 
@@ -258,7 +258,7 @@ The cube only captures local information within the specified neighborhood, whic
 % The cube representation also does not need the coordinates of the surrounding points explicitly, allowing the energy surface prediction to be inherently smooth and continuous across the reaction coordinate.
 
 \section{Conclusion}
-We introduced E3T-DFT, which predicts a semilocal energy-density correction from local B3LYP features and evaluates that correction self-consistently with VV10. On DIET100, the two 105-molecule seeds yield WTMAD-2 values of 5.31 and 5.29~kcal/mol, compared with 6.54~kcal/mol for B3LYP-D3(BJ). These results are limited to the reported DIET100 subset; evaluation on the full GMTKN55 benchmark and broader seed and training-set studies are needed to establish generality.
+We introduced CubeXC, which predicts a semilocal energy-density correction from local B3LYP features and evaluates that correction self-consistently with VV10. On DIET100, the two 105-molecule seeds yield WTMAD-2 values of 5.31 and 5.29~kcal/mol, compared with 6.54~kcal/mol for B3LYP-D3(BJ). These results are limited to the reported DIET100 subset; evaluation on the full GMTKN55 benchmark and broader seed and training-set studies are needed to establish generality.
 
 \bibliography{ref}
 
@@ -290,9 +290,9 @@ We introduced E3T-DFT, which predicts a semilocal energy-density correction from
   \end{ruledtabular}
 \end{table*}
 
-In \Tab{tab:dataset}, set A contains 47 atoms and ions from GMTKN55 \cite{goerigkLookDensityFunctional2017} and eight additional atoms. Set B includes H$_2$ and 21 molecules with one heavy atom. Set C contains 28 two-heavy-atom molecules. E3T-DFT uses sets A--C for training and sets A$'$--B$'$ for validation. Each member of set A occurs ten times per training epoch but is counted only once in the table.
+In \Tab{tab:dataset}, set A contains 47 atoms and ions from GMTKN55 \cite{goerigkLookDensityFunctional2017} and eight additional atoms. Set B includes H$_2$ and 21 molecules with one heavy atom. Set C contains 28 two-heavy-atom molecules. CubeXC uses sets A--C for training and sets A$'$--B$'$ for validation. Each member of set A occurs ten times per training epoch but is counted only once in the table.
 
-E3T-DFT uses features computed from the B3LYP density and reference energies from CCSD(T)/def2-QZVPPD \cite{bartlettCoupledclusterTheoryQuantum2007-02-22,weigendBalancedBasisSets2005,zhengMinimallyAugmentedKarlsruhe2011-02}.
+CubeXC uses features computed from the B3LYP density and reference energies from CCSD(T)/def2-QZVPPD \cite{bartlettCoupledclusterTheoryQuantum2007-02-22,weigendBalancedBasisSets2005,zhengMinimallyAugmentedKarlsruhe2011-02}.
 %
 This leads to a significant label error, which is estimated to be 2.33 kcal/mol as the mean absolute error (MAE) for the W4-11 dataset.
 %
