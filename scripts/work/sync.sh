@@ -2,6 +2,7 @@
 workspace=/home/chenzihao/workspace/cc2cc_test5
 backup=~/workspace/2025.1
 checkpoint_options=(-Pauv --exclude 'trash' --exclude 'backup' --exclude 'saved')
+data_directories=(grids_dft test)
 grids_options=(-Pauv)
 train_log_options=(-Pauv --exclude '*/' --include '/train*.log' --include '/train*.err' --exclude '*')
 all_servers=(hkqai dgx1 dgx2 data_generation)
@@ -196,13 +197,16 @@ if [[ -n $SSH_CONNECTION ]]; then
         sync_directory "checkpoints" "checkpoints" "${self_server}" "${checkpoint_options[@]}" -- "${training_servers[@]}"
     fi
 
-    sync_directory "grids_dft" "data/grids_dft" "${self_server}" "${grids_options[@]}" -- "${all_servers[@]}"
+    for directory in "${data_directories[@]}"; do
+        sync_directory "${directory}" "data/${directory}" "${self_server}" "${grids_options[@]}" -- "${all_servers[@]}"
+    done
 else
-    echo backup grids_dft
-    echo "Directory ~/workspace/2025.1/data/grids_dft exists. Proceeding with rsync."
-    run_rsync "${grids_options[@]}" "dgx1:${workspace}/data/grids_dft/" "${backup}/data/grids_dft"
-    run_rsync "${grids_options[@]}" "hkqai:${workspace}/data/grids_dft/" "${backup}/data/grids_dft"
-    run_rsync "${grids_options[@]}" "data_generation:${workspace}/data/grids_dft/" "${backup}/data/grids_dft"
+    for directory in "${data_directories[@]}"; do
+        echo "Backing up data/${directory} to ${backup}/data/${directory}"
+        for server in dgx1 hkqai data_generation; do
+            run_rsync "${grids_options[@]}" "${server}:${workspace}/data/${directory}/" "${backup}/data/${directory}"
+        done
+    done
 fi
 
 if ((${#connection_error_servers[@]} > 0)); then
