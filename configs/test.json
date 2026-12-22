@@ -1,14 +1,10 @@
 {
   "train": [
-    "ADDON-Ge",
-    "ALKBDE10-ca",
-    "RG18-kr",
     "ADDON-As",
-    "ADDON-Se",
-    "HEAVYSB11-br"
+    "ADDON-Bi"
   ],
   "eval": [
-    "molecule5-W4_11"
+    "ADDON-Ge"
   ],
   "train_exclude": [],
   "eval_exclude": []
