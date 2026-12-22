@@ -131,6 +131,8 @@ with the launcher's existing `dft_post_vv10` input and float64 precision:
 CUDA_VISIBLE_DEVICES=6 SEED=1 EPOCH=2400 SPLIT_CONFIG=mol2_add_ex1.json MODEL='vv10' bash scripts/train/train_direct.bash
 ```
 
+Set `MODEL=gate` to train
+[transformer+dense_mix_e3nn_4_gate.py](cc2cc/utils/model/transformer+dense_mix_e3nn_4_gate.py).
 `MODEL` also accepts a full model module name without `.py`; when unset, it
 defaults to `transformer+dense_mix_e3nn_4_correct`.
 
