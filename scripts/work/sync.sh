@@ -2,7 +2,7 @@
 workspace=/home/chenzihao/workspace/cc2cc_test5
 backup=~/workspace/2025.1
 checkpoint_options=(-Pauv --exclude 'trash' --exclude 'backup' --exclude 'saved')
-grids_options=()
+grids_options=(-Pauv)
 train_log_options=(-Pauv --exclude '*/' --include '/train*.log' --include '/train*.err' --exclude '*')
 all_servers=(hkqai dgx1 dgx2 h200 data_generation)
 training_servers=(hkqai dgx1 dgx2 h200)
