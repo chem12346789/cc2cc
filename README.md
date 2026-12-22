@@ -123,6 +123,10 @@ from the launcher's existing GPU-to-NUMA mapping; its NUMA node is selected
 automatically. The launcher logs all three selections. These overrides do not
 change epochs, atomic weighting, or the single-GPU process count.
 
+By default, the direct launcher takes a per-GPU lock and waits for the GPU
+to be idle. To skip both waits for one run, use
+`bash scripts/train/train_direct.bash --nolock`. Concurrent runs share GPU memory.
+
 The launcher writes standard output to `log/train-<PID>.log` and standard error
 to `log/train-<PID>.err`, using the launcher PID printed at startup.
 

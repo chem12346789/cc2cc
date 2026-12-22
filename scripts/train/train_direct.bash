@@ -3,6 +3,14 @@
 # =========================
 # Run selection
 # =========================
+export TRAIN_NOLOCK=0
+if [[ $# -eq 1 && $1 == --nolock ]]; then
+	export TRAIN_NOLOCK=1
+elif [[ $# -ne 0 ]]; then
+	echo "Usage: $0 [--nolock]" >&2
+	exit 2
+fi
+
 export SEED="${SEED:-1}"
 export SPLIT_CONFIG="${SPLIT_CONFIG:-mol1_add.json}"
 export EPOCH="${EPOCH:-10250}"
@@ -175,12 +183,15 @@ train_run() {
 	echo "Split config: ${SPLIT_CONFIG}"
 	echo "Mol0 neutral only: ${MOL0_NEUTRAL_ONLY}"
 
-	# Serialize runs sharing this log directory so their CUDA markers cannot deadlock.
-	echo "Waiting for launcher lock on GPU ${CUDA_VISIBLE_DEVICES}..."
-	exec 9>"${LOG_DIR}/gpu-${CUDA_VISIBLE_DEVICES}.lock"
-	flock 9
+	if [[ ${TRAIN_NOLOCK} == 1 ]]; then
+		echo "Skipping launcher lock and GPU idle check (--nolock)."
+	else
+		# Serialize runs sharing this log directory so their CUDA markers cannot deadlock.
+		echo "Waiting for launcher lock on GPU ${CUDA_VISIBLE_DEVICES}..."
+		exec 9>"${LOG_DIR}/gpu-${CUDA_VISIBLE_DEVICES}.lock"
+		flock 9
 
-	"${PYTHON_PATH}" -u - <<'PY'
+		"${PYTHON_PATH}" -u - <<'PY'
 import os
 import subprocess
 import time
@@ -216,6 +227,7 @@ while True:
     print(f"GPU {gpu}: occupied by PIDs {sorted(other_pids)}; checking again in 60 seconds.")
     time.sleep(60)
 PY
+	fi
 
 	# OMP_WAIT_POLICY=PASSIVE numactl --cpunodebind=${NUMA_NODE} --memnodebind=${NUMA_NODE} ${TORCHRUN_PATH} train.py "${train_args[@]}"
 	OMP_WAIT_POLICY=PASSIVE numactl --cpunodebind=${NUMA_NODE} --preferred=${NUMA_NODE} ${TORCHRUN_PATH} train.py "${train_args[@]}"
