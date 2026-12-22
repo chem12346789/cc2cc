@@ -2,10 +2,10 @@
 workspace=/home/chenzihao/workspace/cc2cc_test5
 backup=~/workspace/2025.1
 checkpoint_options=(-Pauv --exclude 'trash' --exclude 'backup' --exclude 'saved')
-grids_options=(-Pauv --exclude '/zmp_sidecars/')
+grids_options=(-Pauv)
 train_log_options=(-Pauv --exclude '*/' --include '/train*.log' --include '/train*.err' --exclude '*')
-all_servers=(hkqai dgx1 dgx2 data_generation)
-training_servers=(hkqai dgx1 dgx2)
+all_servers=(hkqai dgx1 dgx2 h200 data_generation)
+training_servers=(hkqai dgx1 dgx2 h200)
 omitted_servers=()
 connection_error_servers=()
 
@@ -17,7 +17,7 @@ usage() {
 is_omitted_server() {
     local target="$1"
     local server
-    (( ${#omitted_servers[@]} == 0 )) && return 1
+    ((${#omitted_servers[@]} == 0)) && return 1
     for server in "${omitted_servers[@]}"; do
         if [[ ${server} == "${target}" ]]; then
             return 0
@@ -30,7 +30,7 @@ add_omitted_servers() {
     local spec="${1//,/ }"
     local server
     local parts=()
-    read -r -a parts <<< "${spec//$'\n'/ }"
+    read -r -a parts <<<"${spec//$'\n'/ }"
     for server in "${parts[@]}"; do
         if [[ -n ${server} ]] && ! is_omitted_server "${server}"; then
             omitted_servers+=("${server}")
@@ -42,10 +42,10 @@ if [[ -n ${OMIT_SERVERS:-} ]]; then
     add_omitted_servers "${OMIT_SERVERS}"
 fi
 
-while (( $# > 0 )); do
+while (($# > 0)); do
     case "$1" in
     --omit)
-        if (( $# < 2 )) || [[ -z ${2//[,[:space:]]/} || $2 == -* ]]; then
+        if (($# < 2)) || [[ -z ${2//[,[:space:]]/} || $2 == -* ]]; then
             echo "Error: --omit requires a server name." >&2
             usage >&2
             exit 2
@@ -63,7 +63,7 @@ while (( $# > 0 )); do
         add_omitted_servers "${omit_value}"
         shift
         ;;
-    -h|--help)
+    -h | --help)
         usage
         exit 0
         ;;
@@ -75,14 +75,14 @@ while (( $# > 0 )); do
     esac
 done
 
-if (( ${#omitted_servers[@]} > 0 )); then
+if ((${#omitted_servers[@]} > 0)); then
     echo "Omitting servers: ${omitted_servers[*]}"
 fi
 
 record_connection_error() {
     local target="$1"
     local server
-    if (( ${#connection_error_servers[@]} > 0 )); then
+    if ((${#connection_error_servers[@]} > 0)); then
         for server in "${connection_error_servers[@]}"; do
             [[ ${server} == "${target}" ]] && return 0
         done
@@ -94,8 +94,8 @@ run_rsync() {
     local args=("$@")
     local count=${#args[@]}
     local endpoint server remote_server=""
-    if (( count >= 2 )); then
-        for endpoint in "${args[count-2]}" "${args[count-1]}"; do
+    if ((count >= 2)); then
+        for endpoint in "${args[count - 2]}" "${args[count - 1]}"; do
             if [[ ${endpoint} == *:* && ${endpoint} != /* && ${endpoint} != ./* && ${endpoint} != ../* ]]; then
                 server="${endpoint%%:*}"
                 server="${server#*@}"
@@ -110,9 +110,9 @@ run_rsync() {
 
     local status=0
     rsync "$@" || status=$?
-    if (( status != 0 )); then
+    if ((status != 0)); then
         case "${status}" in
-        10|12|30|35|255)
+        10 | 12 | 30 | 35 | 255)
             echo "Error: connection failed with ${remote_server:-remote} (rsync exit ${status})." >&2
             if [[ -n ${remote_server} ]]; then
                 record_connection_error "${remote_server}"
@@ -133,7 +133,7 @@ sync_directory() {
     shift 3
 
     local options=()
-    while (( $# > 0 )) && [[ $1 != "--" ]]; do
+    while (($# > 0)) && [[ $1 != "--" ]]; do
         options+=("$1")
         shift
     done
@@ -145,7 +145,7 @@ sync_directory() {
         [[ ${server} == "${self_server}" ]] && continue
         peers+=("${server}")
     done
-    (( ${#peers[@]} == 0 )) && return 0
+    ((${#peers[@]} == 0)) && return 0
 
     for server in "${peers[@]}"; do
         if is_omitted_server "${server}"; then
@@ -167,16 +167,19 @@ sync_directory() {
 if [[ -n $SSH_CONNECTION ]]; then
     current_host="$(hostname)"
     case "${current_host}" in
-    "manage.hkcorp.internal"|"manage")
+    "manage.hkcorp.internal" | "manage")
         self_server="hkqai"
         ;;
-    "dgxa100svr01"|"dgxa100svr01".*)
+    "dgxa100svr01" | "dgxa100svr01".*)
         self_server="dgx1"
         ;;
-    "dgxa100svr02"|"dgxa100svr02".*)
+    "dgxa100svr02" | "dgxa100svr02".*)
         self_server="dgx2"
         ;;
-    "user-MZ73-LM1-000"|"user-MZ73-LM1-000".*)
+    "h200" | "h200".*)
+        self_server="h200"
+        ;;
+    "user-MZ73-LM1-000" | "user-MZ73-LM1-000".*)
         self_server="data_generation"
         ;;
     *)
@@ -204,7 +207,7 @@ else
     run_rsync "${grids_options[@]}" "hkqai:${workspace}/data/grids_dft/" "${backup}/data/grids_dft"
 fi
 
-if (( ${#connection_error_servers[@]} > 0 )); then
+if ((${#connection_error_servers[@]} > 0)); then
     echo "Error: connection failed for server(s): ${connection_error_servers[*]}" >&2
     exit 1
 fi

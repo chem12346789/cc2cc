@@ -17,6 +17,8 @@ export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-7}"
 export MODEL="${MODEL:-transformer+dense_mix_e3nn_4_correct}"
 if [ "${MODEL}" = "vv10" ]; then
 	export MODEL="transformer+dense_mix_e3nn_4_vv10"
+elif [ "${MODEL}" = "gate" ]; then
+	export MODEL="transformer+dense_mix_e3nn_4_gate"
 fi
 # export MODEL="transformer+dense_mix_e3nn_4_correct_cube5"
 

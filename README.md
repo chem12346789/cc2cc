@@ -134,6 +134,8 @@ with the launcher's existing `dft_post_vv10` input and float64 precision:
 CUDA_VISIBLE_DEVICES=6 SEED=1 EPOCH=2400 SPLIT_CONFIG=mol2_add_ex1.json MODEL='vv10' bash scripts/train/train_direct.bash
 ```
 
+Set `MODEL=gate` to train
+[transformer+dense_mix_e3nn_4_gate.py](cc2cc/utils/model/transformer+dense_mix_e3nn_4_gate.py).
 `MODEL` also accepts a full model module name without `.py`; when unset, it
 defaults to `transformer+dense_mix_e3nn_4_correct`.
 
@@ -256,18 +258,15 @@ flag retain their existing loading behavior. If no usable molecules remain,
 loading raises an explicit error.
 
 The shared OV and observable-response sidecar is stored in the dataset's
-`zmp_sidecars/` subdirectory; archives remain at the dataset root. Transfer the
-NPZ archives without `zmp_sidecars/` (or legacy `*_feature_ov_s*.npy` and
-`*_potential_feature_s*.npy` files), then rebuild missing sidecars locally:
+`zmp_sidecars/` subdirectory; archives remain at the dataset root.
+`scripts/work/sync.sh` includes `zmp_sidecars/` and any legacy sidecars at the
+dataset root in grid pulls, pushes, and backups. It skips newer destination
+files and does not delete files. To rebuild missing sidecars locally:
 
 ```bash
 python -m scripts.gen_zmp_sidecars --compact-feature-ov data/grids_dft/data_<name>.npz
 python -m scripts.gen_check --train --check-zmp-response --check-zmp-ov
 ```
-
-`scripts/work/sync.sh` excludes `zmp_sidecars/` in every dataset transfer
-direction. Legacy sidecars stored directly in the dataset directory are not
-excluded, and already copied files are not deleted.
 
 The rebuild command accepts multiple archive paths and uses the saved grid,
 molecule, and density without HF/CC/DFT SCF or ZMP inversion.
