@@ -53,6 +53,10 @@ export SCHEDULER="--optimizer AdamW --scheduler cosine_warm --cosine_eta_min ${C
 # =========================
 # Hardware and environment
 # =========================
+SCRIPT_DIR="scripts"
+source "${SCRIPT_DIR}/__lib__/runtime.sh" || exit 1
+require_training_runtime || exit 1
+
 export NUMBER_OF_GPU=1
 export CUDA_VISIBLE_DEVICES=5
 
@@ -70,15 +74,7 @@ export MKL_NUM_THREADS=${NUMBER_OF_THREADS}
 export NUMEXPR_NUM_THREADS=${NUMBER_OF_THREADS}
 export OPENBLAS_NUM_THREADS=${NUMBER_OF_THREADS}
 
-export PYTHONPATH=$HOME/python:$PYTHONPATH
-export LD_LIBRARY_PATH=$HOME/anaconda3/envs/pyscf-cuda12/lib:$LD_LIBRARY_PATH
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-export TMPDIR=$HOME/tmp
-export TORCHRUN_PATH="$HOME/anaconda3/envs/pyscf-cuda12/bin/torchrun \
-	--standalone \
-	--nnodes=1 \
-	--nproc_per_node=${NUMBER_OF_GPU} \
-	--master_port=61235"
 
 export LOG_DIR="log"
 mkdir -p "${LOG_DIR}"
@@ -126,7 +122,9 @@ train_run() {
 	echo "Scheduler: ${SCHEDULER}"
 	echo "Split config: ${SPLIT_CONFIG}"
 
-	OMP_WAIT_POLICY=PASSIVE ${TORCHRUN_PATH} train.py "${train_args[@]}"
+	OMP_WAIT_POLICY=PASSIVE "${TORCHRUN_PATH}" \
+		--standalone --nnodes=1 --nproc_per_node="${NUMBER_OF_GPU}" --master_port=61235 \
+		train.py "${train_args[@]}"
 	echo DONE
 }
 export -f train_run

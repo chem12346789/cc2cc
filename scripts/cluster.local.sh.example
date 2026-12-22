@@ -4,11 +4,13 @@
 #   bash scripts/generate_cluster_local.sh
 # This file is not tracked; generated values are specific to your cluster.
 # export PYTHON_BIN="$HOME/anaconda3/envs/pyscf/bin/python"
+# export TORCHRUN_PATH="${PYTHON_BIN%/*}/torchrun"
 # Set only the baseline environments you use; library paths are optional.
 # export DM21_PYTHON_BIN="$HOME/anaconda3/envs/dm21-py3.8/bin/python"
 # export DM21_LIBRARY_PATH="$HOME/anaconda3/envs/dm21-py3.8/lib"
 # export SKALA_PYTHON_BIN="$HOME/anaconda3/envs/skala/bin/python"
 # export SKALA_LIBRARY_PATH="$HOME/anaconda3/envs/skala/lib"
+# export TMPDIR="${TMPDIR:-$HOME/tmp}"
 # export PYSCF_TMPDIR="$HOME/tmp"
 # export PYTHONPATH="$HOME/python${PYTHONPATH:+:$PYTHONPATH}"
 # export LD_LIBRARY_PATH="$HOME/anaconda3/envs/pyscf/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

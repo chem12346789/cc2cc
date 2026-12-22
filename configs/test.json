@@ -3,7 +3,9 @@
     "ADDON-As",
     "ADDON-Bi"
   ],
-  "eval": [],
+  "eval": [
+    "ADDON-Ge"
+  ],
   "train_exclude": [],
   "eval_exclude": []
 }

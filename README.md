@@ -118,13 +118,21 @@ section, or override them when launching:
 SEED=0 SPLIT_CONFIG=mol2_add_ex2.json CUDA_VISIBLE_DEVICES=0 bash scripts/train/train_direct.bash
 ```
 
-Defaults remain seed 1, `mol1_add.json`, and GPU 7. Select one GPU index (0-7)
-from the launcher's existing GPU-to-NUMA mapping; its NUMA node is selected
-automatically. The launcher logs all three selections. These overrides do not
-change epochs, atomic weighting, or the single-GPU process count.
+Defaults remain seed 1, `mol1_add.json`, and GPU 7. Select one GPU index (0-7).
+The launcher logs all three selections. These overrides do not change epochs,
+atomic weighting, or the single-GPU process count.
+
+For direct training and fine-tuning, set `PYTHON_BIN` and `TORCHRUN_PATH` in
+`scripts/cluster.local.sh` to the Python and `torchrun` executables from the
+same environment. Keep launcher flags out of `TORCHRUN_PATH`. The GPU check
+uses `PYTHON_BIN`. Direct training uses `GPU_NUMA_NODE_MAP` for NUMA binding;
+leave it empty to disable binding. Configure optional `TMPDIR`, `PYTHONPATH`,
+and `LD_LIBRARY_PATH` overrides in the same file.
 
 The launcher writes standard output to `log/train-<PID>.log` and standard error
-to `log/train-<PID>.err`, using the launcher PID printed at startup.
+to `log/train-<PID>.err`, using the launcher PID printed at startup. It logs
+when it acquires the per-GPU lock, before checking GPU activity. The lock file
+can remain after the process exits; its presence does not mean the lock is held.
 
 Set `MODEL=vv10` to train
 [transformer+dense_mix_e3nn_4_vv10.py](cc2cc/utils/model/transformer+dense_mix_e3nn_4_vv10.py)

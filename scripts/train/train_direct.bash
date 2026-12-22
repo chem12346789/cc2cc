@@ -81,6 +81,11 @@ export SCHEDULER="--optimizer AdamW --scheduler cosine_warm --cosine_eta_min ${C
 # =========================
 # Hardware and environment
 # =========================
+SCRIPT_DIR="scripts"
+source "${SCRIPT_DIR}/__lib__/runtime.sh" || exit 1
+source "${SCRIPT_DIR}/__lib__/test_job.sh" || exit 1
+require_training_runtime || exit 1
+
 export NUMBER_OF_GPU=1
 
 if [ ${NUMBER_OF_GPU} -gt 1 ]; then
@@ -89,14 +94,7 @@ else
 	export DISTRIBUTED="--distributed 0"
 fi
 
-declare -A GPU_NUMA=(
-  [0]=3 [1]=3
-  [2]=1 [3]=1
-  [4]=7 [5]=7
-  [6]=5 [7]=5
-)
-export NUMA_NODE=${GPU_NUMA[$CUDA_VISIBLE_DEVICES]}
-echo "NUMA node for GPU ${CUDA_VISIBLE_DEVICES}: ${NUMA_NODE}"
+set_gpu_numa_node || exit 1
 
 export THREADS_PER_GPU=4
 export NUMBER_OF_THREADS=$((NUMBER_OF_GPU * THREADS_PER_GPU))
@@ -106,16 +104,7 @@ export OMP_NUM_THREADS=${NUMBER_OF_THREADS}
 export MKL_NUM_THREADS=${NUMBER_OF_THREADS}
 export NUMEXPR_NUM_THREADS=${NUMBER_OF_THREADS}
 export OPENBLAS_NUM_THREADS=${NUMBER_OF_THREADS}
-export PYTHONPATH=$HOME/python:$PYTHONPATH
-export LD_LIBRARY_PATH=$HOME/anaconda3/envs/pyscf-cuda12/lib:$LD_LIBRARY_PATH
-export PYTHON_PATH=$HOME/anaconda3/envs/pyscf-cuda12/bin/python
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-export TMPDIR=$HOME/tmp
-export TORCHRUN_PATH="$HOME/anaconda3/envs/pyscf-cuda12/bin/torchrun \
-	--standalone \
-	--nnodes=1 \
-	--nproc_per_node=${NUMBER_OF_GPU} \
-	--master_port=61235"
 
 export LOG_DIR="log"
 mkdir -p "${LOG_DIR}"
@@ -179,8 +168,9 @@ train_run() {
 	echo "Waiting for launcher lock on GPU ${CUDA_VISIBLE_DEVICES}..."
 	exec 9>"${LOG_DIR}/gpu-${CUDA_VISIBLE_DEVICES}.lock"
 	flock 9
+	echo "Acquired launcher lock on GPU ${CUDA_VISIBLE_DEVICES}; checking GPU with ${PYTHON_BIN}."
 
-	"${PYTHON_PATH}" -u - <<'PY'
+	"${PYTHON_BIN}" -u - <<'PY'
 import os
 import subprocess
 import time
@@ -217,8 +207,13 @@ while True:
     time.sleep(60)
 PY
 
-	# OMP_WAIT_POLICY=PASSIVE numactl --cpunodebind=${NUMA_NODE} --memnodebind=${NUMA_NODE} ${TORCHRUN_PATH} train.py "${train_args[@]}"
-	OMP_WAIT_POLICY=PASSIVE numactl --cpunodebind=${NUMA_NODE} --preferred=${NUMA_NODE} ${TORCHRUN_PATH} train.py "${train_args[@]}"
+	local -a numa_prefix=()
+	if [[ -n "${NUMA_NODE:-}" ]]; then
+		numa_prefix=(numactl "--cpunodebind=${NUMA_NODE}" "--preferred=${NUMA_NODE}")
+	fi
+	OMP_WAIT_POLICY=PASSIVE "${numa_prefix[@]}" "${TORCHRUN_PATH}" \
+		--standalone --nnodes=1 --nproc_per_node="${NUMBER_OF_GPU}" --master_port=61235 \
+		train.py "${train_args[@]}"
 	echo DONE
 }
 export -f train_run
