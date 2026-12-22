@@ -36,6 +36,7 @@ class ModelClass:
         self.optimizer_state_dict = None
         self.rng_state_dict = None
         self.rng_state_for_save = None
+        self._zmp_ov_buffer = None
 
         # for distributed training
         self.verbose = True
@@ -313,6 +314,23 @@ class ModelClass:
             torch.sum(torch.abs(target - prediction)),
         )
 
+    def _zmp_ov_host_chain(self, grid, input_level):
+        chain = torch.as_tensor(
+            grid.chain[:, :input_level, grid.samples],
+            dtype=torch.float64,
+            device="cpu",
+        )
+        # CPU autograd can retain the chain until backward, so it cannot share scratch space.
+        if self.device.type != "cuda" or chain.is_contiguous():
+            return chain.contiguous()
+
+        if self._zmp_ov_buffer is None or self._zmp_ov_buffer.numel() < chain.numel():
+            self._zmp_ov_buffer = torch.empty(
+                chain.numel(), dtype=torch.float64, device="cpu"
+            )
+        packed = self._zmp_ov_buffer[: chain.numel()].view_as(chain)
+        return packed.copy_(chain)
+
     def _zmp_ov_corrections(self, batch, input_derivative):
         tile_size = getattr(self.args, "zmp_ov_block_size", 256)
         if tile_size <= 0:
@@ -325,13 +343,9 @@ class ModelClass:
         if input_derivative.ndim == 2:
             input_derivative = input_derivative.unsqueeze(2)
         grid = batch["zmp_ov_grid"]
-        chain = torch.as_tensor(
-            np.ascontiguousarray(
-                grid.chain[:, : input_derivative.shape[1], grid.samples]
-            ),
-            dtype=torch.float64,
-            device=self.device,
-        )
+        # Finish the transfer before the next batch can overwrite the host buffer.
+        host_chain = self._zmp_ov_host_chain(grid, input_derivative.shape[1])
+        chain = host_chain.to(device=self.device, non_blocking=False)
         density_gradients = torch.einsum("cfq,cfqsd->scqd", input_derivative, chain)
         mo_coefficients = tuple(
             batch[f"zmp_ov_mo_coeff_s{spin}"] for spin in range(len(density_gradients))
