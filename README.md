@@ -129,6 +129,10 @@ uses `PYTHON_BIN`. Direct training uses `GPU_NUMA_NODE_MAP` for NUMA binding;
 leave it empty to disable binding. Configure optional `TMPDIR`, `PYTHONPATH`,
 and `LD_LIBRARY_PATH` overrides in the same file.
 
+By default, the direct launcher takes a per-GPU lock and waits for the GPU
+to be idle. To skip both waits for one run, use
+`bash scripts/train/train_direct.bash --nolock`. Concurrent runs share GPU memory.
+
 The launcher writes standard output to `log/train-<PID>.log` and standard error
 to `log/train-<PID>.err`, using the launcher PID printed at startup. It logs
 when it acquires the per-GPU lock, before checking GPU activity. The lock file
@@ -268,8 +272,10 @@ loading raises an explicit error.
 The shared OV and observable-response sidecar is stored in the dataset's
 `zmp_sidecars/` subdirectory; archives remain at the dataset root.
 `scripts/work/sync.sh` includes `zmp_sidecars/` and any legacy sidecars at the
-dataset root in grid pulls, pushes, and backups. It skips newer destination
-files and does not delete files. To rebuild missing sidecars locally:
+dataset root in grid pulls, pushes, and backups. When run locally outside SSH,
+it pulls grids from `dgx1`, `hkqai`, and `data_generation` into
+`~/workspace/2025.1/data/grids_dft/`. It skips newer destination files and
+does not delete files. To rebuild missing sidecars locally:
 
 ```bash
 python -m scripts.gen_zmp_sidecars --compact-feature-ov data/grids_dft/data_<name>.npz
