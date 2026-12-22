@@ -226,8 +226,10 @@ Codex reads this only when it needs full structural detail — keeping AGENTS.md
   `zmp_fock_ov` matrices and the compact OV sidecar; the saved
   baseline must include VV10 exactly when `rho_input` is `zmp_vv10`. The loss
   sums over spin blocks after accumulating the complete weighted model
-  derivative, with the dataset's ordinary per-system weighting. The selected
-  density-feature derivatives are loaded once per molecule. Both the forward
+  derivative, with the dataset's ordinary per-system weighting. Training
+  memory-maps the derivative chain once per molecule. For noncontiguous
+  selections, CUDA training reuses one CPU buffer per process, sized for the
+  largest selection seen, and completes the transfer before reuse. Both the forward
   contraction and its adjoint recompute AO values and first derivatives from
   the saved basis and grid without forming or streaming the dense Jacobian.
   `--zmp_ov_ao_backend gpu4pyscf` is an opt-in CUDA backend for both ZMP losses:
