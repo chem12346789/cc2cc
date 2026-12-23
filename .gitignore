@@ -58,6 +58,7 @@ PlotNeuralNet/
 
 # Shell and cluster files
 bash*
+/.github/skills/gpu-cluster/
 scripts/cluster.local.sh
 out_mkdir
 
