@@ -14,8 +14,9 @@ source "${SCRIPT_DIR}/__lib__/runtime.sh"
 source "${SCRIPT_DIR}/__lib__/test_job.sh"
 
 case "${MODEL_INDEX:-0}" in
-    (0) export load_model_args="--load atom-53506 --load_epoch 2395 --baseline b3lyp-vv10" ;;
-    (1) export load_model_args="--load atom-3065728 --load_epoch 2395 --baseline b3lyp-vv10" ;;
+    (0) export load_model_args="--load atom-2770481 --load_epoch 2395 --baseline b3lyp-vv10" ;;
+    # (0) export load_model_args="--load atom-53506 --load_epoch 2395 --baseline b3lyp-vv10" ;;
+    # (1) export load_model_args="--load atom-3065728 --load_epoch 2395 --baseline b3lyp-vv10" ;;
     # (0) export load_model_args="--load atom-3011233 --load_epoch 2395 --baseline b3lyp-vv10" ;;
     # (1) export load_model_args="--load atom-3010642 --load_epoch 2395 --baseline b3lyp-vv10" ;;
     # (2) export load_model_args="--load atom-3011040 --load_epoch 2395 --baseline b3lyp-vv10" ;;
