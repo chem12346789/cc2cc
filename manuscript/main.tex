@@ -228,7 +228,7 @@ The two benchmarks cover different sets of reactions, so scores should be compar
 
 % DIET100 sources: diet100_scf_seeds.pdf and silder/diet100_scf_training_set_progression.pdf, p. 4.
 \begin{table}
-  \caption{WTMAD-2 (kcal/mol; lower is better) for DIET100 (this work) and GMTKN55 (Tables S21 and S23 of Ref.~\cite{goerigkLookDensityFunctional2017}). B3LYP-NL uses post-SCF VV10 on the B3LYP density; CubeXC uses self-consistent VV10. CubeXC rows give the training-set size and seed for runs 3444212, 3449770, and 3012888, respectively. Dashes indicate results not reported here.}
+  \caption{WTMAD-2 (kcal/mol; lower is better) for DIET100 (this work) and GMTKN55 (Tables S21 and S23 of Ref.~\cite{goerigkLookDensityFunctional2017}). B3LYP-NL uses post-SCF VV10 on the B3LYP density; CubeXC uses self-consistent VV10. Dashes indicate results not reported here.}
   \label{tab:diet100}
   \begin{ruledtabular}
     \begin{tabular}{lrr}
@@ -247,9 +247,9 @@ The two benchmarks cover different sets of reactions, so scores should be compar
   \end{ruledtabular}
 \end{table}
 
-With 105 training systems, CubeXC yields DIET100 WTMAD-2 values of 5.31~kcal/mol for seed 0 (run 3444212) and 5.29~kcal/mol for seed 1 (run 3449770).
+With 105 training systems, CubeXC yields DIET100 WTMAD-2 values of 5.31~kcal/mol for seed 0 and 5.29~kcal/mol for seed 1.
 % 3012888 | 2395 | 5.03 | 7.96 | DONE | 240/240 | d3bj | dft_post_vv10
-With 109 training systems, seed 1 (run 3012888) yields 5.03~kcal/mol, with all 240 DIET100 systems converged.
+With 109 training systems, seed 1 yields 5.03~kcal/mol, with all 240 DIET100 systems converged.
 
 \subsection{Comparison with other machine learning functionals}
 Machine-learning exchange-correlation functionals differ in their representations, training targets, and physical constraints. Nagai et al.\ developed a differentiable neural functional relating density to energy and introduced a nonlocal density descriptor, while DeePKS provides a self-consistent generalized Kohn--Sham framework trained on multiple molecular properties \cite{nagaiCompletingDensityFunctional2020-05-05,chenDeePKSComprehensiveDataDriven2021-01-12}. DM21 incorporates fractional-electron and fractional-spin systems into training to address delocalization and strong-correlation errors \cite{kirkpatrickPushingFrontiersDensity2021-12-10}.
