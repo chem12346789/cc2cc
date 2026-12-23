@@ -223,24 +223,33 @@ Training used double precision on a single NVIDIA A100 GPU with 80 GB of memory 
 \subsection{DIET100 results}
 We evaluated CubeXC with the VV10 energy and potential included in the self-consistent field (SCF-VV10), rather than adding VV10 after convergence.
 We report the weighted total mean absolute deviation (WTMAD-2) for DIET100 in \Tab{tab:diet100}.
+For context, we include the full GMTKN55 scores of the B3LYP variants and the lowest WTMAD-2 reported by Goerigk et al.\ for each of four functional classes: GGA, meta-GGA, hybrid, and double hybrid \cite{goerigkLookDensityFunctional2017}.
+The two benchmarks cover different sets of reactions, so scores should be compared only within a column.
 
-% Source: silder/diet100_scf_training_set_progression.pdf, p. 2, native SCF-VV10 column (105/s1).
+% DIET100 sources: diet100_scf_seeds.pdf and silder/diet100_scf_training_set_progression.pdf, p. 4.
 \begin{table}
-  \caption{DIET100 WTMAD-2 (kcal/mol; lower is better). CubeXC rows report native SCF-VV10 for runs 3444212 (seed 0) and 3449770 (seed 1).}
+  \caption{WTMAD-2 (kcal/mol; lower is better) for DIET100 (this work) and GMTKN55 (Tables S21 and S23 of Ref.~\cite{goerigkLookDensityFunctional2017}). B3LYP-NL uses post-SCF VV10 on the B3LYP density; CubeXC uses self-consistent VV10. CubeXC rows give the training-set size and seed for runs 3444212, 3449770, and 3012888, respectively. Dashes indicate results not reported here.}
   \label{tab:diet100}
   \begin{ruledtabular}
-    \begin{tabular}{lr}
-      Method           & WTMAD-2 \\
+    \begin{tabular}{lrr}
+      Method                & DIET100 & GMTKN55 \\
       \colrule
-      B3LYP            & 16.00   \\
-      B3LYP-D3(BJ)     & 6.54    \\
-      CubeXC (seed 0) & 5.31    \\
-      CubeXC (seed 1) & 5.29    \\
+      B3LYP                 & 16.00   & 16.38   \\
+      B3LYP-D3(BJ)          & 6.54    & 6.42    \\
+      B3LYP-NL              & 7.48    & 6.39    \\
+      CubeXC (109, seed 1)  & 5.03    & --      \\
+      \colrule
+      revPBE-D3(BJ)         & --      & 8.27    \\
+      SCAN-D3(BJ)           & --      & 7.86    \\
+      $\omega$B97X-V        & --      & 3.98    \\
+      DSD-BLYP-D3(BJ)       & --      & 3.08    \\
     \end{tabular}
   \end{ruledtabular}
 \end{table}
 
-At 105 training molecules, CubeXC yields 5.31~kcal/mol for seed 0 (run 3444212) and 5.29~kcal/mol for seed 1 (run 3449770). Both runs are reported; the quoted 5.29~kcal/mol is the seed-1 score, not a two-seed average.
+With 105 training systems, CubeXC yields DIET100 WTMAD-2 values of 5.31~kcal/mol for seed 0 (run 3444212) and 5.29~kcal/mol for seed 1 (run 3449770).
+% 3012888 | 2395 | 5.03 | 7.96 | DONE | 240/240 | d3bj | dft_post_vv10
+With 109 training systems, seed 1 (run 3012888) yields 5.03~kcal/mol, with all 240 DIET100 systems converged.
 
 \subsection{Comparison with other machine learning functionals}
 Machine-learning exchange-correlation functionals differ in their representations, training targets, and physical constraints. Nagai et al.\ developed a differentiable neural functional relating density to energy and introduced a nonlocal density descriptor, while DeePKS provides a self-consistent generalized Kohn--Sham framework trained on multiple molecular properties \cite{nagaiCompletingDensityFunctional2020-05-05,chenDeePKSComprehensiveDataDriven2021-01-12}. DM21 incorporates fractional-electron and fractional-spin systems into training to address delocalization and strong-correlation errors \cite{kirkpatrickPushingFrontiersDensity2021-12-10}.
