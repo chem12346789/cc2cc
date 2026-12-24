@@ -138,6 +138,26 @@ to `log/train-<PID>.err`, using the launcher PID printed at startup. It logs
 when it acquires the per-GPU lock, before checking GPU activity. The lock file
 can remain after the process exits; its presence does not mean the lock is held.
 
+Rank zero logs `[train-profile]` for up to four evenly spaced training steps
+at epoch 0 and every `eval_step` epochs. Set `DFT2CC_PROFILE_TRAIN=0` to disable.
+Compare matching sample names across runs. Times are in milliseconds: `host_*`
+measures wall time (including waits), and `cuda_*` measures elapsed stream time
+between events, including any idle gaps, not pure kernel time. These overlap;
+do not add them. `fetch` includes data loading and pinning, `transfer` stages
+the input batch, `loss` includes forward and force calculations, and `update`
+includes gradient clipping, optimizer and scheduler steps, and gradient clearing.
+CUDA timings are read at epoch end, not inside the step loop.
+
+For a short single-GPU diagnostic, set `DFT2CC_PROFILE_TRAIN=2` and `EPOCH=0`.
+In addition to the normal samples, PyTorch prints `[backward-profile]` operator
+tables for the largest grid in each group (single atoms and molecules), once
+per group on the first training epoch. Traced steps are excluded from the
+ordinary timings because tracing adds overhead. `[backward-flops]` reports
+shape-based FLOP estimates for `bmm`, `mm`, and `addmm` and their effective
+TFLOP/s using each operator's self CUDA time, not whole-step throughput.
+`[backward-bmm]` groups the call count and self CUDA time by operand shapes.
+No trace files are written.
+
 Set `MODEL=vv10` to train
 [transformer+dense_mix_e3nn_4_vv10.py](cc2cc/utils/model/transformer+dense_mix_e3nn_4_vv10.py)
 with the launcher's existing `dft_post_vv10` input and float64 precision:
@@ -148,6 +168,11 @@ CUDA_VISIBLE_DEVICES=6 SEED=1 EPOCH=2400 SPLIT_CONFIG=mol2_add_ex1.json MODEL='v
 
 Set `MODEL=gate` to train
 [transformer+dense_mix_e3nn_4_gate.py](cc2cc/utils/model/transformer+dense_mix_e3nn_4_gate.py).
+Set `DFT2CC_GATE_PROJECTION=1` to apply the gate model's e3nn tensor products
+to a channel basis and reuse the resulting linear maps across grid points.
+This avoids per-grid batched outer products in backward. The default (`0`)
+keeps the original contractions. Both paths accept the same checkpoints, but
+the different summation order can change floating-point rounding.
 `MODEL` also accepts a full model module name without `.py`; when unset, it
 defaults to `transformer+dense_mix_e3nn_4_correct`.
 
