@@ -55,6 +55,29 @@ UT = unit test
   `rg -iv 'warning|key|Loading|Adjusted' <f> | sed '/^$/d'`.
 - Report validation performed and any remaining limitations.
 
+## File and Checkpoint Cleanup
+
+- Start read-only. "Check only" means report findings without changing files,
+  keep-lists, jobs, or remote hosts. "All servers" sets the inspection scope,
+  not permission to delete every copy.
+- Show the exact hosts, paths, run IDs, sizes, reasons, and proposed actions.
+  Wait for explicit approval of that list before moving or deleting anything,
+  including binary files. Never bypass or auto-confirm a prompt.
+- Protect active, queued, completed, referenced, keep-listed, and uncertain
+  runs by default. Check jobs, filtered logs against the configured final epoch,
+  loss records, and run IDs across hosts, including commented entries and
+  calculator arrays, not just `--load` arguments. Inactive does not mean disposable.
+- Before removing the last working copy, verify a restorable backup outside
+  the cleanup and sync scope. Synced replicas, loss CSVs, and validation
+  results are not independent backups of model weights.
+- Use `trash-put` from `trash-cli` on each approved host. Move checkpoint
+  directories intact, including every `.pth` file and `loss/`. Verify the
+  original paths with `trash-list`, check the weights are intact, and report
+  how to recover them with `trash-restore`. Stop and report any failure.
+- Cleanup never authorizes permanent deletion or emptying trash. Do not use
+  `rm`, `unlink`, or destructive helpers such as `scripts/work/cleanup.sh`.
+  If `trash-cli` is unavailable, stop rather than falling back to deletion.
+
 ## Questions and User Responses
 
 - Whenever you ask the user a question, explicitly notify them that their answer is needed.
