@@ -28,9 +28,9 @@ also records the dataset declared by the job script.
 
 ## GMTKN55 basis protocol
 
-The full test and calculator scripts use `def2-QZVP-GMTKN55`. The DIET100
-scripts retain `def2-QZVP(D)` by default; set
-`basis_args=def2-QZVP-GMTKN55` in the environment to opt in to the new protocol.
+The full model test and calculator scripts default to `def2-QZVP(D)`, matching
+DIET100. To use the GMTKN55 augmentation protocol, set
+`basis_args=def2-QZVP-GMTKN55` for both validation and collection.
 It selects def2-QZVP for most subsets, adds the aug-cc-pVQZ diffuse s and p
 shells on non-hydrogen atoms and the diffuse s shell on hydrogen throughout
 G21EA, AHB21, and IL16, and adds the diffuse s and p shells on oxygen
