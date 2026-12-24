@@ -60,6 +60,7 @@ PlotNeuralNet/
 bash*
 /.github/skills/gpu-cluster/
 scripts/cluster.local.sh
+scripts/wishlist/wishlist.md
 out_mkdir
 
 # Experiment tracking logs

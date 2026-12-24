@@ -1,0 +1,22 @@
+# Training & DIET100 Wish List
+
+> [!WARNING]
+> Do not edit this Markdown file manually; update it with the AI helper.
+
+Append one job per row in FIFO order.
+- A submitted `id` is never replayed; receipts are stored in `log/wishlist/`. IDs must be unique across both tables.
+- Remove or comment out a row (`<!-- ... -->` or `#`) before submission to cancel a pending job.
+- `test` / `mode` (optional, default `scf-vv10`): comma-separated modes from `scf`, `scf-vv10`, `post-scf` (`none` is allowed only in `Train Jobs`).
+- Post-training tests always run `gmtkn55-diet100`; use `Test Jobs` for standalone `gmtkn55-diet100` or full `gmtkn55` runs (`epoch` may be an integer or `latest`).
+
+## Train Jobs
+
+| id | rho | split | seed | epoch | test |
+| --- | --- | --- | --- | --- | --- |
+| example-zmp-seed1 | zmp | mol2_add_ex4.json | 1 | 2400 | scf-vv10 |
+
+## Test Jobs
+
+| id | run | epoch | dataset | mode |
+| --- | --- | --- | --- | --- |
+<!-- | eval-3012888-full | atom-3012888 | 2395 | gmtkn55 | scf-vv10 | -->

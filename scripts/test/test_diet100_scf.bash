@@ -13,14 +13,18 @@ SCRIPT_DIR="scripts"
 source "${SCRIPT_DIR}/__lib__/runtime.sh"
 source "${SCRIPT_DIR}/__lib__/test_job.sh"
 
-case "${MODEL_INDEX:-0}" in
-    (0) export load_model_args="--load atom-486832 --load_epoch 2395" ;;
-    (1) export load_model_args="--load atom-2770481 --load_epoch 2395" ;;
-    (2) export load_model_args="--load atom-2771196 --load_epoch 2395" ;;
-    (3) export load_model_args="--load atom-3444212 --load_epoch 2395" ;;
-    (4) export load_model_args="--load atom-3449770 --load_epoch 2395" ;;
-    (*) echo "Unknown MODEL_INDEX: ${MODEL_INDEX}" >&2; exit 1 ;;
-esac
+if [[ -n "${LOAD_MODEL_ARGS_OVERRIDE:-}" ]]; then
+    export load_model_args="${LOAD_MODEL_ARGS_OVERRIDE}"
+else
+    case "${MODEL_INDEX:-0}" in
+        (0) export load_model_args="--load atom-486832 --load_epoch 2395" ;;
+        (1) export load_model_args="--load atom-2770481 --load_epoch 2395" ;;
+        (2) export load_model_args="--load atom-2771196 --load_epoch 2395" ;;
+        (3) export load_model_args="--load atom-3444212 --load_epoch 2395" ;;
+        (4) export load_model_args="--load atom-3449770 --load_epoch 2395" ;;
+        (*) echo "Unknown MODEL_INDEX: ${MODEL_INDEX}" >&2; exit 1 ;;
+    esac
+fi
 
 export if_continue_args=1
 export IF_GRAD=0

@@ -13,9 +13,13 @@ SCRIPT_DIR="scripts"
 source "${SCRIPT_DIR}/__lib__/runtime.sh"
 source "${SCRIPT_DIR}/__lib__/test_job.sh"
 
-case "${MODEL_INDEX:-0}" in
-    (0) export load_model_args="--load atom-3012888 --load_epoch 2395 --baseline b3lyp-vv10" ;;
-esac
+if [[ -n "${LOAD_MODEL_ARGS_OVERRIDE:-}" ]]; then
+    export load_model_args="${LOAD_MODEL_ARGS_OVERRIDE}"
+else
+    case "${MODEL_INDEX:-0}" in
+        (0) export load_model_args="--load atom-3012888 --load_epoch 2395 --baseline b3lyp-vv10" ;;
+    esac
+fi
 
 export if_continue_args=1
 export IF_GRAD=0

@@ -177,27 +177,53 @@ defaults to `transformer+dense_mix_e3nn_4_correct`.
 
 ### Live training wish list
 
-Create `log/wishlist/tasks.txt` locally and append one job per line, in FIFO
-order. Fields are a unique ID, density, split filename in `configs/`, seed,
-and final epoch. Blank lines and `#` comments are ignored. For example:
+Copy `scripts/wishlist/wishlist.md.example` to `scripts/wishlist/wishlist.md`
+(gitignored) and append one job per Markdown table row, in FIFO order.
+`## Train Jobs` columns are `id`, `rho`, `split` (filename in `configs/`),
+`seed`, `epoch`, and optional `test` (default `scf-vv10`: `none`, or
+comma-separated modes from `scf`, `scf-vv10`, `post-scf`; always runs
+`gmtkn55-diet100`). `## Test Jobs` accepts standalone evaluation rows with
+columns `id`, `run`, `epoch` (integer or `latest`), `dataset`
+(`gmtkn55-diet100` or `gmtkn55`), and optional `mode` (default `scf-vv10`).
+IDs must be unique across both tables. Blank lines, non-table lines, and fenced
+code blocks are ignored. For example:
 
-```text
-ex4-zmp-seed2 zmp mol2_add_ex4.json 2 2400
+```markdown
+## Train Jobs
+
+| id | rho | split | seed | epoch | test |
+| --- | --- | --- | --- | --- | --- |
+| ex4-zmp-seed2 | zmp | mol2_add_ex4.json | 2 | 2400 | scf-vv10 |
+
+## Test Jobs
+
+| id | run | epoch | dataset | mode |
+| --- | --- | --- | --- | --- |
+| eval-3012888-full | atom-3012888 | 2395 | gmtkn55 | scf-vv10 |
 ```
 
-Preview with `bash scripts/train/train_wishlist.bash`. Add `--run` to keep
+Preview with `bash scripts/wishlist/wishlist.bash`. Add `--run` to keep
 the dispatcher running in the foreground, including when the list is empty.
-It rereads the list every 60 seconds and starts at most one fresh direct run
-per poll, leaving the last idle GPU free (priority: 0, 6, 2, 3, 4, 7, 5, 1).
-It uses `transformer+dense_mix_e3nn_4_correct` with ZMP response and OV
+It rereads the list every 60 seconds and starts at most one task per poll
+(pending tests before new training), leaving the last idle GPU free
+(priority: 0, 6, 2, 3, 4, 7, 5, 1).
+Training uses `transformer+dense_mix_e3nn_4_correct` with ZMP response and OV
 losses disabled.
+When a training run completes (`DONE` in `log/train-<PID>.log` with a saved
+checkpoint), each requested DIET100 mode runs via `direct_run_per_gpu.py` on
+an idle GPU, followed by `collect_info.py` logging to
+`log/basis_def2-QZVP(D)/gmtkn-diet100-def2/` (or `gmtkn-def2/` for full
+`gmtkn55` test-only jobs).
 Malformed or duplicate entries pause dispatch until corrected.
 
-Each `log/wishlist/<ID>.run` records the new run ID and GPU before launch.
-Keep these receipts across restarts. Check `log/train-<PID>.log` and
-`log/train-<PID>.err` before retrying a failed job with a new ID.
-To cancel a pending task, comment out its line. Stopping the dispatcher
-(`log/wishlist/dispatcher.pid`) does not stop launched training.
+Each `log/wishlist/<ID>.run` records the new run ID and GPU before launch;
+each `log/wishlist/<ID>.test.<mode>` records the dispatched test run.
+Keep these receipts across restarts. Check `log/train-<PID>.log`,
+`log/train-<PID>.err`, and `log/wishlist/test-<ID>-<mode>.log` before retrying
+a failed job with a new ID.
+To cancel a pending task, remove or comment out its row (`<!-- ... -->` or
+`#`). Stopping the dispatcher (`log/wishlist/dispatcher.pid`) does not stop
+launched training or tests.
 
 ## Typical workflow
 
