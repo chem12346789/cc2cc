@@ -197,7 +197,7 @@ def train_model(train_list, eval_list, args):
             barrier()
             continue
 
-        train_record = modeldict.train_model()
+        train_record = modeldict.train_model(epoch)
         train_record = _gather_records(train_record, is_distributed)
         barrier()
 
