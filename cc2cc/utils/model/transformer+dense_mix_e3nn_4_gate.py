@@ -1,5 +1,3 @@
-import os
-
 import torch
 
 from cc2cc.utils.helper.runtime.env_var import EDGE_SIZE
@@ -7,22 +5,6 @@ from cc2cc.utils.helper.runtime.env_var import EDGE_SIZE
 from cc2cc.utils.model.model_utils.model_dense import DenseNet
 from cc2cc.utils.model.model_utils.model_transformer import Transformer
 from cc2cc.utils.model.model_utils.model_e3nn_correct import E3nn
-
-
-class _ProjectedE3nn(E3nn):
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        basis = torch.eye(self.input_level, dtype=torch.float64, device="cpu")
-        self.register_buffer("channel_basis", basis[:, None, :], persistent=False)
-
-    def forward(self, f_in):
-        # The tensor product is linear in the input. Project the channel basis
-        # once per cube position instead of expanding weights over every grid.
-        weights = self.radial(self.radii)
-        kernel = self.tp1(self.channel_basis, self.sh, weights)
-        kernel = kernel.transpose(0, 1).flatten(0, 1)
-        hidden = (f_in.flatten(-2) @ kernel) / self.cube_size
-        return self.readout(hidden.unsqueeze(-2))
 
 
 class Model(torch.nn.Module):
@@ -45,12 +27,8 @@ class Model(torch.nn.Module):
             "input_level": self.input_level,
             "lmax": self.lmax,
         }
-        projection = os.environ.get("DFT2CC_GATE_PROJECTION", "0")
-        if projection not in ("0", "1"):
-            raise ValueError("DFT2CC_GATE_PROJECTION must be 0 or 1")
-        conv = _ProjectedE3nn if projection == "1" else E3nn
         for i in range(1, self.input_level + 1):
-            setattr(self, f"conv{i}", conv(**e3nn_args))
+            setattr(self, f"conv{i}", E3nn(**e3nn_args))
 
         self.predictor = Transformer(
             d_model=self.cube_size,

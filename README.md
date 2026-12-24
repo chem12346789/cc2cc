@@ -168,11 +168,10 @@ CUDA_VISIBLE_DEVICES=6 SEED=1 EPOCH=2400 SPLIT_CONFIG=mol2_add_ex1.json MODEL='v
 
 Set `MODEL=gate` to train
 [transformer+dense_mix_e3nn_4_gate.py](cc2cc/utils/model/transformer+dense_mix_e3nn_4_gate.py).
-Set `DFT2CC_GATE_PROJECTION=1` to apply the gate model's e3nn tensor products
-to a channel basis and reuse the resulting linear maps across grid points.
-This avoids per-grid batched outer products in backward. The default (`0`)
-keeps the original contractions. Both paths accept the same checkpoints, but
-the different summation order can change floating-point rounding.
+All e3nn models project their input tensor products onto a channel basis and
+reuse the resulting linear maps across grid points. This avoids per-grid
+batched outer products in backward. Checkpoint keys are unchanged, but the
+different summation order can change floating-point rounding.
 `MODEL` also accepts a full model module name without `.py`; when unset, it
 defaults to `transformer+dense_mix_e3nn_4_correct`.
 

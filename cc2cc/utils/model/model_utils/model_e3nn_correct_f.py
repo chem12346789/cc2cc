@@ -13,9 +13,10 @@ import torch
 from e3nn import o3
 
 from cc2cc.utils.helper.runtime.env_var import CUBE_MIDDLE, EDGE_LEN, EDGE_SIZE
+from cc2cc.utils.model.model_utils.e3nn_projection import _ProjectedE3nn
 
 
-class E3nn(torch.nn.Module):
+class E3nn(_ProjectedE3nn):
     """Scalar readout with learned radial weights and angular invariants.
 
     Radial dependence works even at lmax=0. For lmax>0, TensorSquare
@@ -23,7 +24,7 @@ class E3nn(torch.nn.Module):
     """
 
     def __init__(self, cube_type: str, cube_size: int, input_level: int, lmax: int):
-        super().__init__()
+        super().__init__(input_level)
         self.input_level = input_level
         self.cube_type = cube_type
         self.cube_size = cube_size
@@ -95,8 +96,8 @@ class E3nn(torch.nn.Module):
     def forward(self, f_in: torch.Tensor) -> torch.Tensor:
         """Map [..., EDGE_SIZE**3, input_level] to [..., 1, cube_size]."""
         weights = self.radial(self.radii)
-        f_hidden = self.tp1(f_in, self.sh, weights)
-        f_hidden = f_hidden.mean(dim=-2, keepdim=True)
+        kernel = self.tp1(self.channel_basis, self.sh, weights)
+        f_hidden = self._project(f_in, kernel) / self.sh.shape[0]
         f_quad = self.tensor_square(f_hidden)
         f_lin = self.readout(f_hidden)
         return self.mixer(torch.cat([f_quad, f_lin], dim=-1))
