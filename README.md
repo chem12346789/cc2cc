@@ -175,6 +175,30 @@ different summation order can change floating-point rounding.
 `MODEL` also accepts a full model module name without `.py`; when unset, it
 defaults to `transformer+dense_mix_e3nn_4_correct`.
 
+### Live training wish list
+
+Create `log/wishlist/tasks.txt` locally and append one job per line, in FIFO
+order. Fields are a unique ID, density, split filename in `configs/`, seed,
+and final epoch. Blank lines and `#` comments are ignored. For example:
+
+```text
+ex4-zmp-seed2 zmp mol2_add_ex4.json 2 2400
+```
+
+Preview with `bash scripts/train/train_wishlist.bash`. Add `--run` to keep
+the dispatcher running in the foreground, including when the list is empty.
+It rereads the list every 60 seconds and starts at most one fresh direct run
+per poll, leaving the last idle GPU free (priority: 0, 6, 2, 3, 4, 7, 5, 1).
+It uses `transformer+dense_mix_e3nn_4_correct` with ZMP response and OV
+losses disabled.
+Malformed or duplicate entries pause dispatch until corrected.
+
+Each `log/wishlist/<ID>.run` records the new run ID and GPU before launch.
+Keep these receipts across restarts. Check `log/train-<PID>.log` and
+`log/train-<PID>.err` before retrying a failed job with a new ID.
+To cancel a pending task, comment out its line. Stopping the dispatcher
+(`log/wishlist/dispatcher.pid`) does not stop launched training.
+
 ## Typical workflow
 
 1. Generate or load grid data with the Python entry points in the repo root.
