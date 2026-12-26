@@ -1,0 +1,29 @@
+{
+  "train": [
+    "BH76-hcnts",
+    "PX13-hf_2_ts",
+    "PX13-h2o_2_ts",
+    "INV24-H2O_TS",
+    "BH76-fch3fts",
+    "WCPT18-ts1",
+    "WATER27-H2O2",
+    "PX13-hf_2",
+    "S22-01",
+    "PNICO23-1",
+    "PNICO23-16",
+    "HAL59-NH3_FCl",
+    "WATER27-H3Op",
+    "PA26-nh3p",
+    "PA26-h2sp",
+    "WATER27-OHm",
+    "G21EA-EA_22",
+    "AHB21-18A",
+    "ALK8-li_h",
+    "ALKBDE10-lif",
+    "ALKBDE10-kf",
+    "ALK8-li_na_h2",
+    "ALK8-li_me",
+    "ALKBDE10-mgs"
+  ],
+  "eval": []
+}

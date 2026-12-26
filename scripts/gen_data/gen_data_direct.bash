@@ -11,7 +11,8 @@ fi
 
 # Generation settings
 # export GEN_CONFIG="gen_mol2.json"
-export GEN_CONFIG="gen_mol2_error.json"
+# export GEN_CONFIG="gen_mol2_error.json"
+export GEN_CONFIG="${GEN_CONFIG:-gen_mol2_4types.json}"
 # export GEN_CONFIG="gen_s66_51_59_60.json"
 export CONVERGENCE=0
 
