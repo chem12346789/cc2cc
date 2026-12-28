@@ -228,6 +228,26 @@ To cancel a pending task, remove or comment out its row (`<!-- ... -->` or
 `#`). Stopping the dispatcher (`log/wishlist/dispatcher.pid`) does not stop
 launched training or tests.
 
+#### Localhost multi-host orchestrator (`wishlist.py`)
+
+To dispatch across `dgx1`, `dgx2`, `h200`, `hkqai` (Slurm), and
+`data_generation` (CPU) from an Ubuntu localhost over passwordless OpenSSH,
+copy `scripts/wishlist/wishlist.hosts.json.example` to
+`scripts/wishlist/wishlist.hosts.json` and `scripts/wishlist/wishlist.md.example`
+to `scripts/wishlist/wishlist.md` (both gitignored), then preview with
+`python3 scripts/wishlist/wishlist.py` or run with `--run`.
+`hosts` accepts comma-separated names (`dgx1,dgx2` selects the first eligible
+host; `dgx1` pins). Direct-GPU hosts enforce per-host `fair_share_gpus`
+(default `4` on `dgx1`/`dgx2`, `3` on `h200`; taking another GPU past
+`fair_share_gpus` leaves 1 idle GPU free) and hard cap `max_gpus` (`6`).
+Pre-launch runs `git pull --ff-only` (skipping the host on dirty/diverged
+trees and retrying next poll); completed remote tests targeted-rsync their
+checkpoint, validation CSVs, and logs to `central_host` (`dgx1`) and register
+in its matching `scripts/calculator/calculator*.bash`.
+Use `python3 scripts/wishlist/wishlist.py --migrate-from dgx1` to import
+existing `log/wishlist/` receipts and `wishlist.md` rows before stopping
+`dgx1`'s local `wishlist.bash` daemon.
+
 ## Typical workflow
 
 1. Generate or load grid data with the Python entry points in the repo root.

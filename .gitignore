@@ -61,6 +61,7 @@ bash*
 /.github/skills/gpu-cluster/
 scripts/cluster.local.sh
 scripts/wishlist/wishlist.md
+scripts/wishlist/wishlist.hosts.json
 out_mkdir
 
 # Experiment tracking logs
