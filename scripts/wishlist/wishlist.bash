@@ -53,21 +53,35 @@ post_train_test_epoch() {
     latest_checkpoint_epoch "$run_name"
 }
 
-calculator_note() {
-    local id=$1 run_name=$2 receipt="" candidate r_run r_gpu r_id r_rho r_split r_seed r_epoch
+run_receipt_path() {
+    local id=$1 run_name=$2 candidate r_run
     if [[ -f $queue/$id.run ]]; then
-        receipt="$queue/$id.run"
-    else
-        for candidate in "$queue"/*.run; do
-            [[ -f $candidate ]] || continue
-            read -r r_run _ <"$candidate" || continue
-            if [[ $r_run == "$run_name" ]]; then
-                receipt="$candidate"
-                break
-            fi
-        done
+        printf '%s' "$queue/$id.run"
+        return 0
     fi
-    if [[ -n $receipt ]] && read -r r_run r_gpu r_id r_rho r_split r_seed r_epoch <"$receipt" &&
+    for candidate in "$queue"/*.run; do
+        [[ -f $candidate ]] || continue
+        read -r r_run _ <"$candidate" || continue
+        if [[ $r_run == "$run_name" ]]; then
+            printf '%s' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+run_train_rho() {
+    local id=$1 run_name=$2 receipt r_run r_gpu r_id r_rho r_split r_seed r_epoch
+    receipt=$(run_receipt_path "$id" "$run_name") || return 1
+    read -r r_run r_gpu r_id r_rho r_split r_seed r_epoch <"$receipt" || return 1
+    [[ -n $r_rho ]] || return 1
+    printf '%s' "$r_rho"
+}
+
+calculator_note() {
+    local id=$1 run_name=$2 receipt="" r_run r_gpu r_id r_rho r_split r_seed r_epoch
+    if receipt=$(run_receipt_path "$id" "$run_name") &&
+       read -r r_run r_gpu r_id r_rho r_split r_seed r_epoch <"$receipt" &&
        [[ -n $r_rho && -n $r_split && -n $r_seed ]]; then
         printf '%s %s seed %s' "$r_rho" "${r_split%.json}" "$r_seed"
         return 0
@@ -292,23 +306,38 @@ read_tasks() {
 }
 
 idle_gpus() {
-    local devices busy reserved gpu uuid used util lock
-    local -A idle=()
+    local devices apps app_uuid app_pid busy="" reserved gpu uuid used util lock locked pid
+    local -A idle=() my_pid_set=() my_app_uuids=() my_gpus=()
     devices=$(nvidia-smi --query-gpu=index,uuid,memory.used,utilization.gpu --format=csv,noheader,nounits)
-    busy=$(nvidia-smi --query-compute-apps=gpu_uuid --format=csv,noheader,nounits)
+    apps=$(nvidia-smi --query-compute-apps=gpu_uuid,pid --format=csv,noheader,nounits)
+    while read -r pid; do
+        [[ $pid =~ ^[0-9]+$ ]] && my_pid_set[$pid]=1
+    done < <(ps -u "$UID" -o pid=)
+    while IFS=', ' read -r app_uuid app_pid; do
+        [[ -n $app_uuid ]] || continue
+        busy+="$app_uuid "
+        if [[ $app_pid =~ ^[0-9]+$ && ${my_pid_set[$app_pid]} ]]; then
+            my_app_uuids[$app_uuid]=1
+        fi
+    done <<<"$apps"
     # An evaluation dispatcher can briefly have no CUDA workers between tasks.
     reserved=$(ps -u "$UID" -o args= | awk '/[d]irect_run_per_gpu.py/ {
         for (i=1; i<NF; i++) if ($i=="--gpus") print "," $(i+1) ","
     }')
     while IFS=', ' read -r gpu uuid used util; do
-        # Allow driver/persistence overhead without an active compute PID.
-        [[ $util =~ ^[0-9]+$ && $util -le 5 && $used =~ ^[0-9]+$ && $used -lt 512 ]] || continue
-        [[ $busy != *"$uuid"* && $reserved != *",$gpu,"* && $reserved != *",$uuid,"* ]] || continue
+        locked=0
         for lock in "log/gpu-$gpu.lock" "log/gpu-$uuid.lock"; do
             if [[ -e $lock ]] && ! flock -n "$lock" true; then
-                continue 2
+                locked=1
+                break
             fi
         done
+        if [[ ${my_app_uuids[$uuid]} || $reserved == *",$gpu,"* || $reserved == *",$uuid,"* || $locked == 1 ]]; then
+            my_gpus[$gpu]=1
+        fi
+        # Allow driver/persistence overhead without an active compute PID.
+        [[ $util =~ ^[0-9]+$ && $util -le 5 && $used =~ ^[0-9]+$ && $used -lt 512 ]] || continue
+        [[ $busy != *"$uuid"* && $reserved != *",$gpu,"* && $reserved != *",$uuid,"* && $locked == 0 ]] || continue
         idle[$gpu]=1
     done <<<"$devices"
     available=()
@@ -317,6 +346,9 @@ idle_gpus() {
             available+=("$gpu")
         fi
     done
+    my_gpu_count=${#my_gpus[@]}
+    # Allow taking the last idle GPU when total user GPUs stay at or below 4.
+    min_idle=$((my_gpu_count < 4 ? 1 : 2))
 }
 
 submit() (
@@ -454,15 +486,26 @@ while true; do
     if read_tasks; then
         if [[ $# == 0 ]]; then
             idle_gpus
-            echo "Idle GPUs (last kept free): ${available[*]}"
-            for task in "${pending_train[@]}"; do echo "Pending train: $task"; done
-            for task in "${pending_test[@]}"; do echo "Pending test: $task"; done
-            for task in "${waiting_test[@]}"; do echo "Waiting for train completion: $task"; done
+            echo "Idle GPUs (my GPUs=${my_gpu_count}; min_idle=${min_idle}): ${available[*]}"
+            for task in "${pending_train[@]}"; do
+                read -r p_id p_rho p_split p_seed p_epoch <<<"$task"
+                echo "Pending train: $p_id train=$p_rho split=$p_split seed=$p_seed epoch=$p_epoch"
+            done
+            for task in "${pending_test[@]}"; do
+                read -r p_id p_run p_epoch p_dataset p_mode <<<"$task"
+                p_rho=$(run_train_rho "$p_id" "$p_run" || printf 'unknown')
+                echo "Pending test: $p_id $p_run@$p_epoch train=$p_rho test=$p_dataset/$p_mode"
+            done
+            for task in "${waiting_test[@]}"; do
+                read -r p_id p_run p_dataset p_modes <<<"$task"
+                p_rho=$(run_train_rho "$p_id" "$p_run" || printf 'unknown')
+                echo "Waiting for train completion: $p_id $p_run train=$p_rho test=$p_dataset/$p_modes"
+            done
             exit 0
         fi
         if ((${#pending_test[@]} || ${#pending_train[@]})); then
             idle_gpus
-            if ((${#available[@]} >= 2)); then
+            if ((${#available[@]} >= min_idle)); then
                 if ((${#pending_test[@]})); then
                     submit_test "${available[0]}" "${pending_test[0]}"
                 else

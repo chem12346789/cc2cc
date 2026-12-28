@@ -205,7 +205,8 @@ code blocks are ignored. For example:
 Preview with `bash scripts/wishlist/wishlist.bash`. Add `--run` to keep
 the dispatcher running in the foreground, including when the list is empty.
 It rereads the list every 60 seconds and starts at most one task per poll
-(pending tests before new training), leaving the last idle GPU free
+(pending tests before new training), leaving the last idle GPU free only when
+taking another would exceed 4 GPUs for the current user
 (priority: 0, 6, 2, 3, 4, 7, 5, 1).
 Training uses `transformer+dense_mix_e3nn_4_correct` with ZMP response and OV
 losses disabled.

@@ -142,7 +142,9 @@ Never let the correction block replace or delay the actual answer.
   (tense, agreement, article, countability, preposition, word order).
 - Give one fresh example sentence per mistake. Never reuse the user's sentence.
 - Skip: code, identifiers, file paths, quoted error messages, proper nouns,
-  and informal-but-correct chat ("ok thanks", "lgtm").
+  phrases copied or adapted from the assistant's messages, stylistic nitpicks
+  on already-grammatical phrasing, and informal-but-correct chat ("ok thanks",
+  "lgtm").
 - If the message is fully correct, omit the section entirely. Do not praise it,
   do not say "your English is good".
 
