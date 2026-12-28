@@ -210,10 +210,12 @@ It rereads the list every 60 seconds and starts at most one task per poll
 Training uses `transformer+dense_mix_e3nn_4_correct` with ZMP response and OV
 losses disabled.
 When a training run completes (`DONE` in `log/train-<PID>.log` with a saved
-checkpoint), each requested DIET100 mode runs via `direct_run_per_gpu.py` on
+checkpoint), each requested DIET100 mode runs at epoch `2395` when saved
+(falling back to the latest checkpoint) via `direct_run_per_gpu.py` on
 an idle GPU, followed by `collect_info.py` logging to
 `log/basis_def2-QZVP(D)/gmtkn-diet100-def2/` (or `gmtkn-def2/` for full
-`gmtkn55` test-only jobs).
+`gmtkn55` test-only jobs). Successful tests are automatically appended to the
+matching `scripts/calculator/calculator*.bash` script.
 Malformed or duplicate entries pause dispatch until corrected.
 
 Each `log/wishlist/<ID>.run` records the new run ID and GPU before launch;

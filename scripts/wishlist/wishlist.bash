@@ -43,6 +43,80 @@ latest_checkpoint_epoch() {
     printf '%s' "$best"
 }
 
+# Prefer epoch 2395 over 2400 to avoid the cosine warm-restart lr spike at 2400.
+post_train_test_epoch() {
+    local run_name=$1
+    if [[ -f checkpoints/checkpoint_${run_name}/2395.pth ]]; then
+        printf '2395'
+        return 0
+    fi
+    latest_checkpoint_epoch "$run_name"
+}
+
+calculator_note() {
+    local id=$1 run_name=$2 receipt="" candidate r_run r_gpu r_id r_rho r_split r_seed r_epoch
+    if [[ -f $queue/$id.run ]]; then
+        receipt="$queue/$id.run"
+    else
+        for candidate in "$queue"/*.run; do
+            [[ -f $candidate ]] || continue
+            read -r r_run _ <"$candidate" || continue
+            if [[ $r_run == "$run_name" ]]; then
+                receipt="$candidate"
+                break
+            fi
+        done
+    fi
+    if [[ -n $receipt ]] && read -r r_run r_gpu r_id r_rho r_split r_seed r_epoch <"$receipt" &&
+       [[ -n $r_rho && -n $r_split && -n $r_seed ]]; then
+        printf '%s %s seed %s' "$r_rho" "${r_split%.json}" "$r_seed"
+        return 0
+    fi
+    printf '%s' "$id"
+}
+
+register_calculator_entry() {
+    local script=$1 model_load=$2 load_epoch=$3 energy_column=$4 note=$5
+    local prefix="${model_load}:${load_epoch}:${energy_column}:"
+    local entry="${prefix}${note}"
+    local tmp="${script}.tmp.$$"
+    [[ -f $script ]] || return 1
+    if awk -v p="$prefix" '
+        /^export model_load_epoch_pairs=\(/ { in_arr = 1; next }
+        in_arr && /^\)/ { in_arr = 0; next }
+        in_arr {
+            line = $0
+            sub(/^[[:space:]]+/, "", line)
+            if (line ~ /^#/) next
+            sub(/^"/, "", line)
+            if (index(line, p) == 1) found = 1
+        }
+        END { exit !found }
+    ' "$script"; then
+        return 0
+    fi
+    if ! awk -v entry="    \"${entry}\"" '
+        /^export model_load_epoch_pairs=\(/ { in_arr = 1; print; next }
+        in_arr && /^\)/ {
+            print entry
+            inserted = 1
+            in_arr = 0
+            print
+            next
+        }
+        { print }
+        END { if (!inserted) exit 1 }
+    ' "$script" >"$tmp"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+    if ! chmod --reference="$script" "$tmp" || ! mv -- "$tmp" "$script"; then
+        rm -f -- "$tmp"
+        return 1
+    fi
+    printf 'Registered in %s: %s\n' "$script" "$entry"
+}
+
 read_tasks() {
     local row inner raw_cell cell id rho split seed epoch test_spec
     local table_kind="" run dataset mode_spec
@@ -206,7 +280,7 @@ read_tasks() {
         train_pid="${run_name#atom-}"
         train_log="log/train-${train_pid}.log"
         if [[ -f $train_log ]] && tail -n 5 "$train_log" | grep -qx 'DONE' &&
-           load_epoch=$(latest_checkpoint_epoch "$run_name"); then
+           load_epoch=$(post_train_test_epoch "$run_name"); then
             for mode in "${remaining[@]}"; do
                 pending_test+=("$id $run_name $load_epoch gmtkn55-diet100 $mode")
             done
@@ -227,8 +301,8 @@ idle_gpus() {
         for (i=1; i<NF; i++) if ($i=="--gpus") print "," $(i+1) ","
     }')
     while IFS=', ' read -r gpu uuid used util; do
-        # Allow driver overhead but not a graphics context without a compute PID.
-        [[ $util == 0 && $used =~ ^[0-9]+$ && $used -lt 16 ]] || continue
+        # Allow driver/persistence overhead without an active compute PID.
+        [[ $util =~ ^[0-9]+$ && $util -le 5 && $used =~ ^[0-9]+$ && $used -lt 512 ]] || continue
         [[ $busy != *"$uuid"* && $reserved != *",$gpu,"* && $reserved != *",$uuid,"* ]] || continue
         for lock in "log/gpu-$gpu.lock" "log/gpu-$uuid.lock"; do
             if [[ -e $lock ]] && ! flock -n "$lock" true; then
@@ -271,23 +345,27 @@ submit() (
 submit_test() {
     local gpu=$1 task=$2 id run_name load_epoch dataset mode
     local diet_script test_script collect_dataset load_args model_load energy_column
+    local diet_calc_script calculator_script note
     local basis_args="def2-QZVP(D)"
     read -r id run_name load_epoch dataset mode <<<"$task"
     case "$mode" in
         scf)
             diet_script=test/test_diet100_scf.bash
+            diet_calc_script="scripts/calculator/calculator_diet100_scf.bash"
             load_args="--load ${run_name} --load_epoch ${load_epoch}"
             model_load="${run_name}"
             energy_column="scf_d3bj_ene"
             ;;
         scf-vv10)
             diet_script=test/test_diet100_scf_vv10.bash
+            diet_calc_script="scripts/calculator/calculator_diet100_scf_vv10.bash"
             load_args="--load ${run_name} --load_epoch ${load_epoch} --baseline b3lyp-vv10"
             model_load="${run_name}-vv10"
             energy_column="scf_d3bj_ene"
             ;;
         post-scf)
             diet_script=test/test_diet100_post_scf.bash
+            diet_calc_script="scripts/calculator/calculator_diet100_post_scf.bash"
             load_args="--load ${run_name} --load_epoch ${load_epoch} --test_mode post-b3lyp"
             model_load="${run_name}-post-b3lyp"
             energy_column="scf_d3bj_ene"
@@ -300,10 +378,12 @@ submit_test() {
     case "$dataset" in
         gmtkn55-diet100)
             test_script="$diet_script"
+            calculator_script="$diet_calc_script"
             collect_dataset="gmtkn-diet100-def2"
             ;;
         gmtkn55)
             test_script="test/test.bash"
+            calculator_script="scripts/calculator/calculator.bash"
             collect_dataset="gmtkn-def2"
             ;;
         *)
@@ -357,6 +437,10 @@ submit_test() {
             rm -f validate/*"${basis_args}_${model_load}_gmtkn-def2_molecule_"*.csv
             printf 'Collect log: %s (rc=%s)\n' "$collect_log" "$collect_rc"
             grep -E 'summary|^Converged tests: ' "$collect_log" || true
+            if ((test_rc == 0 && collect_rc == 0)); then
+                note=$(calculator_note "$id" "$run_name")
+                register_calculator_entry "$calculator_script" "$model_load" "$load_epoch" "$energy_column" "$note" || true
+            fi
         else
             printf 'No CSVs found in %s; skipping collect_info.py\n' "$src_dir"
         fi
