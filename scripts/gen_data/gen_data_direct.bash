@@ -35,7 +35,7 @@ export LD_LIBRARY_PATH=~/anaconda3/envs/pyscf/lib:$LD_LIBRARY_PATH
 export PYSCF_TMPDIR=~/raid/tmp
 
 # Resource limits
-export NUMBER_OF_THREADS=32
+export NUMBER_OF_THREADS="${NUMBER_OF_THREADS:-32}"
 export PYSCF_MAX_MEMORY=240000
 export OMP_NUM_THREADS=${NUMBER_OF_THREADS}
 export MKL_NUM_THREADS=${NUMBER_OF_THREADS}

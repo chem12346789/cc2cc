@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 
+SCRIPT_DIR="${SCRIPT_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
 if [[ -f "${SCRIPT_DIR}/cluster.local.sh" ]]; then

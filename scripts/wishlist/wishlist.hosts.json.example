@@ -30,12 +30,13 @@
     "h200": {
       "ssh_target": "h200",
       "repo_dir": "~/workspace/cc2cc_test5",
-      "scheduler": "direct",
-      "gpu_priority": [0, 1, 2, 3, 4, 5, 6, 7],
+      "scheduler": "k8s",
       "fair_share_gpus": 3,
       "max_gpus": 6,
-      "idle_max_util": 5,
-      "idle_max_mem_mib": 512,
+      "cpus_per_task": 8,
+      "k8s_mem": "128Gi",
+      "k8s_ttl": "7d",
+      "k8s_mounts": ["conda-envs", "home-workspace", "legacy-data"],
       "auto_git_pull": true
     },
     "hkqai": {
@@ -51,7 +52,8 @@
       "ssh_target": "data_generation",
       "repo_dir": "~/workspace/cc2cc_test5",
       "scheduler": "cpu",
-      "max_jobs": 1,
+      "max_jobs": 4,
+      "cpus_per_task": 32,
       "auto_git_pull": true
     }
   }

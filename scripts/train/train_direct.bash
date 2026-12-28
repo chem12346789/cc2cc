@@ -180,7 +180,7 @@ train_run() {
 		exec 9>"${LOG_DIR}/gpu-${CUDA_VISIBLE_DEVICES}.lock"
 		flock 9
 
-		"${PYTHON_PATH}" -u - <<'PY'
+		"${PYTHON_BIN}" -u - <<'PY'
 import os
 import subprocess
 import time

@@ -22,7 +22,7 @@ VALID_DATASETS = {"gmtkn55-diet100", "gmtkn55"}
 VALID_TEST_MODES = {"scf", "scf-vv10", "post-scf"}
 VALID_GEN_MODES = {"cpu", "gpu"}
 VALID_SYNC_KINDS = {"full", "checkpoint", "validate", "data"}
-VALID_SCHEDULERS = {"direct", "slurm", "cpu"}
+VALID_SCHEDULERS = {"direct", "slurm", "cpu", "k8s"}
 FORBIDDEN_ENV_KEYS = {
     "RHO_INPUT",
     "SPLIT_CONFIG",
@@ -79,6 +79,9 @@ class HostConfig:
     cpus_per_task: int = 8
     max_jobs: int = 1
     auto_git_pull: bool = True
+    k8s_mem: str = "128Gi"
+    k8s_ttl: str = "7d"
+    k8s_mounts: List[str] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
@@ -213,6 +216,46 @@ def test_load_spec(run_name: str, epoch: str, mode: str) -> Tuple[str, str, str,
     return diet_script, load_args, model_load, energy_col
 
 
+GMTKN55_SUBSETS: Tuple[str, ...] = (
+    "PCONF21", "S66", "HEAVY28", "MCONF", "BSR36", "RG18", "HAL59", "Amino20x4",
+    "BH76", "RSE43", "S22", "ISOL24", "UPU23", "PNICO23", "ADIM6", "BUT14DIOL",
+    "SIE4x4", "ACONF", "IDISP", "FH51", "DARC", "CDIE20", "TAUT15", "MB16_43",
+    "ISO34", "BHPERI", "PArel", "DC13", "YBDE18", "ICONF", "BH76RC", "SCONF",
+    "G21EA", "NBPRC", "PX13", "W4_11", "BHROT27", "WATER27", "AL2X6", "INV24",
+    "HEAVYSB11", "G2RC", "CARBHB12", "RC21", "ALK8", "AHB21", "WCPT18", "BHDIV10",
+    "IL16", "G21IP", "ALKBDE10", "PA26", "CHB6", "C60ISO", "DIPCS10",
+)
+
+DIET100_INDEX_TO_SUBSET: Dict[int, str] = {
+    0: "W4_11", 1: "G21EA", 2: "G21IP", 3: "SIE4x4", 4: "ALKBDE10", 5: "YBDE18",
+    6: "RC21", 7: "G2RC", 9: "FH51", 10: "DC13", 11: "MB16_43", 12: "RSE43",
+    13: "BSR36", 14: "CDIE20", 15: "ISO34", 16: "ISOL24", 17: "PArel", 18: "BH76",
+    19: "BHPERI", 20: "INV24", 21: "BHROT27", 22: "RG18", 23: "ADIM6", 24: "S66",
+    25: "HEAVY28", 26: "WATER27", 27: "CARBHB12", 28: "PNICO23", 29: "HAL59",
+    30: "AHB21", 31: "CHB6", 32: "IL16", 33: "ICONF", 34: "ACONF",
+    35: "Amino20x4", 36: "PCONF21", 37: "MCONF", 38: "SCONF", 39: "UPU23",
+    40: "BUT14DIOL",
+}
+
+
+def slurm_time_array_json(dataset: str, repo_root: Optional[Path] = None) -> str:
+    """Remap task_times_diet100.json (gmtkn55 order) to the target profile indices."""
+    root = repo_root or Path(__file__).resolve().parents[2]
+    raw_times = json.loads((root / "scripts" / "__config__" / "task_times_diet100.json").read_text(encoding="utf-8"))["time_array"]
+    by_name = {name: float(raw_times[i]) for i, name in enumerate(GMTKN55_SUBSETS) if i < len(raw_times)}
+    if dataset == "gmtkn55-diet100":
+        max_idx = max(DIET100_INDEX_TO_SUBSET)
+        arr = [0.0] * (max_idx + 1)
+        for idx, name in DIET100_INDEX_TO_SUBSET.items():
+            val = by_name.get(name, 0.0)
+            arr[idx] = val if val > 0.0 else 60.0
+    elif dataset == "gmtkn55":
+        arr = [0.0 if name == "BH76RC" else (by_name.get(name, 0.0) if by_name.get(name, 0.0) > 0.0 else 60.0) for name in GMTKN55_SUBSETS]
+    else:
+        raise ValueError(f"Unsupported dataset for Slurm timing array: {dataset}")
+    return json.dumps({"time_array": arr}, indent=2) + "\n"
+
+
 def load_hosts_config(path: Path) -> Config:
     raw = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or not isinstance(raw.get("hosts"), dict) or not raw["hosts"]:
@@ -238,6 +281,9 @@ def load_hosts_config(path: Path) -> Config:
             cpus_per_task=int(cfg.get("cpus_per_task", 8)),
             max_jobs=int(cfg.get("max_jobs", 1)),
             auto_git_pull=bool(cfg.get("auto_git_pull", True)),
+            k8s_mem=str(cfg.get("k8s_mem", "128Gi")),
+            k8s_ttl=str(cfg.get("k8s_ttl", "7d")),
+            k8s_mounts=[str(m) for m in cfg.get("k8s_mounts", [])],
         )
         if hc.fair_share_gpus < 0 or hc.max_gpus < 1 or hc.max_jobs < 1:
             raise ValueError(f"Invalid numeric limits for host '{name}'")
@@ -517,7 +563,11 @@ def probe_host(runner: HostRunner, host: HostConfig) -> HostStatus:
         return _parse_direct_probe(host, res.stdout)
 
     if host.scheduler == "slurm":
-        probe_script = 'squeue -u "$USER" -h -o "%i %t %j"'
+        probe_script = (
+            'sq=$(squeue -u "$USER" -h -o "%i %t %j" | awk \'NF { c++ } END { print c + 0 }\')\n'
+            'wl=$(ps -u "$USER" -o args= | awk \'/[s]ubmit_direct_array_per_gpu\\.py|log\\/wishlist\\/\\.run-/ { c++ } END { print c + 0 }\')\n'
+            'echo "$sq $wl"\n'
+        )
         try:
             res = runner.run(host, probe_script, timeout=20)
         except Exception as exc:
@@ -525,17 +575,73 @@ def probe_host(runner: HostRunner, host: HostConfig) -> HostStatus:
         if res.returncode != 0:
             err = (res.stderr or res.stdout).strip().splitlines()
             return HostStatus(host.name, host.scheduler, reachable=False, error=err[-1] if err else f"rc={res.returncode}")
-        active = len([ln for ln in res.stdout.splitlines() if ln.strip()])
+        parts = res.stdout.strip().splitlines()[-1].split() if res.stdout.strip() else ["0", "0"]
+        try:
+            sq = int(parts[0])
+            wl = int(parts[1]) if len(parts) > 1 else 0
+        except ValueError:
+            sq, wl = 0, 0
         return HostStatus(
             host.name,
             host.scheduler,
             reachable=True,
-            active_jobs=active,
+            active_jobs=max(sq, wl),
             max_jobs=host.max_jobs,
-            eligible=active < host.max_jobs,
+            eligible=(wl == 0 and sq < host.max_jobs),
         )
 
-    probe_script = 'ps -u "$USER" -o args= | grep -E "direct_run_per_gpu\\.py.*gen_data|gen_data\\.py" | grep -v grep | wc -l'
+    if host.scheduler == "k8s":
+        try:
+            res = runner.run(host, "gpu status --json", timeout=20)
+        except Exception as exc:
+            return HostStatus(host.name, host.scheduler, reachable=False, error=str(exc))
+        if res.returncode != 0:
+            err = (res.stderr or res.stdout).strip().splitlines()
+            return HostStatus(host.name, host.scheduler, reachable=False, error=err[-1] if err else f"rc={res.returncode}")
+        try:
+            data = json.loads(res.stdout)
+        except json.JSONDecodeError as exc:
+            return HostStatus(host.name, host.scheduler, reachable=False, error=f"invalid gpu status JSON: {exc}")
+        bare_metal = data.get("host_gpu_check", {}).get("bare_metal_gpu_indices") or []
+        gpu_free = int(data.get("kueue", {}).get("gpu_free", 0))
+        ns = str(data.get("namespace", ""))
+        my_gpus = sum(
+            int(u.get("admitted_gpus", 0)) + int(u.get("queued_gpus", 0))
+            for u in data.get("cluster_occupancy", {}).get("by_user", [])
+            if u.get("user") == ns
+        )
+        if bare_metal:
+            return HostStatus(
+                host.name,
+                host.scheduler,
+                reachable=True,
+                error=f"bare-metal GPUs occupied: {bare_metal}",
+                my_gpu_count=my_gpus,
+                available_gpus=list(range(gpu_free)),
+                min_idle=None,
+                active_jobs=my_gpus,
+                max_jobs=host.max_gpus,
+                eligible=False,
+            )
+        eligible, min_idle = compute_direct_eligibility(my_gpus, gpu_free, host.fair_share_gpus, host.max_gpus)
+        return HostStatus(
+            host.name,
+            host.scheduler,
+            reachable=True,
+            my_gpu_count=my_gpus,
+            available_gpus=list(range(gpu_free)),
+            min_idle=min_idle,
+            active_jobs=my_gpus,
+            max_jobs=host.max_gpus,
+            eligible=eligible,
+        )
+
+    probe_script = (
+        'ps -u "$USER" -o args= | awk \''
+        '/[d]irect_run_per_gpu\\.py.*gen_data/ { l++ } '
+        '/[g]en_data\\.py/ { w++ } '
+        'END { print (w + 0 > l + 0 ? w + 0 : l + 0) }\''
+    )
     try:
         res = runner.run(host, probe_script, timeout=20)
     except Exception as exc:
@@ -543,12 +649,11 @@ def probe_host(runner: HostRunner, host: HostConfig) -> HostStatus:
     if res.returncode != 0:
         err = (res.stderr or res.stdout).strip().splitlines()
         return HostStatus(host.name, host.scheduler, reachable=False, error=err[-1] if err else f"rc={res.returncode}")
-    # Count active launcher or standalone gen_data sessions (at least 1 if any match).
+    # Count active gen_data workers (or launchers when spawning).
     try:
-        matched = int(res.stdout.strip().splitlines()[-1])
+        active = int(res.stdout.strip().splitlines()[-1])
     except Exception:
-        matched = 0
-    active = 1 if matched > 0 else 0
+        active = 0
     return HostStatus(
         host.name,
         host.scheduler,
@@ -894,6 +999,112 @@ def submit_train(
         log_msg(f"{job.id} train={job.rho} split={job.split} -> {host.name} slurm={slurm_id}")
         return True
 
+    if host.scheduler == "k8s":
+        run_id = str(int(time.time()))
+        run_name = f"atom-{run_id}"
+        k8s_name = re.sub(r"[^a-z0-9-]+", "-", f"wl-{job.id}-{run_id[-4:]}".lower()).strip("-")[:52]
+        wrapper = f"log/wishlist/.k8s-train-{job.id}-{run_id}.sh"
+        mount_flag = f"--mount {shlex.quote(','.join(host.k8s_mounts))} " if host.k8s_mounts else ""
+        env = job.env_overrides
+        train_args = [
+            "--distributed", "0",
+            "--model", job.model,
+            "--save_dir", run_name,
+            "--seed", str(job.seed),
+            "--epoch", str(job.epoch),
+            "--eval_step", "5",
+            "--max_norm", env.get("MAX_NORM", "1"),
+            "--rho_input", job.rho,
+            "--output_target", "tol_delta_grids",
+            "--precision", "float64",
+            "--lr", env.get("LEARNING_RATE", "3e-4"),
+            "--weight_decay", env.get("WEIGHT_DECAY", "1e-12"),
+            "--optimizer", "AdamW",
+            "--scheduler", "cosine_warm",
+            "--cosine_eta_min", env.get("COSINE_ETA_MIN_EFFECTIVE", "1e-8"),
+            "--cosine_T", "160",
+            "--cosine_T_mult", "2",
+            "--dataset", "gmtkn-def2",
+            "--basis", "def2-QZVPPD",
+            "--split_config", job.split,
+            "--mol0_weighting", env.get("MOL0_WEIGHTING", "4"),
+            "--append_mol0", env.get("APPEND_MOL0", "9"),
+            "--mol0_neutral_only", env.get("MOL0_NEUTRAL_ONLY", "0"),
+            "--relative_weight_epsilon", env.get("RELATIVE_WEIGHT_EPSILON", "1e-10"),
+            "--normal_type", "L1Loss",
+            "--loss_multiplier_ene", "1",
+            "--if_relative_weight_ene", "1",
+            "--loss_multiplier_grad", "1",
+            "--if_relative_weight_grad", "0",
+            "--if_grad", env.get("IF_GRAD", "1"),
+            "--loss_multiplier_atomic", "1",
+            "--if_relative_weight_atomic", "1",
+            "--if_atomic", env.get("IF_ATOMIC", "1"),
+            "--loss_multiplier_abs", "0.01",
+            "--if_relative_weight_abs", "0",
+            "--if_abs", env.get("IF_ABS", "1"),
+            "--if_zmp_response", env.get("IF_ZMP_RESPONSE", "0"),
+            "--loss_multiplier_zmp_response", env.get("LOSS_MULTIPLIER_ZMP_RESPONSE", "1"),
+            "--if_zmp_ov", env.get("IF_ZMP_OV", "0"),
+            "--loss_multiplier_zmp_ov", env.get("LOSS_MULTIPLIER_ZMP_OV", "1"),
+            "--zmp_ov_block_size", env.get("ZMP_OV_BLOCK_SIZE", "256"),
+            "--zmp_ov_ao_backend", env.get("ZMP_OV_AO_BACKEND", "pyscf"),
+        ]
+        train_cmd = " ".join(shlex.quote(a) for a in train_args)
+        script = (
+            "mkdir -p log/wishlist\n"
+            f"printf '#!/usr/bin/env bash\\nHOST_HOME=%q\\n' \"$HOME\" > {shlex.quote(wrapper)}\n"
+            f"cat <<'__WL_K8S_EOF__' >> {shlex.quote(wrapper)}\n"
+            "set -eo pipefail\n"
+            '_k8s_home="$HOME"\n'
+            'export HOME="$HOST_HOME"\n'
+            'SCRIPT_DIR="scripts"\n'
+            'source "${SCRIPT_DIR}/__lib__/runtime.sh"\n'
+            'export HOME="$_k8s_home"\n'
+            'export CUDA_VISIBLE_DEVICES=0 GPU_NUMA_NODE_MAP=""\n'
+            "export TMPDIR=/workspace/tmp PYSCF_TMPDIR=/workspace/tmp/cc2cc-pyscf\n"
+            'export LD_LIBRARY_PATH="${PYTHON_BIN%/*}/../lib:${PYTHON_BIN%/*}/../lib/python3.11/site-packages/cutensor/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n'
+            "mkdir -p /workspace/tmp/cc2cc-pyscf log\n"
+            "export NUMBER_OF_GPU=1 THREADS_PER_GPU=4 NUMBER_OF_THREADS=4\n"
+            "export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 NUMEXPR_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4\n"
+            "export TORCHINDUCTOR_COMPILE_THREADS=4 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True\n"
+            f"{env_line}"
+            f'OMP_WAIT_POLICY=PASSIVE "${{TORCHRUN_PATH}}" --standalone --nnodes=1 --nproc_per_node=1 '
+            f'--master_port=61235 train.py {train_cmd} >{shlex.quote(f"log/train-{run_id}.log")} 2>{shlex.quote(f"log/train-{run_id}.err")}\n'
+            f'echo DONE >> {shlex.quote(f"log/train-{run_id}.log")}\n'
+            "__WL_K8S_EOF__\n"
+            f"chmod +x {shlex.quote(wrapper)}\n"
+            f"gpu run --gpus 1 --cpu {host.cpus_per_task} --mem {shlex.quote(host.k8s_mem)} "
+            f"--ttl {shlex.quote(host.k8s_ttl)} {mount_flag}"
+            f'--cwd "$(pwd)" --name {shlex.quote(k8s_name)} --json -- bash {shlex.quote(wrapper)}\n'
+        )
+        res = runner.run(host, script, timeout=45)
+        if res.returncode != 0:
+            log_msg(f"[{host.name}] k8s train submit failed for {job.id}: {(res.stderr or res.stdout).strip()}")
+            return False
+        write_json_atomic(
+            queue / f"{job.id}.run.json",
+            {
+                "id": job.id,
+                "host": host.name,
+                "scheduler": "k8s",
+                "k8s_job": k8s_name,
+                "run_name": run_name,
+                "gpu": "k8s:0",
+                "rho": job.rho,
+                "split": job.split,
+                "seed": job.seed,
+                "epoch": job.epoch,
+                "model": job.model,
+                "env": job.env_overrides,
+                "test_modes": job.test_modes,
+                "submitted_at": now_iso(),
+            },
+        )
+        env_suffix = f" env={_format_env_overrides(job.env_overrides)}" if job.env_overrides else ""
+        log_msg(f"{job.id} train={job.rho} split={job.split}{env_suffix} -> {host.name} {run_name} k8s={k8s_name}")
+        return True
+
     return False
 
 
@@ -933,7 +1144,8 @@ def submit_test(
             "set -eo pipefail\n"
             "trap '' HUP\n"
             f"{remote_cd(host.repo_dir)}\n"
-            "source scripts/__lib__/runtime.sh\n"
+            'SCRIPT_DIR="scripts"\n'
+            'source "${SCRIPT_DIR}/__lib__/runtime.sh"\n'
             f'exec 9>"log/gpu-{gpu}.lock"\n'
             'flock -n 9 || { echo "GPU lock held" >&2; exit 1; }\n'
             "test_rc=0; collect_rc=0\n"
@@ -995,22 +1207,93 @@ def submit_test(
         return True
 
     if host.scheduler == "slurm":
-        sbatch_cmd = (
-            f'LOAD_MODEL_ARGS_OVERRIDE={shlex.quote(load_args)} '
-            f'sbatch --parsable --export=ALL {shlex.quote("scripts/" + test_script)}'
+        min_free_gb = 35 if dataset == "gmtkn55-diet100" else 20
+        times_file = f"log/wishlist/.times-{jid}-{mode}.json"
+        submit_out = f"log/wishlist/submit-{jid}-{mode}.out"
+        ids_file = f"log/wishlist/slurm-ids-{jid}-{mode}.txt"
+        worker_script = f"log/wishlist/.run-{jid}-{mode}.sh"
+        times_payload = slurm_time_array_json(dataset)
+        worker = (
+            "mkdir -p log/wishlist log/detail\n"
+            f"cat <<'__WL_TIMES_EOF__' > {shlex.quote(times_file)}\n"
+            f"{times_payload}"
+            "__WL_TIMES_EOF__\n"
+            f"cat <<'__WL_SLURM_EOF__' > {shlex.quote(worker_script)}\n"
+            "#!/usr/bin/env bash\n"
+            "set -uo pipefail\n"
+            "trap '' HUP\n"
+            f"{remote_cd(host.repo_dir)}\n"
+            'SCRIPT_DIR="scripts"\n'
+            'source "${SCRIPT_DIR}/__lib__/runtime.sh"\n'
+            "mkdir -p log/wishlist log/detail\n"
+            f"submit_out={shlex.quote(submit_out)}\n"
+            f"ids_file={shlex.quote(ids_file)}\n"
+            f"done_file={shlex.quote(done_file)}\n"
+            f'if ! LOAD_MODEL_ARGS_OVERRIDE={shlex.quote(load_args)} bash scripts/submit_direct_array_per_gpu.bash '
+            f'--script {shlex.quote("scripts/" + test_script)} --time-array {shlex.quote(times_file)} '
+            f'--min-free-memory {min_free_gb} --min-slots 1 '
+            '--no-slot-retry-attempts 0 --no-slot-retry-interval 5m >"$submit_out" 2>&1; then\n'
+            '  cat "$submit_out"\n'
+            '  printf "test_rc=1\\ncollect_rc=1\\n" > "$done_file"\n'
+            '  exit 0\n'
+            'fi\n'
+            'cat "$submit_out"\n'
+            'awk \'/^\\[PID-SUMMARY\\]/ { for (i=2; i<=NF; i++) if ($i ~ /^[0-9]+$/) print $i }\' "$submit_out" > "$ids_file"\n'
+            'if [[ ! -s "$ids_file" ]]; then\n'
+            '  echo "No Slurm job IDs parsed from [PID-SUMMARY]"\n'
+            '  printf "test_rc=1\\ncollect_rc=1\\n" > "$done_file"\n'
+            '  exit 0\n'
+            'fi\n'
+            'while true; do\n'
+            '  if active=$(squeue -u "$USER" -h -o "%A" 2>/dev/null); then\n'
+            '    if [[ -z "$active" ]] || ! grep -Fxf "$ids_file" <<< "$active" >/dev/null 2>&1; then\n'
+            '      break\n'
+            '    fi\n'
+            '  fi\n'
+            '  sleep 30\n'
+            'done\n'
+            'csv_ids=$(paste -sd, "$ids_file")\n'
+            'failed_cnt=$(sacct -j "$csv_ids" -X -o State --noheader 2>/dev/null | awk \'NF { seen++; if ($1 != "COMPLETED") f++ } END { print (seen > 0 ? f + 0 : 1) }\')\n'
+            'if [[ "${failed_cnt:-1}" == "0" ]]; then test_rc=0; else test_rc=1; fi\n'
+            'echo "Slurm jobs completed: failed_cnt=${failed_cnt} test_rc=${test_rc}"\n'
+            f'src_dir={shlex.quote(f"validate/{BASIS_ARGS}_{model_load}/{load_epoch}")}\n'
+            f'collect_log_dir={shlex.quote(collect_log_dir)}\n'
+            f'collect_log={shlex.quote(collect_log)}\n'
+            'collect_rc=1\n'
+            'exec 7>"log/wishlist/collect.lock"\n'
+            'flock 7\n'
+            'shopt -s nullglob; csvs=("$src_dir"/*.csv); shopt -u nullglob\n'
+            'if ((${#csvs[@]})); then\n'
+            '  mkdir -p "$collect_log_dir" validate\n'
+            f'  rm -f validate/*{shlex.quote(f"{BASIS_ARGS}_{model_load}_gmtkn-def2_molecule_")}*.csv\n'
+            '  cp -t validate -- "${csvs[@]}"\n'
+            f'  if "$PYTHON_BIN" collect_info.py --model_load {shlex.quote(model_load)} '
+            f'--epoch {shlex.quote(load_epoch)} --energy_column {shlex.quote(energy_col)} '
+            f'--basis {shlex.quote(BASIS_ARGS)} --verbose 0 --frequency 30m --max_checks 0 '
+            f'--data_set {shlex.quote(collect_dataset)} >"$collect_log" 2>&1; then collect_rc=0; else collect_rc=$?; fi\n'
+            f'  rm -f validate/*{shlex.quote(f"{BASIS_ARGS}_{model_load}_gmtkn-def2_molecule_")}*.csv\n'
+            '  printf "Collect log: %s (rc=%s)\\n" "$collect_log" "$collect_rc"\n'
+            '  grep -E "summary|^Converged tests: " "$collect_log" || true\n'
+            'else\n'
+            '  printf "No CSVs found in %s\\n" "$src_dir"\n'
+            'fi\n'
+            'exec 7>&-\n'
+            'printf "test_rc=%s\\ncollect_rc=%s\\n" "$test_rc" "$collect_rc" > "$done_file"\n'
+            "__WL_SLURM_EOF__\n"
+            f"chmod +x {shlex.quote(worker_script)}\n"
+            f"setsid -f bash {shlex.quote(worker_script)} >> {shlex.quote(log_file)} 2>&1 </dev/null\n"
         )
-        res = runner.run(host, sbatch_cmd, timeout=30)
+        res = runner.run(host, worker, timeout=30)
         if res.returncode != 0:
-            log_msg(f"[{host.name}] sbatch test failed for {jid} ({mode}): {(res.stderr or res.stdout).strip()}")
+            log_msg(f"[{host.name}] submit_direct_array_per_gpu launch failed for {jid} ({mode}): {(res.stderr or res.stdout).strip()}")
             return False
-        slurm_id = res.stdout.strip().splitlines()[-1].split(";")[0]
         write_json_atomic(
             queue / f"{jid}.test.{mode}.json",
             {
                 "id": jid,
                 "host": host.name,
                 "scheduler": "slurm",
-                "slurm_job_id": slurm_id,
+                "managed_by_worker": True,
                 "run_name": run_name,
                 "epoch": load_epoch,
                 "dataset": dataset,
@@ -1023,7 +1306,83 @@ def submit_test(
                 "submitted_at": now_iso(),
             },
         )
-        log_msg(f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} slurm={slurm_id}")
+        log_msg(f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} submit_direct_array_per_gpu")
+        return True
+
+    if host.scheduler == "k8s":
+        k8s_name = re.sub(r"[^a-z0-9-]+", "-", f"wl-t-{jid}-{mode}".lower()).strip("-")[:52]
+        wrapper = f"log/wishlist/.k8s-test-{jid}-{mode}.sh"
+        mount_flag = f"--mount {shlex.quote(','.join(host.k8s_mounts))} " if host.k8s_mounts else ""
+        script = (
+            "mkdir -p log/wishlist\n"
+            f"printf '#!/usr/bin/env bash\\nHOST_HOME=%q\\n' \"$HOME\" > {shlex.quote(wrapper)}\n"
+            f"cat <<'__WL_K8S_TEST_EOF__' >> {shlex.quote(wrapper)}\n"
+            "set -eo pipefail\n"
+            '_k8s_home="$HOME"\n'
+            'export HOME="$HOST_HOME"\n'
+            'SCRIPT_DIR="scripts"\n'
+            'source "${SCRIPT_DIR}/__lib__/runtime.sh"\n'
+            'export HOME="$_k8s_home"\n'
+            'export CUDA_VISIBLE_DEVICES=0 GPU_NUMA_NODE_MAP=""\n'
+            "export TMPDIR=/workspace/tmp PYSCF_TMPDIR=/workspace/tmp/cc2cc-pyscf\n"
+            'export LD_LIBRARY_PATH="${PYTHON_BIN%/*}/../lib:${PYTHON_BIN%/*}/../lib/python3.11/site-packages/cutensor/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n'
+            "mkdir -p /workspace/tmp/cc2cc-pyscf log/wishlist\n"
+            "test_rc=0; collect_rc=0\n"
+            f'if LOAD_MODEL_ARGS_OVERRIDE={shlex.quote(load_args)} "$PYTHON_BIN" -u scripts/direct_run_per_gpu.py '
+            f'--script {shlex.quote(test_script)} --model-indices 0 --gpus 0 --foreground '
+            f'--log-dir {shlex.quote(direct_log_dir)}; then test_rc=0; else test_rc=$?; fi\n'
+            f'src_dir={shlex.quote(f"validate/{BASIS_ARGS}_{model_load}/{load_epoch}")}\n'
+            f'collect_log_dir={shlex.quote(collect_log_dir)}\n'
+            f'collect_log={shlex.quote(collect_log)}\n'
+            'exec 7>"log/wishlist/collect.lock"\n'
+            "flock 7\n"
+            'shopt -s nullglob; csvs=("$src_dir"/*.csv); shopt -u nullglob\n'
+            "if ((${#csvs[@]})); then\n"
+            '  mkdir -p "$collect_log_dir" validate\n'
+            f'  rm -f validate/*{shlex.quote(f"{BASIS_ARGS}_{model_load}_gmtkn-def2_molecule_")}*.csv\n'
+            '  cp -t validate -- "${csvs[@]}"\n'
+            f'  if "$PYTHON_BIN" collect_info.py --model_load {shlex.quote(model_load)} '
+            f'--epoch {shlex.quote(load_epoch)} --energy_column {shlex.quote(energy_col)} '
+            f'--basis {shlex.quote(BASIS_ARGS)} --verbose 0 --frequency 30m --max_checks 0 '
+            f'--data_set {shlex.quote(collect_dataset)} >"$collect_log" 2>&1; then collect_rc=0; else collect_rc=$?; fi\n'
+            f'  rm -f validate/*{shlex.quote(f"{BASIS_ARGS}_{model_load}_gmtkn-def2_molecule_")}*.csv\n'
+            "else\n"
+            '  printf "No CSVs found in %s\\n" "$src_dir"\n'
+            "  collect_rc=1\n"
+            "fi\n"
+            "exec 7>&-\n"
+            f'printf "test_rc=%s\\ncollect_rc=%s\\n" "$test_rc" "$collect_rc" > {shlex.quote(done_file)}\n'
+            "__WL_K8S_TEST_EOF__\n"
+            f"chmod +x {shlex.quote(wrapper)}\n"
+            f"gpu run --gpus 1 --cpu {host.cpus_per_task} --mem {shlex.quote(host.k8s_mem)} "
+            f"--ttl 72h {mount_flag}"
+            f'--cwd "$(pwd)" --name {shlex.quote(k8s_name)} --json -- bash {shlex.quote(wrapper)}\n'
+        )
+        res = runner.run(host, script, timeout=45)
+        if res.returncode != 0:
+            log_msg(f"[{host.name}] k8s test submit failed for {jid} ({mode}): {(res.stderr or res.stdout).strip()}")
+            return False
+        write_json_atomic(
+            queue / f"{jid}.test.{mode}.json",
+            {
+                "id": jid,
+                "host": host.name,
+                "scheduler": "k8s",
+                "k8s_job": k8s_name,
+                "run_name": run_name,
+                "epoch": load_epoch,
+                "dataset": dataset,
+                "mode": mode,
+                "model_load": model_load,
+                "energy_column": energy_col,
+                "collect_dataset": collect_dataset,
+                "collect_log": collect_log,
+                "done_file": done_file,
+                "gpu": "k8s:0",
+                "submitted_at": now_iso(),
+            },
+        )
+        log_msg(f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} k8s={k8s_name}")
         return True
 
     return False
@@ -1032,6 +1391,7 @@ def submit_test(
 def submit_gen(
     runner: HostRunner,
     host: HostConfig,
+    status: HostStatus,
     job: GenJob,
     queue: Path,
 ) -> bool:
@@ -1043,13 +1403,17 @@ def submit_gen(
         return False
     log_dir = f"log/wishlist/direct-gen-{job.id}"
     device_flag = "--cpu" if job.mode == "cpu" else "--gpus 0"
+    free_slots = max(1, status.max_jobs - status.active_jobs)
+    max_parallel = min(job.mp_total, free_slots) if host.scheduler == "cpu" else job.mp_total
     script = (
-        "source scripts/__lib__/runtime.sh 2>/dev/null || true\n"
+        'SCRIPT_DIR="scripts"\n'
+        'source "${SCRIPT_DIR}/__lib__/runtime.sh" 2>/dev/null || true\n'
         'py="${PYTHON_BIN:-python3}"\n'
         f"mkdir -p {shlex.quote(log_dir)}\n"
-        f"GEN_CONFIG={shlex.quote(job.config)} setsid -f \"$py\" -u scripts/direct_run_per_gpu.py "
+        f"GEN_CONFIG={shlex.quote(job.config)} NUMBER_OF_THREADS={host.cpus_per_task} "
+        f"setsid -f \"$py\" -u scripts/direct_run_per_gpu.py "
         f"--script scripts/gen_data/gen_data_direct.bash {device_flag} "
-        f"--array {shlex.quote(f'0-{job.mp_total - 1}%{job.mp_total}')} "
+        f"--array {shlex.quote(f'0-{job.mp_total - 1}%{max_parallel}')} "
         f"--foreground --log-dir {shlex.quote(log_dir)} "
         f"> {shlex.quote(log_dir + '/launcher.out')} 2>&1 </dev/null\n"
     )
@@ -1253,13 +1617,17 @@ def finalize_completed_jobs(runner: HostRunner, cfg: Config, queue: Path) -> Non
         host = cfg.hosts.get(rec["host"])
         if not host:
             continue
-        if rec.get("scheduler") == "slurm":
-            sq = runner.run(host, f"squeue -j {shlex.quote(str(rec['slurm_job_id']))} -h", timeout=15)
-            if sq.returncode != 0 or sq.stdout.strip():
+        if rec.get("scheduler") == "slurm" and not rec.get("managed_by_worker") and rec.get("slurm_job_id"):
+            sq = runner.run(host, 'squeue -u "$USER" -h -o "%A"', timeout=15)
+            if sq.returncode != 0:
+                continue
+            active_ids = {ln.strip().split("_", 1)[0] for ln in sq.stdout.splitlines() if ln.strip()}
+            if str(rec["slurm_job_id"]) in active_ids:
                 continue
             # Run collect_info on the Slurm host once the array completes.
             collect_cmd = (
-                "source scripts/__lib__/runtime.sh\n"
+                'SCRIPT_DIR="scripts"\n'
+                'source "${SCRIPT_DIR}/__lib__/runtime.sh"\n'
                 "mkdir -p log/wishlist\n"
                 'exec 7>"log/wishlist/collect.lock"\n'
                 "flock 7\n"
@@ -1556,6 +1924,15 @@ def run_cycle(cfg: Config, runner: HostRunner, wishlist_path: Path, queue: Path,
                     f"fair_share={hc.fair_share_gpus} min_idle={mi} "
                     f"eligible={st.eligible} idle={st.available_gpus}"
                 )
+            elif st.scheduler == "k8s":
+                hc = cfg.hosts[name]
+                mi = "cap" if st.min_idle is None else str(st.min_idle)
+                extra = f" ({st.error})" if st.error else ""
+                print(
+                    f"Host {name} (k8s): my_gpus={st.my_gpu_count}/{hc.max_gpus} "
+                    f"fair_share={hc.fair_share_gpus} free={len(st.available_gpus)} "
+                    f"min_idle={mi} eligible={st.eligible}{extra}"
+                )
             else:
                 print(
                     f"Host {name} ({st.scheduler}): active={st.active_jobs}/{st.max_jobs} "
@@ -1605,7 +1982,7 @@ def run_cycle(cfg: Config, runner: HostRunner, wishlist_path: Path, queue: Path,
             if hname in dispatched_hosts:
                 continue
             st = statuses[hname]
-            if st.eligible and submit_gen(runner, cfg.hosts[hname], job, queue):
+            if st.eligible and submit_gen(runner, cfg.hosts[hname], st, job, queue):
                 dispatched_hosts.add(hname)
                 break
 
