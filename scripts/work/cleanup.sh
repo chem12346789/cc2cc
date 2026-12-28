@@ -13,7 +13,7 @@ for path in checkpoint_*; do
         checkpoint_atom-378911|checkpoint_atom-518279|checkpoint_atom-82794|\
         checkpoint_atom-2214252|checkpoint_atom-2647768|checkpoint_atom-2751839|\
         checkpoint_atom-35580|checkpoint_atom-4113237|checkpoint_atom-4114139|\
-        checkpoint_atom-7297|checkpoint_dummy) ;;
+        checkpoint_atom-7297|checkpoint_atom-1385452|checkpoint_dummy) ;;
         *) remove+=("$path") ;;
     esac
 done
