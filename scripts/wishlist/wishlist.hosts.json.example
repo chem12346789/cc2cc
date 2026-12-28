@@ -1,0 +1,58 @@
+{
+  "central_host": "dgx1",
+  "poll_seconds": 60,
+  "ssh_connect_timeout": 8,
+  "ssh_control_persist": 600,
+  "post_train_preferred_epoch": 2395,
+  "hosts": {
+    "dgx1": {
+      "ssh_target": "dgx1",
+      "repo_dir": "~/workspace/cc2cc_test5",
+      "scheduler": "direct",
+      "gpu_priority": [0, 6, 2, 3, 4, 7, 5, 1],
+      "fair_share_gpus": 4,
+      "max_gpus": 6,
+      "idle_max_util": 5,
+      "idle_max_mem_mib": 512,
+      "auto_git_pull": true
+    },
+    "dgx2": {
+      "ssh_target": "dgx2",
+      "repo_dir": "~/workspace/cc2cc_test5",
+      "scheduler": "direct",
+      "gpu_priority": [0, 6, 2, 3, 4, 7, 5, 1],
+      "fair_share_gpus": 4,
+      "max_gpus": 6,
+      "idle_max_util": 5,
+      "idle_max_mem_mib": 512,
+      "auto_git_pull": true
+    },
+    "h200": {
+      "ssh_target": "h200",
+      "repo_dir": "~/workspace/cc2cc_test5",
+      "scheduler": "direct",
+      "gpu_priority": [0, 1, 2, 3, 4, 5, 6, 7],
+      "fair_share_gpus": 3,
+      "max_gpus": 6,
+      "idle_max_util": 5,
+      "idle_max_mem_mib": 512,
+      "auto_git_pull": true
+    },
+    "hkqai": {
+      "ssh_target": "hkqai",
+      "repo_dir": "~/workspace/cc2cc_test5",
+      "scheduler": "slurm",
+      "partition": "gpu",
+      "max_jobs": 4,
+      "cpus_per_task": 8,
+      "auto_git_pull": true
+    },
+    "data_generation": {
+      "ssh_target": "data_generation",
+      "repo_dir": "~/workspace/cc2cc_test5",
+      "scheduler": "cpu",
+      "max_jobs": 1,
+      "auto_git_pull": true
+    }
+  }
+}

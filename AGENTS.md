@@ -55,6 +55,29 @@ UT = unit test
   `rg -iv 'warning|key|Loading|Adjusted' <f> | sed '/^$/d'`.
 - Report validation performed and any remaining limitations.
 
+## File and Checkpoint Cleanup
+
+- Start read-only. "Check only" means report findings without changing files,
+  keep-lists, jobs, or remote hosts. "All servers" sets the inspection scope,
+  not permission to delete every copy.
+- Show the exact hosts, paths, run IDs, sizes, reasons, and proposed actions.
+  Wait for explicit approval of that list before moving or deleting anything,
+  including binary files. Never bypass or auto-confirm a prompt.
+- Protect active, queued, completed, referenced, keep-listed, and uncertain
+  runs by default. Check jobs, filtered logs against the configured final epoch,
+  loss records, and run IDs across hosts, including commented entries and
+  calculator arrays, not just `--load` arguments. Inactive does not mean disposable.
+- Before removing the last working copy, verify a restorable backup outside
+  the cleanup and sync scope. Synced replicas, loss CSVs, and validation
+  results are not independent backups of model weights.
+- Use `trash-put` from `trash-cli` on each approved host. Move checkpoint
+  directories intact, including every `.pth` file and `loss/`. Verify the
+  original paths with `trash-list`, check the weights are intact, and report
+  how to recover them with `trash-restore`. Stop and report any failure.
+- Cleanup never authorizes permanent deletion or emptying trash. Do not use
+  `rm`, `unlink`, or destructive helpers such as `scripts/work/cleanup.sh`.
+  If `trash-cli` is unavailable, stop rather than falling back to deletion.
+
 ## Questions and User Responses
 
 - Whenever you ask the user a question, explicitly notify them that their answer is needed.
@@ -104,6 +127,7 @@ UT = unit test
 - Rationale: at most three short sentences.
 - No filler ("let me know if...").
 - No raw tool output in the final response.
+- Do not use thousands-separator commas in numbers (for example, write 3750 instead of 3,750).
 
 ## English grammar coach
 
@@ -118,7 +142,9 @@ Never let the correction block replace or delay the actual answer.
   (tense, agreement, article, countability, preposition, word order).
 - Give one fresh example sentence per mistake. Never reuse the user's sentence.
 - Skip: code, identifiers, file paths, quoted error messages, proper nouns,
-  and informal-but-correct chat ("ok thanks", "lgtm").
+  phrases copied or adapted from the assistant's messages, stylistic nitpicks
+  on already-grammatical phrasing, and informal-but-correct chat ("ok thanks",
+  "lgtm").
 - If the message is fully correct, omit the section entirely. Do not praise it,
   do not say "your English is good".
 

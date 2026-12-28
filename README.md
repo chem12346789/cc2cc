@@ -138,6 +138,26 @@ to `log/train-<PID>.err`, using the launcher PID printed at startup. It logs
 when it acquires the per-GPU lock, before checking GPU activity. The lock file
 can remain after the process exits; its presence does not mean the lock is held.
 
+Rank zero logs `[train-profile]` for up to four evenly spaced training steps
+at epoch 0 and every `eval_step` epochs. Set `DFT2CC_PROFILE_TRAIN=0` to disable.
+Compare matching sample names across runs. Times are in milliseconds: `host_*`
+measures wall time (including waits), and `cuda_*` measures elapsed stream time
+between events, including any idle gaps, not pure kernel time. These overlap;
+do not add them. `fetch` includes data loading and pinning, `transfer` stages
+the input batch, `loss` includes forward and force calculations, and `update`
+includes gradient clipping, optimizer and scheduler steps, and gradient clearing.
+CUDA timings are read at epoch end, not inside the step loop.
+
+For a short single-GPU diagnostic, set `DFT2CC_PROFILE_TRAIN=2` and `EPOCH=0`.
+In addition to the normal samples, PyTorch prints `[backward-profile]` operator
+tables for the largest grid in each group (single atoms and molecules), once
+per group on the first training epoch. Traced steps are excluded from the
+ordinary timings because tracing adds overhead. `[backward-flops]` reports
+shape-based FLOP estimates for `bmm`, `mm`, and `addmm` and their effective
+TFLOP/s using each operator's self CUDA time, not whole-step throughput.
+`[backward-bmm]` groups the call count and self CUDA time by operand shapes.
+No trace files are written.
+
 Set `MODEL=vv10` to train
 [transformer+dense_mix_e3nn_4_vv10.py](cc2cc/utils/model/transformer+dense_mix_e3nn_4_vv10.py)
 with the launcher's existing `dft_post_vv10` input and float64 precision:
@@ -148,8 +168,85 @@ CUDA_VISIBLE_DEVICES=6 SEED=1 EPOCH=2400 SPLIT_CONFIG=mol2_add_ex1.json MODEL='v
 
 Set `MODEL=gate` to train
 [transformer+dense_mix_e3nn_4_gate.py](cc2cc/utils/model/transformer+dense_mix_e3nn_4_gate.py).
+All e3nn models project their input tensor products onto a channel basis and
+reuse the resulting linear maps across grid points. This avoids per-grid
+batched outer products in backward. Checkpoint keys are unchanged, but the
+different summation order can change floating-point rounding.
 `MODEL` also accepts a full model module name without `.py`; when unset, it
 defaults to `transformer+dense_mix_e3nn_4_correct`.
+
+### Live training wish list
+
+Copy `scripts/wishlist/wishlist.md.example` to `scripts/wishlist/wishlist.md`
+(gitignored) and append one job per Markdown table row, in FIFO order.
+`## Train Jobs` columns are `id`, `rho`, `split` (filename in `configs/`),
+`seed`, `epoch`, and optional `test` (default `scf-vv10`: `none`, or
+comma-separated modes from `scf`, `scf-vv10`, `post-scf`; always runs
+`gmtkn55-diet100`). `## Test Jobs` accepts standalone evaluation rows with
+columns `id`, `run`, `epoch` (integer or `latest`), `dataset`
+(`gmtkn55-diet100` or `gmtkn55`), and optional `mode` (default `scf-vv10`).
+IDs must be unique across both tables. Blank lines, non-table lines, and fenced
+code blocks are ignored. For example:
+
+```markdown
+## Train Jobs
+
+| id | rho | split | seed | epoch | test |
+| --- | --- | --- | --- | --- | --- |
+| ex4-zmp-seed2 | zmp | mol2_add_ex4.json | 2 | 2400 | scf-vv10 |
+
+## Test Jobs
+
+| id | run | epoch | dataset | mode |
+| --- | --- | --- | --- | --- |
+| eval-3012888-full | atom-3012888 | 2395 | gmtkn55 | scf-vv10 |
+```
+
+Preview with `bash scripts/wishlist/wishlist.bash`. Add `--run` to keep
+the dispatcher running in the foreground, including when the list is empty.
+It rereads the list every 60 seconds and starts at most one task per poll
+(pending tests before new training), leaving the last idle GPU free only when
+taking another would exceed 4 GPUs for the current user
+(priority: 0, 6, 2, 3, 4, 7, 5, 1).
+Training uses `transformer+dense_mix_e3nn_4_correct` with ZMP response and OV
+losses disabled.
+When a training run completes (`DONE` in `log/train-<PID>.log` with a saved
+checkpoint), each requested DIET100 mode runs at epoch `2395` when saved
+(falling back to the latest checkpoint) via `direct_run_per_gpu.py` on
+an idle GPU, followed by `collect_info.py` logging to
+`log/basis_def2-QZVP(D)/gmtkn-diet100-def2/` (or `gmtkn-def2/` for full
+`gmtkn55` test-only jobs). Successful tests are automatically appended to the
+matching `scripts/calculator/calculator*.bash` script.
+Malformed or duplicate entries pause dispatch until corrected.
+
+Each `log/wishlist/<ID>.run` records the new run ID and GPU before launch;
+each `log/wishlist/<ID>.test.<mode>` records the dispatched test run.
+Keep these receipts across restarts. Check `log/train-<PID>.log`,
+`log/train-<PID>.err`, and `log/wishlist/test-<ID>-<mode>.log` before retrying
+a failed job with a new ID.
+To cancel a pending task, remove or comment out its row (`<!-- ... -->` or
+`#`). Stopping the dispatcher (`log/wishlist/dispatcher.pid`) does not stop
+launched training or tests.
+
+#### Localhost multi-host orchestrator (`wishlist.py`)
+
+To dispatch across `dgx1`, `dgx2`, `h200`, `hkqai` (Slurm), and
+`data_generation` (CPU) from an Ubuntu localhost over passwordless OpenSSH,
+copy `scripts/wishlist/wishlist.hosts.json.example` to
+`scripts/wishlist/wishlist.hosts.json` and `scripts/wishlist/wishlist.md.example`
+to `scripts/wishlist/wishlist.md` (both gitignored), then preview with
+`python3 scripts/wishlist/wishlist.py` or run with `--run`.
+`hosts` accepts comma-separated names (`dgx1,dgx2` selects the first eligible
+host; `dgx1` pins). Direct-GPU hosts enforce per-host `fair_share_gpus`
+(default `4` on `dgx1`/`dgx2`, `3` on `h200`; taking another GPU past
+`fair_share_gpus` leaves 1 idle GPU free) and hard cap `max_gpus` (`6`).
+Pre-launch runs `git pull --ff-only` (skipping the host on dirty/diverged
+trees and retrying next poll); completed remote tests targeted-rsync their
+checkpoint, validation CSVs, and logs to `central_host` (`dgx1`) and register
+in its matching `scripts/calculator/calculator*.bash`.
+Use `python3 scripts/wishlist/wishlist.py --migrate-from dgx1` to import
+existing `log/wishlist/` receipts and `wishlist.md` rows before stopping
+`dgx1`'s local `wishlist.bash` daemon.
 
 ## Typical workflow
 

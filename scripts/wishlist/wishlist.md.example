@@ -1,0 +1,39 @@
+# Multi-Host Training, Evaluation, Generation & Sync Wish List
+
+Copy `scripts/wishlist/wishlist.hosts.json.example` to
+`scripts/wishlist/wishlist.hosts.json` and this file to
+`scripts/wishlist/wishlist.md` (both gitignored).
+
+Rules:
+- A submitted `id` is never replayed; receipts are stored in `log/wishlist/`. IDs must be unique across all four tables.
+- Remove or comment out a row (`<!-- ... -->` or `#`) before submission to cancel a pending job.
+- `hosts`: comma-separated host names from `wishlist.hosts.json` (e.g. `dgx1,dgx2` picks the first eligible host; `dgx1` pins).
+- `test` / `mode` (optional, default `scf-vv10`): comma-separated modes from `scf`, `scf-vv10`, `post-scf` (`none` is allowed only in `Train Jobs`).
+- `model` (optional in `Train Jobs`, default `transformer+dense_mix_e3nn_4_correct`).
+- Post-training tests run `gmtkn55-diet100` on the training host at epoch `2395` when saved (falling back to `latest`), then targeted-rsync checkpoint/results to `central_host` (`dgx1`) and register in its matching `scripts/calculator/calculator*.bash`.
+- `Gen Jobs`: `mp_total` defaults to `3`, `mode` defaults to `cpu`, `sync_to` is an optional comma-separated host list (or `none`) to auto-sync `data/grids_dft/` after exit 0.
+- `Sync Jobs`: `kind` is `full` (`scripts/work/sync.sh`, optional `target` = `--omit` list), `checkpoint`, `validate`, or `data` (`target` = e.g. `atom-12345` or `all`).
+
+## Train Jobs
+
+| id | hosts | rho | split | seed | epoch | test | model |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| example-ex5-post | dgx1,dgx2 | dft_post_vv10 | mol2_add_ex5.json | 1 | 2400 | scf-vv10 | transformer+dense_mix_e3nn_4_correct |
+
+## Test Jobs
+
+| id | hosts | run | epoch | dataset | mode |
+| --- | --- | --- | --- | --- | --- |
+<!-- | eval-3012888-full | dgx1 | atom-3012888 | 2395 | gmtkn55 | scf-vv10 | -->
+
+## Gen Jobs
+
+| id | hosts | config | mp_total | mode | sync_to |
+| --- | --- | --- | --- | --- | --- |
+<!-- | gen-4types-ex | data_generation | gen_mol2_4types.json | 3 | cpu | dgx1 | -->
+
+## Sync Jobs
+
+| id | kind | src | dst | target |
+| --- | --- | --- | --- | --- |
+<!-- | sync-all-ex | full | dgx1 | - | h200 | -->
