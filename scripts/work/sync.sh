@@ -144,7 +144,7 @@ sync_directory() {
     local server
     for server in "$@"; do
         [[ ${server} == "${self_server}" ]] && continue
-        if [[ ${rel_path%%/*} == data && (${self_server} == h200 || ${server} == h200) ]]; then
+        if [[ ${rel_path%%/*} == data && ((${self_server} == h200 && ${server} != data_generation) || (${server} == h200 && ${self_server} != data_generation)) ]]; then
             continue
         fi
         peers+=("${server}")
@@ -180,7 +180,7 @@ if [[ -n $SSH_CONNECTION ]]; then
     "dgxa100svr02" | "dgxa100svr02".*)
         self_server="dgx2"
         ;;
-    "h200" | "h200".*)
+    "h200" | "h200".* | "sz-h200" | "sz-h200".*)
         self_server="h200"
         ;;
     "user-MZ73-LM1-000" | "user-MZ73-LM1-000".*)
