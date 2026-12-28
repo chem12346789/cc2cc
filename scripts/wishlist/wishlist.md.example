@@ -10,15 +10,16 @@ Rules:
 - `hosts`: comma-separated host names from `wishlist.hosts.json` (e.g. `dgx1,dgx2` picks the first eligible host; `dgx1` pins).
 - `test` / `mode` (optional, default `scf-vv10`): comma-separated modes from `scf`, `scf-vv10`, `post-scf` (`none` is allowed only in `Train Jobs`).
 - `model` (optional in `Train Jobs`, default `transformer+dense_mix_e3nn_4_correct`).
+- `env` (optional in `Train Jobs`, default `-`): comma-separated `KEY=VAL` overrides exported before `train_direct.bash` (e.g. `RELATIVE_WEIGHT_EPSILON=1e-3,MOL0_NEUTRAL_ONLY=1`); also appended to the calculator note.
 - Post-training tests run `gmtkn55-diet100` on the training host at epoch `2395` when saved (falling back to `latest`), then targeted-rsync checkpoint/results to `central_host` (`dgx1`) and register in its matching `scripts/calculator/calculator*.bash`.
 - `Gen Jobs`: `mp_total` defaults to `3`, `mode` defaults to `cpu`, `sync_to` is an optional comma-separated host list (or `none`) to auto-sync `data/grids_dft/` after exit 0.
 - `Sync Jobs`: `kind` is `full` (`scripts/work/sync.sh`, optional `target` = `--omit` list), `checkpoint`, `validate`, or `data` (`target` = e.g. `atom-12345` or `all`).
 
 ## Train Jobs
 
-| id | hosts | rho | split | seed | epoch | test | model |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| example-ex5-post | dgx1,dgx2 | dft_post_vv10 | mol2_add_ex5.json | 1 | 2400 | scf-vv10 | transformer+dense_mix_e3nn_4_correct |
+| id | hosts | rho | split | seed | epoch | test | model | env |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| example-ex5-post | dgx1,dgx2 | dft_post_vv10 | mol2_add_ex5.json | 1 | 2400 | scf-vv10 | transformer+dense_mix_e3nn_4_correct | - |
 
 ## Test Jobs
 

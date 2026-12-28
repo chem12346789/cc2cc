@@ -43,10 +43,10 @@ export RHO_INPUT="${RHO_INPUT:-dft_post_vv10}"
 # export RHO_INPUT="zmp"
 # export RHO_INPUT="zmp_vv10"
 
-export MOL0_WEIGHTING=4
-export APPEND_MOL0=9
+export MOL0_WEIGHTING="${MOL0_WEIGHTING:-4}"
+export APPEND_MOL0="${APPEND_MOL0:-9}"
 export MOL0_NEUTRAL_ONLY="${MOL0_NEUTRAL_ONLY:-0}"
-export RELATIVE_WEIGHT_EPSILON=1e-10
+export RELATIVE_WEIGHT_EPSILON="${RELATIVE_WEIGHT_EPSILON:-1e-10}"
 
 export OUTPUT_ARG="--output_target tol_delta_grids"
 # export OUTPUT_ARG="--output_target b3lyp"
@@ -54,9 +54,9 @@ export OUTPUT_ARG="--output_target tol_delta_grids"
 # =========================
 # Loss terms
 # =========================
-export IF_ATOMIC=1
-export IF_GRAD=1
-export IF_ABS=1
+export IF_ATOMIC="${IF_ATOMIC:-1}"
+export IF_GRAD="${IF_GRAD:-1}"
+export IF_ABS="${IF_ABS:-1}"
 export IF_ZMP_RESPONSE="${IF_ZMP_RESPONSE:-0}"
 export LOSS_MULTIPLIER_ZMP_RESPONSE="${LOSS_MULTIPLIER_ZMP_RESPONSE:-1}"
 export IF_ZMP_OV="${IF_ZMP_OV:-0}"
@@ -74,13 +74,13 @@ export LOSS_ARGS="--normal_type L1Loss"
 # =========================
 # Optimizer and scheduler
 # =========================
-export LEARNING_RATE="3e-4"
-export COSINE_ETA_MIN_EFFECTIVE="1e-8"
+export LEARNING_RATE="${LEARNING_RATE:-3e-4}"
+export COSINE_ETA_MIN_EFFECTIVE="${COSINE_ETA_MIN_EFFECTIVE:-1e-8}"
 # export COSINE_ETA_MIN_RATIO="1e-3"
 # export COSINE_ETA_MIN_EFFECTIVE=$(awk -v lr="${LEARNING_RATE}" -v ratio="${COSINE_ETA_MIN_RATIO}" 'BEGIN { printf "%.12g", lr * ratio }')
 
-export WEIGHT_DECAY="1e-12"
-export MAX_NORM=1
+export WEIGHT_DECAY="${WEIGHT_DECAY:-1e-12}"
+export MAX_NORM="${MAX_NORM:-1}"
 # export SCHEDULER="--optimizer AdamW --scheduler constant"
 # export SCHEDULER="--optimizer AdamW --scheduler cosine_warm --cosine_eta_min ${COSINE_ETA_MIN_EFFECTIVE} --cosine_T 1500 --cosine_T_mult 1"
 # export SCHEDULER="--optimizer Muon --muon_lr 2e-2 --scheduler cosine_warm --cosine_eta_min ${COSINE_ETA_MIN_EFFECTIVE} --cosine_T 160 --cosine_T_mult 2"

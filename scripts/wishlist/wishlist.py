@@ -23,9 +23,20 @@ VALID_TEST_MODES = {"scf", "scf-vv10", "post-scf"}
 VALID_GEN_MODES = {"cpu", "gpu"}
 VALID_SYNC_KINDS = {"full", "checkpoint", "validate", "data"}
 VALID_SCHEDULERS = {"direct", "slurm", "cpu"}
+FORBIDDEN_ENV_KEYS = {
+    "RHO_INPUT",
+    "SPLIT_CONFIG",
+    "SEED",
+    "EPOCH",
+    "MODEL",
+    "CUDA_VISIBLE_DEVICES",
+    "CUDA_DEVICE_ORDER",
+    "LOAD_MODEL_ARGS",
+}
 ID_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
 SPLIT_RE = re.compile(r"^[a-zA-Z0-9_.-]+\.json$")
 MODEL_RE = re.compile(r"^[a-zA-Z0-9_+.-]+$")
+ENV_PAIR_RE = re.compile(r"^([A-Z][A-Z0-9_]*)=([a-zA-Z0-9_.+:/-]+)$")
 EPOCH_RE = re.compile(r"^([0-9]+|latest)$")
 POS_INT_RE = re.compile(r"^[1-9][0-9]*$")
 NONNEG_INT_RE = re.compile(r"^[0-9]+$")
@@ -104,6 +115,7 @@ class TrainJob:
     epoch: int
     test_modes: List[str]
     model: str = DEFAULT_MODEL
+    env_overrides: Dict[str, str] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass
@@ -282,6 +294,28 @@ def _validate_modes(spec: str, allow_none: bool, row: str) -> List[str]:
     return parts
 
 
+def _parse_env_overrides(spec: str, row: str) -> Dict[str, str]:
+    val = spec.strip()
+    if not val or val == "-":
+        return {}
+    out: Dict[str, str] = {}
+    for item in _split_csv(val):
+        m = ENV_PAIR_RE.match(item)
+        if not m:
+            raise ValueError(f"Invalid env override '{item}': {row}")
+        key, v = m.group(1), m.group(2)
+        if key in FORBIDDEN_ENV_KEYS:
+            raise ValueError(f"Forbidden env override '{key}': {row}")
+        if key in out:
+            raise ValueError(f"Duplicate env override '{key}': {row}")
+        out[key] = v
+    return out
+
+
+def _format_env_overrides(env: Dict[str, str]) -> str:
+    return ",".join(f"{k}={v}" for k, v in env.items())
+
+
 def parse_wishlist(path: Path, valid_hosts: Set[str]) -> Wishlist:
     train_jobs: List[TrainJob] = []
     test_jobs: List[TestJob] = []
@@ -333,12 +367,13 @@ def parse_wishlist(path: Path, valid_hosts: Set[str]) -> Wishlist:
         seen_ids.add(jid)
 
         if table_kind == "train":
-            if not (6 <= len(cells) <= 8):
-                raise ValueError(f"Invalid Train Jobs row (expected 6-8 cols): {raw_row}")
+            if not (6 <= len(cells) <= 9):
+                raise ValueError(f"Invalid Train Jobs row (expected 6-9 cols): {raw_row}")
             hosts = _validate_hosts_list(cells[1], valid_hosts, raw_row)
             rho, split, seed_s, epoch_s = cells[2], cells[3], cells[4], cells[5]
             test_spec = cells[6] if len(cells) >= 7 else ""
-            model = cells[7] if len(cells) >= 8 and cells[7] else DEFAULT_MODEL
+            model = cells[7] if len(cells) >= 8 and cells[7] and cells[7] != "-" else DEFAULT_MODEL
+            env_overrides = _parse_env_overrides(cells[8], raw_row) if len(cells) >= 9 else {}
             if rho not in VALID_RHOS or not SPLIT_RE.match(split):
                 raise ValueError(f"Invalid rho or split: {raw_row}")
             if not NONNEG_INT_RE.match(seed_s) or not POS_INT_RE.match(epoch_s):
@@ -346,7 +381,9 @@ def parse_wishlist(path: Path, valid_hosts: Set[str]) -> Wishlist:
             if not MODEL_RE.match(model):
                 raise ValueError(f"Invalid model '{model}': {raw_row}")
             test_modes = _validate_modes(test_spec, allow_none=True, row=raw_row)
-            train_jobs.append(TrainJob(jid, hosts, rho, split, int(seed_s), int(epoch_s), test_modes, model))
+            train_jobs.append(
+                TrainJob(jid, hosts, rho, split, int(seed_s), int(epoch_s), test_modes, model, env_overrides)
+            )
         elif table_kind == "test":
             if not (5 <= len(cells) <= 6):
                 raise ValueError(f"Invalid Test Jobs row (expected 5-6 cols): {raw_row}")
@@ -632,6 +669,7 @@ def read_run_receipt(queue: Path, jid: str) -> Optional[Dict[str, Any]]:
                 "split": parts[4] if len(parts) > 4 else "",
                 "seed": parts[5] if len(parts) > 5 else "",
                 "epoch": parts[6] if len(parts) > 6 else "",
+                "env": _parse_env_overrides(parts[7], legacy.name) if len(parts) > 7 and parts[7] != "-" else {},
                 "legacy": True,
             }
     return None
@@ -664,6 +702,9 @@ def calculator_note(queue: Path, jid: str, run_name: str) -> str:
         split_stem = str(rec["split"])
         if split_stem.endswith(".json"):
             split_stem = split_stem[:-5]
+        env = rec.get("env")
+        if isinstance(env, dict) and env:
+            return f"{rec['rho']} {split_stem} seed {rec['seed']} {_format_env_overrides(env)}"
         return f"{rec['rho']} {split_stem} seed {rec['seed']}"
     return jid
 
@@ -757,6 +798,10 @@ def submit_train(
         log_msg(f"[{host.name}] Missing configs/{job.split} for {job.id}; skipping")
         return False
 
+    env_exports = " ".join(f"{k}={shlex.quote(v)}" for k, v in job.env_overrides.items())
+    env_line = f"export {env_exports}\n" if env_exports else ""
+    env_inline = f"{env_exports} " if env_exports else ""
+
     if host.scheduler == "direct":
         gpu = status.available_gpus[0]
         script = (
@@ -764,6 +809,7 @@ def submit_train(
             f'SEED={job.seed} EPOCH={job.epoch} MODEL={shlex.quote(job.model)}\n'
             f'export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES={gpu}\n'
             'export IF_ZMP_RESPONSE=0 IF_ZMP_OV=0 MOL0_NEUTRAL_ONLY=0\n'
+            f'{env_line}'
             'unset LOAD_MODEL_ARGS\n'
             'out=$(bash scripts/train/train_direct.bash)\n'
             'printf "%s\\n" "$out"\n'
@@ -791,11 +837,15 @@ def submit_train(
                 "seed": job.seed,
                 "epoch": job.epoch,
                 "model": job.model,
+                "env": job.env_overrides,
                 "test_modes": job.test_modes,
                 "submitted_at": now_iso(),
             },
         )
-        log_msg(f"{job.id} train={job.rho} split={job.split} -> {host.name} {run_name} GPU={gpu}")
+        env_suffix = f" env={_format_env_overrides(job.env_overrides)}" if job.env_overrides else ""
+        log_msg(
+            f"{job.id} train={job.rho} split={job.split}{env_suffix} -> {host.name} {run_name} GPU={gpu}"
+        )
         return True
 
     if host.scheduler == "slurm":
@@ -803,7 +853,7 @@ def submit_train(
             f"set -eo pipefail; {remote_cd(host.repo_dir)}; "
             f"export RHO_INPUT={shlex.quote(job.rho)} SPLIT_CONFIG={shlex.quote(job.split)} "
             f"SEED={job.seed} EPOCH={job.epoch} MODEL={shlex.quote(job.model)} "
-            "IF_ZMP_RESPONSE=0 IF_ZMP_OV=0 MOL0_NEUTRAL_ONLY=0; unset LOAD_MODEL_ARGS; "
+            f"IF_ZMP_RESPONSE=0 IF_ZMP_OV=0 MOL0_NEUTRAL_ONLY=0 {env_inline}; unset LOAD_MODEL_ARGS; "
             'mkdir -p log; before=$(wc -l <log/save_pid.txt 2>/dev/null || echo 0); '
             'bash scripts/train/train_direct.bash --nolock; '
             'sleep 1; '
@@ -836,6 +886,7 @@ def submit_train(
                 "seed": job.seed,
                 "epoch": job.epoch,
                 "model": job.model,
+                "env": job.env_overrides,
                 "test_modes": job.test_modes,
                 "submitted_at": now_iso(),
             },
@@ -1411,7 +1462,7 @@ def migrate_from_host(cfg: Config, runner: HostRunner, host_name: str, queue: Pa
             if cells[0] == "id":
                 if len(cells) > 1 and cells[1] == "rho":
                     kind = "train"
-                    migrated_md.append("| id | hosts | rho | split | seed | epoch | test | model |")
+                    migrated_md.append("| id | hosts | rho | split | seed | epoch | test | model | env |")
                     continue
                 if len(cells) > 1 and cells[1] == "run":
                     kind = "test"
@@ -1419,8 +1470,9 @@ def migrate_from_host(cfg: Config, runner: HostRunner, host_name: str, queue: Pa
                     continue
             elif kind == "train" and len(cells) >= 5:
                 test_col = cells[5] if len(cells) >= 6 else "scf-vv10"
+                env_col = cells[6] if len(cells) >= 7 and cells[6] else "-"
                 migrated_md.append(
-                    f"| {cells[0]} | {host_name} | {cells[1]} | {cells[2]} | {cells[3]} | {cells[4]} | {test_col} | {DEFAULT_MODEL} |"
+                    f"| {cells[0]} | {host_name} | {cells[1]} | {cells[2]} | {cells[3]} | {cells[4]} | {test_col} | {DEFAULT_MODEL} | {env_col} |"
                 )
                 continue
             elif kind == "test" and len(cells) >= 4:
@@ -1430,7 +1482,7 @@ def migrate_from_host(cfg: Config, runner: HostRunner, host_name: str, queue: Pa
                 )
                 continue
         elif s.startswith("|") and kind in {"train", "test"}:
-            migrated_md.append("| --- | --- | --- | --- | --- | --- | --- | --- |" if kind == "train" else "| --- | --- | --- | --- | --- | --- |")
+            migrated_md.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |" if kind == "train" else "| --- | --- | --- | --- | --- | --- |")
             continue
         migrated_md.append(ln)
 
@@ -1510,9 +1562,11 @@ def run_cycle(cfg: Config, runner: HostRunner, wishlist_path: Path, queue: Path,
                     f"eligible={st.eligible}"
                 )
         for job in pending_train:
+            env_suffix = f" env={_format_env_overrides(job.env_overrides)}" if job.env_overrides else ""
             print(
                 f"Pending train: {job.id} hosts={','.join(job.hosts)} "
-                f"train={job.rho} split={job.split} seed={job.seed} epoch={job.epoch} model={job.model}"
+                f"train={job.rho} split={job.split} seed={job.seed} epoch={job.epoch} "
+                f"model={job.model}{env_suffix}"
             )
         for jid, hosts, run_name, epoch, dataset, mode in pending_test:
             rec = read_run_receipt(queue, jid) or find_run_receipt_by_name(queue, run_name)

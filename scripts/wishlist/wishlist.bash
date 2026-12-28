@@ -71,19 +71,23 @@ run_receipt_path() {
 }
 
 run_train_rho() {
-    local id=$1 run_name=$2 receipt r_run r_gpu r_id r_rho r_split r_seed r_epoch
+    local id=$1 run_name=$2 receipt r_run r_gpu r_id r_rho r_split r_seed r_epoch r_env
     receipt=$(run_receipt_path "$id" "$run_name") || return 1
-    read -r r_run r_gpu r_id r_rho r_split r_seed r_epoch <"$receipt" || return 1
+    read -r r_run r_gpu r_id r_rho r_split r_seed r_epoch r_env <"$receipt" || return 1
     [[ -n $r_rho ]] || return 1
     printf '%s' "$r_rho"
 }
 
 calculator_note() {
-    local id=$1 run_name=$2 receipt="" r_run r_gpu r_id r_rho r_split r_seed r_epoch
+    local id=$1 run_name=$2 receipt="" r_run r_gpu r_id r_rho r_split r_seed r_epoch r_env
     if receipt=$(run_receipt_path "$id" "$run_name") &&
-       read -r r_run r_gpu r_id r_rho r_split r_seed r_epoch <"$receipt" &&
+       read -r r_run r_gpu r_id r_rho r_split r_seed r_epoch r_env <"$receipt" &&
        [[ -n $r_rho && -n $r_split && -n $r_seed ]]; then
-        printf '%s %s seed %s' "$r_rho" "${r_split%.json}" "$r_seed"
+        if [[ -n $r_env && $r_env != "-" ]]; then
+            printf '%s %s seed %s %s' "$r_rho" "${r_split%.json}" "$r_seed" "$r_env"
+        else
+            printf '%s %s seed %s' "$r_rho" "${r_split%.json}" "$r_seed"
+        fi
         return 0
     fi
     printf '%s' "$id"
@@ -132,12 +136,12 @@ register_calculator_entry() {
 }
 
 read_tasks() {
-    local row inner raw_cell cell id rho split seed epoch test_spec
+    local row inner raw_cell cell id rho split seed epoch test_spec env_raw env_spec
     local table_kind="" run dataset mode_spec
     local in_fence=0 run_name run_rest train_pid train_log load_epoch
-    local mode m remaining_csv
-    local -A seen=() seen_modes=()
-    local -a rows cells raw_cells raw_modes remaining
+    local mode m remaining_csv kv_raw kv env_key
+    local -A seen=() seen_modes=() seen_env=()
+    local -a rows cells raw_cells raw_modes remaining raw_envs norm_envs
     pending_train=()
     pending_test=()
     waiting_test=()
@@ -236,8 +240,8 @@ read_tasks() {
             done
             continue
         fi
-        if ((${#cells[@]} != 5 && ${#cells[@]} != 6)); then
-            echo "Invalid wish list entry (expected 5 or 6 columns): $row" >&2
+        if ((${#cells[@]} < 5 || ${#cells[@]} > 7)); then
+            echo "Invalid wish list entry (expected 5 to 7 columns): $row" >&2
             return 1
         fi
         id="${cells[0]}"
@@ -246,8 +250,39 @@ read_tasks() {
         seed="${cells[3]}"
         epoch="${cells[4]}"
         test_spec="scf-vv10"
-        if ((${#cells[@]} == 6)) && [[ -n ${cells[5]} ]]; then
+        if ((${#cells[@]} >= 6)) && [[ -n ${cells[5]} ]]; then
             test_spec="${cells[5]}"
+        fi
+        env_raw=""
+        if ((${#cells[@]} == 7)); then
+            env_raw="${cells[6]}"
+        fi
+        env_spec="-"
+        if [[ -n $env_raw && $env_raw != "-" ]]; then
+            seen_env=()
+            norm_envs=()
+            IFS=',' read -r -a raw_envs <<<"$env_raw"
+            for kv_raw in "${raw_envs[@]}"; do
+                kv=$(trim "$kv_raw")
+                if [[ ! $kv =~ ^([A-Z][A-Z0-9_]*)=([a-zA-Z0-9_.+:/-]+)$ ]]; then
+                    echo "Invalid wish list env override '$kv': $row" >&2
+                    return 1
+                fi
+                env_key="${BASH_REMATCH[1]}"
+                case "$env_key" in
+                    RHO_INPUT|SPLIT_CONFIG|SEED|EPOCH|MODEL|CUDA_VISIBLE_DEVICES|CUDA_DEVICE_ORDER|LOAD_MODEL_ARGS)
+                        echo "Forbidden wish list env override '$env_key': $row" >&2
+                        return 1
+                        ;;
+                esac
+                if [[ ${seen_env[$env_key]} ]]; then
+                    echo "Duplicate wish list env override '$env_key': $row" >&2
+                    return 1
+                fi
+                seen_env[$env_key]=1
+                norm_envs+=("$kv")
+            done
+            env_spec=$(IFS=,; printf '%s' "${norm_envs[*]}")
         fi
         if [[ ! $id =~ ^[a-zA-Z0-9_-]+$ ||
               ! $rho =~ ^(dft|dft_d3bj|dft_d3bj_1|zmp|zmp_vv10|dft_scf_vv10|dft_post_vv10)$ ||
@@ -278,7 +313,7 @@ read_tasks() {
             done
         fi
         if [[ ! -e $queue/$id.run ]]; then
-            pending_train+=("$id $rho $split $seed $epoch")
+            pending_train+=("$id $rho $split $seed $epoch $env_spec")
             continue
         fi
         [[ $test_spec != none ]] || continue
@@ -353,12 +388,19 @@ idle_gpus() {
 
 submit() (
     exec 8>&-
-    local gpu=$1 task=$2 id path
-    read -r id RHO_INPUT SPLIT_CONFIG SEED EPOCH <<<"$task"
+    local gpu=$1 task=$2 id env_spec kv path
+    local -a env_pairs=()
+    read -r id RHO_INPUT SPLIT_CONFIG SEED EPOCH env_spec <<<"$task"
     export RHO_INPUT SPLIT_CONFIG SEED EPOCH
     export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$gpu"
     export MODEL=transformer+dense_mix_e3nn_4_correct
     export IF_ZMP_RESPONSE=0 IF_ZMP_OV=0 MOL0_NEUTRAL_ONLY=0
+    if [[ -n $env_spec && $env_spec != "-" ]]; then
+        IFS=',' read -r -a env_pairs <<<"$env_spec"
+        for kv in "${env_pairs[@]}"; do
+            export "${kv?}"
+        done
+    fi
     unset LOAD_MODEL_ARGS
     # exec preserves this subshell PID as the direct launcher's run ID.
     local pid=$BASHPID
@@ -488,8 +530,12 @@ while true; do
             idle_gpus
             echo "Idle GPUs (my GPUs=${my_gpu_count}; min_idle=${min_idle}): ${available[*]}"
             for task in "${pending_train[@]}"; do
-                read -r p_id p_rho p_split p_seed p_epoch <<<"$task"
-                echo "Pending train: $p_id train=$p_rho split=$p_split seed=$p_seed epoch=$p_epoch"
+                read -r p_id p_rho p_split p_seed p_epoch p_env <<<"$task"
+                if [[ -n $p_env && $p_env != "-" ]]; then
+                    echo "Pending train: $p_id train=$p_rho split=$p_split seed=$p_seed epoch=$p_epoch env=$p_env"
+                else
+                    echo "Pending train: $p_id train=$p_rho split=$p_split seed=$p_seed epoch=$p_epoch"
+                fi
             done
             for task in "${pending_test[@]}"; do
                 read -r p_id p_run p_epoch p_dataset p_mode <<<"$task"
