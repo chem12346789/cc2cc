@@ -125,7 +125,7 @@
     {Source: \texttt{transformer+dense\_mix\_e3nn\_4\_correct.py} (see page 6 for the decoupled gate).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ CubeXC};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {1\ /\ 7};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {1\ /\ 9};
 \end{tikzpicture}
 
 % ==============================================================================
@@ -251,7 +251,7 @@
     {Source: \texttt{cc2cc/utils/model/transformer+dense\_mix\_e3nn\_4\_gate.py} vs.\ \texttt{...\_4\_correct.py} / \texttt{...\_4\_scaled.py} (CPU float64 verified).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ GATING HEAD};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {2\ /\ 7};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {2\ /\ 9};
 \end{tikzpicture}
 
 % ==============================================================================
@@ -307,7 +307,7 @@
   \node[anchor=west,text=ccslate] at (62,27) {CubeXC: seed 1, epoch 2395 $\cdot$ def2-QZVPPD $\cdot$ No dispersion or VV10};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27) {ROTATION TEST};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {3\ /\ 7};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {3\ /\ 9};
 \end{tikzpicture}
 
 % ==============================================================================
@@ -413,7 +413,7 @@
     {Model 82794 at other epochs (post-SCF AI / +VV10): 1115: 8.81 / 16.91 \quad 4940: 8.45 / 13.16 \quad 10005: 8.74 / 12.46.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ PAIRED RESULTS};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {4\ /\ 7};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {4\ /\ 9};
 \end{tikzpicture}
 
 % ==============================================================================
@@ -484,7 +484,7 @@
     {Thus $r\approx 0$ means decoupling, not a correction of zero magnitude. Evaluated on 47 DIET100 sub4+5 noncovalent reactions.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ VV10 INTERPRETATION};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {5\ /\ 7};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {5\ /\ 9};
 \end{tikzpicture}
 
 % ==============================================================================
@@ -649,7 +649,7 @@
     {Native self-consistent SCF-VV10 matches Post-SCF + VV10 within 0.02--0.23 WTMAD-2 (5.29--5.31 vs.\ 5.27--5.31 at 105 molecules).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ DIAGNOSTIC};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {6\ /\ 7};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {6\ /\ 9};
 \end{tikzpicture}
 
 % ==============================================================================
@@ -751,7 +751,312 @@
     {The 121-system Train $r$ uses 91 nonzero atomization-energy pairs. The 30 neutral reference atoms contribute zero to both quantities and are excluded.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {TRAINING SET $\cdot$ COMPARISON};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {7\ /\ 7};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {7\ /\ 9};
+\end{tikzpicture}
+
+% ==============================================================================
+% Page 8: Full GMTKN55 benchmark vs. DFT, DM21, and Skala-1.1
+% ==============================================================================
+\newpage
+\noindent\begin{tikzpicture}[x=1pt,y=1pt]
+  \clip (0,0) rectangle (1195.52,672.48);
+
+  \shade[top color=ccbgtop,bottom color=ccbgbot] (0,0) rectangle (1195.52,672.48);
+
+  \fill[ccringfill,opacity=0.45] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (135);
+
+  % Header accent bar + titles
+  \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
+  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {FULL GMTKN55 BENCHMARK / MODEL 3012888 (EPOCH 2395)};
+  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Full GMTKN55 results vs.\ DFT, DM21, and Skala};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {CubeXC (109 small training systems, SCF-VV10, def2-QZVP(D)) $\cdot$ 1505 / 1505 reactions $\cdot$ 2462 / 2462 SCF converged};
+
+  % Top row: 3 KPI cards
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,468) rectangle (404,538);
+  \node[anchor=west,font=\fontsize{9.2}{11}\selectfont\bfseries,text=ccmuted] at (78,521) {FULL GMTKN55 WTMAD-2};
+  \node[anchor=west,font=\fontsize{25}{27}\selectfont\bfseries,text=ccaccent] at (78,491) {5.10};
+  \node[anchor=west,font=\fontsize{9.8}{11.5}\selectfont\bfseries,text=ccnavy] at (170,498) {kcal/mol (1505 / 1505 complete)};
+  \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (170,481) {$-1.32$ vs.\ B3LYP-D3(BJ) (6.42); DIET100 = 5.03};
+
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (424,468) rectangle (770,538);
+  \node[anchor=west,font=\fontsize{9.2}{11}\selectfont\bfseries,text=ccmuted] at (444,521) {GOERIGK 2017 RANK};
+  \node[anchor=west,font=\fontsize{25}{27}\selectfont\bfseries,text=ccaccent] at (444,491) {\#5 / 48};
+  \node[anchor=west,font=\fontsize{9.8}{11.5}\selectfont\bfseries,text=ccnavy] at (554,498) {among hybrids (\#12 / 83 DFAs)};
+  \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (554,481) {100\% SCF convergence (2462 / 2462)};
+
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (790,468) rectangle (1137.7,538);
+  \node[anchor=west,font=\fontsize{9.2}{11}\selectfont\bfseries,text=ccmuted] at (810,521) {TRAINING DATA SCALE};
+  \node[anchor=west,font=\fontsize{25}{27}\selectfont\bfseries,text=ccnavy] at (810,491) {109};
+  \node[anchor=west,font=\fontsize{9.8}{11.5}\selectfont\bfseries,text=ccnavy] at (884,498) {small systems (atoms + $\le 2$ heavy)};
+  \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (884,481) {$\sim 20\times$ less than DM21, $\sim 3750\times$ less than Skala};
+
+  % Bottom-left card: Category WTMAD-2 table
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (770,452);
+  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (78,430) {GMTKN55 WTMAD-2 by category (kcal/mol)};
+  \node[anchor=east,font=\fontsize{9}{11}\selectfont,text=ccmuted] at (750,430) {lower is better (1505 / 1505 reactions)};
+
+  \node[anchor=north west,inner sep=0pt] at (78,410) {
+    \fontsize{9.7}{18.4}\selectfont
+    \setlength{\tabcolsep}{10.5pt}
+    \begin{tabular}{@{}llr rrrrrr@{}}
+      \toprule
+      \color{ccslate}\bfseries METHOD &
+      \color{ccslate}\bfseries RUNG &
+      \color{ccslate}\bfseries DATA &
+      \color{ccslate}\bfseries s1 &
+      \color{ccslate}\bfseries s2 &
+      \color{ccslate}\bfseries s3 &
+      \color{ccslate}\bfseries s4 &
+      \color{ccslate}\bfseries s5 &
+      \color{ccaccent}\bfseries TOTAL \\
+      \midrule
+      B3LYP                & Hybrid (uncorr.) & --   & 5.18 & 17.32 & 8.46  & 27.52 & 24.80 & 15.87 \\
+      revPBE-D3(BJ)        & GGA              & --   & 5.54 & 10.50 & 15.79 & 6.19  & 7.99  & 8.27  \\
+      SCAN-D3(BJ)          & meta-GGA         & --   & 5.31 & 7.86  & 14.94 & 8.50  & 6.61  & 7.86  \\
+      r$^2$SCAN-D3(BJ)     & meta-GGA         & --   & 4.93 & 8.08  & 13.67 & 6.91  & 5.76  & 7.25  \\
+      B3LYP-D3(BJ)         & Hybrid           & --   & 4.24 & 10.16 & 8.38  & 6.22  & 5.75  & 6.42  \\
+      B3LYP-NL             & Hybrid           & --   & 4.27 & 8.58  & 9.92  & 5.86  & 6.21  & 6.39  \\
+      PW6B95-D3(BJ)        & Hybrid           & --   & 3.28 & 9.06  & 6.70  & 4.22  & 6.69  & 5.50  \\
+      \rowcolor{ccsoft}
+      \color{ccaccent}\bfseries CubeXC (SCF-VV10) & \color{ccaccent}\bfseries ML + Hybrid & \color{ccaccent}\bfseries 109 & \color{ccaccent}\bfseries 3.58 & \color{ccaccent}\bfseries 6.26 & \color{ccaccent}\bfseries 6.82 & \color{ccaccent}\bfseries 4.83 & \color{ccaccent}\bfseries 5.74 & \color{ccaccent}\bfseries 5.10 \\
+      M06-2X-D3(0)         & Hybrid           & --   & 2.73 & 5.84  & 4.99  & 5.20  & 7.48  & 4.94  \\
+      $\omega$B97X-V       & RS Hybrid        & --   & 3.34 & 6.68  & 4.21  & 3.03  & 3.62  & 3.98  \\
+      DM21                 & ML Local Hybrid  & 2.2k & --   & --    & --    & --    & --    & 3.97  \\
+      DSD-BLYP-D3(BJ)      & Double Hybrid    & --   & 1.88 & 4.32  & 3.04  & 3.92  & 3.15  & 3.08  \\
+      Skala-1.1            & ML meta-GGA      & 409k & 1.81 & 2.43  & 3.45  & 3.47  & 3.41  & 2.80  \\
+      \bottomrule
+    \end{tabular}
+  };
+
+  \node[anchor=north west,text width=672pt,font=\fontsize{8.7}{11.5}\selectfont,text=ccslate] at (78,94)
+    {s1: basic/small; s2: iso./large; s3: barriers; s4: intermol.\ NCI; s5: intramol.\ NCI. CubeXC uses \texttt{scf\_ene} (SCF-VV10); do not add D3(BJ) (7.66, double-counted). All 55 subsets (2462 / 2462 molecules) complete.};
+
+  % Bottom-right card: Key findings & ML comparison
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (788,64) rectangle (1137.7,452);
+  \node[anchor=west,font=\fontsize{14}{16}\selectfont\bfseries,text=ccnavy] at (808,430) {Key findings \& ML comparison};
+
+  \fill[ccaccent] (808,348) rectangle (811.2,400);
+  \node[anchor=north west,text width=298pt,font=\fontsize{9.2}{12.4}\selectfont,text=ccnavy] at (819,402)
+    {\textbf{1. Broad transferability (34/55 wins vs.\ B3LYP-D3BJ)}\\[1pt]
+     {\color{ccslate}sub2 drops 10.16 $\to$ 6.26 (beating $\omega$B97X-V 6.68); top MAD drops: DARC (7.71 $\to$ 0.87), ISOL24 (5.69 $\to$ 2.34), RSE43 (1.75 $\to$ 0.85), BH76 (5.12 $\to$ 3.67), WATER27 (6.45 $\to$ 1.82).}};
+
+  \fill[ccaccent] (808,266) rectangle (811.2,306);
+  \node[anchor=north west,text width=298pt,font=\fontsize{9.2}{12.4}\selectfont,text=ccnavy] at (819,308)
+    {\textbf{2. Outperforms Skala-1.1 on 5 subsets}\\[1pt]
+     {\color{ccslate}C60ISO (4.06 vs.\ 8.16), CHB6 (0.53 vs.\ 1.29), MCONF (0.17 vs.\ 0.27), PCONF21 (0.26 vs.\ 0.35), and HEAVY28 (0.30 vs.\ 0.36) using only 109 small systems.}};
+
+  \fill[ccamber] (808,184) rectangle (811.2,224);
+  \node[anchor=north west,text width=298pt,font=\fontsize{9.2}{12.4}\selectfont,text=ccnavy] at (819,226)
+    {\textbf{3. Top bottlenecks (25\% of WTMAD-2)}\\[1pt]
+     {\color{ccslate}BH76 (0.57), Amino20x4 (0.40), and SIE4x4 (0.31; 17.45 MAD from fixed 20\% B3LYP HFX); ionic/PA offsets (PA26 +7.4, IL16 +2.8 kcal/mol).}};
+
+  \fill[ccslate] (808,98) rectangle (811.2,138);
+  \node[anchor=north west,text width=298pt,font=\fontsize{9.2}{12.4}\selectfont,text=ccnavy] at (819,140)
+    {\textbf{4. Gap to DM21 (3.97) \& Skala-1.1 (2.80)}\\[1pt]
+     {\color{ccslate}DM21 adds fractional-charge/spin constraints + local hybrid; Skala adds non-local grid message passing + $\sim$409k CCSD(T)/CBS labels.}};
+
+  % Footer
+  \node[anchor=west,font=\fontsize{8.2}{10.5}\selectfont,text=ccslate] at (61.97,27.0)
+    {Sources: Local \texttt{def2-QZVP(D)} (B3LYP, B3LYP-D3(BJ), CubeXC); Goerigk et al.\ (2017) Table S21 (DFAs); Kirkpatrick et al.\ (2021) (DM21); Luise et al.\ (2025) Table 1 (r$^2$SCAN, Skala-1.1; s1--s5 reconstructed).};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {GMTKN55 $\cdot$ BENCHMARK};
+  \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {8\ /\ 9};
+\end{tikzpicture}
+
+% ==============================================================================
+% Page 9: Full GMTKN55 55-subset breakdown
+% ==============================================================================
+\newpage
+\noindent\begin{tikzpicture}[x=1pt,y=1pt]
+  \clip (0,0) rectangle (1195.52,672.48);
+
+  \shade[top color=ccbgtop,bottom color=ccbgbot] (0,0) rectangle (1195.52,672.48);
+
+  \fill[ccringfill,opacity=0.45] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (135);
+
+  % Header accent bar + titles
+  \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
+  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {FULL GMTKN55 SUBSET BREAKDOWN / ALL 55 SUBSETS (1505 REACTIONS)};
+  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Subset-level MAD \& WTMAD-2 vs.\ B3LYP-D3(BJ) and Skala-1.1};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {CubeXC (SCF-VV10, def2-QZVP(D)) $\cdot$ 34 / 55 wins vs.\ B3LYP-D3(BJ) $\cdot$ 5 / 55 wins vs.\ Skala-1.1 $\cdot$ WTMAD-2 = 5.10 kcal/mol};
+
+  % ==================== COLUMN 1: s1 (18 subsets) ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (405.78,546);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (74,526) {s1: Basic \& small (18)};
+  \node[anchor=east,font=\fontsize{8.8}{10}\selectfont,text=ccmuted] at (389,526) {3.58 vs.\ 4.24 $\cdot$ 9/18};
+
+  \node[anchor=north west,inner sep=0pt] at (74,508) {
+    \fontsize{8.5}{16.6}\selectfont
+    \setlength{\tabcolsep}{12.5pt}
+    \begin{tabular}{@{}lrrrr@{}}
+      \toprule
+      \color{ccslate}\bfseries SUBSET &
+      \color{ccslate}\bfseries B3-BJ &
+      \color{ccaccent}\bfseries CubeXC &
+      \color{ccslate}\bfseries Skala &
+      \color{ccslate}\bfseries WT2 \\
+      \midrule
+      AL2X6     & 2.54  & \color{ccaccent}\bfseries 2.22  & 0.32  & 0.014 \\
+      ALK8      & 2.38  & 4.21                            & 3.07  & 0.020 \\
+      ALKBDE10  & 4.35  & 6.09                            & 3.79  & 0.023 \\
+      BH76RC    & 1.99  & \color{ccaccent}\bfseries 1.39  & 0.60  & 0.073 \\
+      DC13      & 10.43 & \color{ccaccent}\bfseries 5.50  & 2.20  & 0.049 \\
+      DIPCS10   & 4.45  & 8.86                            & 2.07  & 0.005 \\
+      FH51      & 2.55  & \color{ccaccent}\bfseries 1.62  & 0.48  & 0.101 \\
+      G21EA     & 2.63  & 3.23                            & 1.11  & 0.091 \\
+      G21IP     & 3.73  & 3.96                            & 2.00  & 0.021 \\
+      G2RC      & 2.75  & 3.74                            & 0.85  & 0.069 \\
+      HEAVYSB11 & 3.05  & \color{ccaccent}\bfseries 1.33  & 0.89  & 0.010 \\
+      NBPRC     & 1.94  & 2.22                            & 0.86  & 0.036 \\
+      PA26      & 2.94  & 7.37                            & 0.92  & 0.038 \\
+      RC21      & 2.64  & 2.85                            & 2.13  & 0.063 \\
+      SIE4x4    & 18.04 & \color{ccaccent}\bfseries 17.45 & 12.68 & \color{ccamber}\bfseries 0.313 \\
+      TAUT15    & 1.17  & \color{ccaccent}\bfseries 0.69  & 0.32  & 0.129 \\
+      W4-11     & 3.21  & \color{ccaccent}\bfseries 2.48  & 1.50  & 0.043 \\
+      YBDE18    & 4.49  & \color{ccaccent}\bfseries 2.00  & 0.85  & 0.028 \\
+      \bottomrule
+    \end{tabular}
+  };
+  \node[anchor=north west,text width=316pt,font=\fontsize{8.0}{11.4}\selectfont,text=ccslate] at (74,108)
+    {Top gains: DC13 (10.43$\to$5.50), FH51 (2.55$\to$1.62), TAUT15 (1.17$\to$0.69).\\[2pt]
+     Key errors: SIE4x4 (20\% HFX), PA26 (+7.37 MD), G21EA ($-$2.90 MD).};
+
+  % ==================== COLUMN 2 TOP: s2 (9 subsets) ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (423.78,282) rectangle (771.78,546);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (440,526) {s2: Iso.\ \& large (9)};
+  \node[anchor=east,font=\fontsize{8.8}{10}\selectfont,text=ccmuted] at (755,526) {6.26 vs.\ 10.16 $\cdot$ 8/9};
+
+  \node[anchor=north west,inner sep=0pt] at (440,508) {
+    \fontsize{8.5}{16.6}\selectfont
+    \setlength{\tabcolsep}{13.5pt}
+    \begin{tabular}{@{}lrrrr@{}}
+      \toprule
+      \color{ccslate}\bfseries SUBSET &
+      \color{ccslate}\bfseries B3-BJ &
+      \color{ccaccent}\bfseries CubeXC &
+      \color{ccslate}\bfseries Skala &
+      \color{ccslate}\bfseries WT2 \\
+      \midrule
+      BSR36   & 3.39  & \color{ccaccent}\bfseries 3.03  & 0.99 & \color{ccamber}\bfseries 0.254 \\
+      \rowcolor{ccsoft}
+      C60ISO  & 2.38  & 4.06                            & 8.16 & 0.014 \\
+      CDIE20  & 1.00  & \color{ccaccent}\bfseries 0.77  & 0.19 & 0.144 \\
+      DARC    & 7.71  & \color{ccaccent}\bfseries 0.87  & 0.40 & 0.014 \\
+      ISO34   & 1.75  & \color{ccaccent}\bfseries 0.89  & 0.22 & 0.078 \\
+      ISOL24  & 5.69  & \color{ccaccent}\bfseries 2.34  & 1.18 & 0.097 \\
+      MB16-43 & 24.11 & \color{ccaccent}\bfseries 15.43 & 2.57 & 0.053 \\
+      PArel   & 1.16  & \color{ccaccent}\bfseries 1.07  & 0.51 & 0.174 \\
+      RSE43   & 1.75  & \color{ccaccent}\bfseries 0.85  & 0.37 & 0.182 \\
+      \bottomrule
+    \end{tabular}
+  };
+  \node[anchor=north west,text width=316pt,font=\fontsize{8.0}{10.8}\selectfont,text=ccslate] at (440,304)
+    {Best category ($-$38\% vs.\ B3-BJ); beats $\omega$B97X-V (6.68) \& Skala (C60ISO).};
+
+  % ==================== COLUMN 2 BOTTOM: s3 (7 subsets) ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (423.78,64) rectangle (771.78,266);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (440,246) {s3: Barrier heights (7)};
+  \node[anchor=east,font=\fontsize{8.8}{10}\selectfont,text=ccmuted] at (755,246) {6.82 vs.\ 8.38 $\cdot$ 4/7};
+
+  \node[anchor=north west,inner sep=0pt] at (440,228) {
+    \fontsize{8.5}{14.4}\selectfont
+    \setlength{\tabcolsep}{13.5pt}
+    \begin{tabular}{@{}lrrrr@{}}
+      \toprule
+      \color{ccslate}\bfseries SUBSET &
+      \color{ccslate}\bfseries B3-BJ &
+      \color{ccaccent}\bfseries CubeXC &
+      \color{ccslate}\bfseries Skala &
+      \color{ccslate}\bfseries WT2 \\
+      \midrule
+      BH76    & 5.12 & \color{ccaccent}\bfseries 3.67 & 1.75 & \color{ccamber}\bfseries 0.566 \\
+      BHDIV10 & 3.23 & 3.81                           & 0.53 & 0.032 \\
+      BHPERI  & 1.20 & 2.11                           & 1.51 & 0.099 \\
+      BHROT27 & 0.42 & \color{ccaccent}\bfseries 0.35 & 0.29 & 0.057 \\
+      INV24   & 1.02 & 1.70                           & 1.03 & 0.048 \\
+      PX13    & 4.40 & \color{ccaccent}\bfseries 2.46 & 1.06 & 0.036 \\
+      WCPT18  & 2.34 & \color{ccaccent}\bfseries 2.03 & 0.41 & 0.039 \\
+      \bottomrule
+    \end{tabular}
+  };
+  \node[anchor=north west,text width=314pt,font=\fontsize{8.0}{10.8}\selectfont,text=ccslate] at (440,88)
+    {All barrier subsets underestimate heights (20\% HFX); BH76 = 11.1\% of total.};
+
+  % ==================== COLUMN 3 TOP: s4 (12 subsets) ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (789.78,282) rectangle (1137.70,546);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (806,526) {s4: Intermol.\ NCI (12)};
+  \node[anchor=east,font=\fontsize{8.8}{10}\selectfont,text=ccmuted] at (1121,526) {4.83 vs.\ 6.22 $\cdot$ 8/12};
+
+  \node[anchor=north west,inner sep=0pt] at (806,508) {
+    \fontsize{8.3}{14.8}\selectfont
+    \setlength{\tabcolsep}{12.5pt}
+    \begin{tabular}{@{}lrrrr@{}}
+      \toprule
+      \color{ccslate}\bfseries SUBSET &
+      \color{ccslate}\bfseries B3-BJ &
+      \color{ccaccent}\bfseries CubeXC &
+      \color{ccslate}\bfseries Skala &
+      \color{ccslate}\bfseries WT2 \\
+      \midrule
+      ADIM6    & 0.16 & \color{ccaccent}\bfseries 0.09 & 0.08 & 0.006 \\
+      AHB21    & 0.55 & 0.55                           & 0.41 & 0.019 \\
+      CARBHB12 & 0.95 & \color{ccaccent}\bfseries 0.55 & 0.40 & 0.041 \\
+      \rowcolor{ccsoft}
+      CHB6     & 1.44 & \color{ccaccent}\bfseries 0.53 & 1.29 & 0.004 \\
+      HAL59    & 0.61 & \color{ccaccent}\bfseries 0.45 & 0.23 & 0.218 \\
+      \rowcolor{ccsoft}
+      HEAVY28  & 0.36 & \color{ccaccent}\bfseries 0.30 & 0.36 & \color{ccamber}\bfseries 0.259 \\
+      IL16     & 0.88 & 2.80                           & 0.57 & 0.016 \\
+      PNICO23  & 0.52 & 0.65                           & 0.19 & 0.132 \\
+      RG18     & 0.13 & \color{ccaccent}\bfseries 0.11 & 0.10 & 0.126 \\
+      S22      & 0.38 & 0.42                           & 0.14 & 0.047 \\
+      S66      & 0.33 & \color{ccaccent}\bfseries 0.18 & 0.07 & 0.084 \\
+      WATER27  & 6.45 & \color{ccaccent}\bfseries 1.82 & 1.25 & 0.023 \\
+      \bottomrule
+    \end{tabular}
+  };
+
+  % ==================== COLUMN 3 BOTTOM: s5 (9 subsets) ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (789.78,64) rectangle (1137.70,268);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (806,248) {s5: Intramol.\ NCI (9)};
+  \node[anchor=east,font=\fontsize{8.8}{10}\selectfont,text=ccmuted] at (1121,248) {5.74 vs.\ 5.75 $\cdot$ 5/9};
+
+  \node[anchor=north west,inner sep=0pt] at (806,230) {
+    \fontsize{8.3}{13.6}\selectfont
+    \setlength{\tabcolsep}{12.5pt}
+    \begin{tabular}{@{}lrrrr@{}}
+      \toprule
+      \color{ccslate}\bfseries SUBSET &
+      \color{ccslate}\bfseries B3-BJ &
+      \color{ccaccent}\bfseries CubeXC &
+      \color{ccslate}\bfseries Skala &
+      \color{ccslate}\bfseries WT2 \\
+      \midrule
+      ACONF     & 0.05 & 0.09                           & 0.07 & 0.027 \\
+      Amino20x4 & 0.21 & 0.32                           & 0.18 & \color{ccamber}\bfseries 0.398 \\
+      BUT14DIOL & 0.33 & 0.33                           & 0.06 & \color{ccamber}\bfseries 0.286 \\
+      ICONF     & 0.28 & \color{ccaccent}\bfseries 0.25 & 0.18 & 0.049 \\
+      IDISP     & 3.55 & \color{ccaccent}\bfseries 1.95 & 0.60 & 0.031 \\
+      \rowcolor{ccsoft}
+      MCONF     & 0.23 & \color{ccaccent}\bfseries 0.17 & 0.27 & 0.065 \\
+      \rowcolor{ccsoft}
+      PCONF21   & 0.53 & \color{ccaccent}\bfseries 0.26 & 0.35 & 0.110 \\
+      SCONF     & 0.30 & 0.53                           & 0.09 & 0.074 \\
+      UPU23     & 0.60 & \color{ccaccent}\bfseries 0.45 & 0.35 & 0.068 \\
+      \bottomrule
+    \end{tabular}
+  };
+
+  % Footer
+  \node[anchor=west,font=\fontsize{8.2}{10.5}\selectfont,text=ccslate] at (61.97,27.0)
+    {MAD \& WTMAD-2 contrib.\ (WT2, sum = 5.10) in kcal/mol. Blue bold = beats B3LYP-D3(BJ); shaded row = beats Skala-1.1; amber WT2 $\ge$ 0.25. Sources: local \texttt{def2-QZVP(D)}; Luise et al.\ (2025) Table 1.};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {GMTKN55 $\cdot$ SUBSETS};
+  \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {9\ /\ 9};
 \end{tikzpicture}
 
 \end{document}

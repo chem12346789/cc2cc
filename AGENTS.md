@@ -127,6 +127,7 @@ UT = unit test
 - Rationale: at most three short sentences.
 - No filler ("let me know if...").
 - No raw tool output in the final response.
+- Do not use thousands-separator commas in numbers (for example, write 3750 instead of 3,750).
 
 ## English grammar coach
 
