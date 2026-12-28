@@ -1,6 +1,7 @@
 import os
 from collections import deque
 from functools import partial
+from time import perf_counter
 
 import numpy as np
 import torch
@@ -24,6 +25,80 @@ from cc2cc.utils.zmp.zmp_ov_training import ZmpOvCorrection, zmp_ov_gpu_grid
 B3LYP_WEIGHTS = (0.08, 0.19, 0.72, 0.81)
 
 DEBUG = 0
+
+
+class _StepProfile:
+    def __init__(self, step, device):
+        self.step = step
+        self.stream = (
+            torch.cuda.current_stream(device) if device.type == "cuda" else None
+        )
+        self.events = []
+        self.host = {}
+        self.start = perf_counter()
+
+    def mark(self, stage):
+        now = perf_counter()
+        self.host[stage] = (now - self.start) * 1000
+        if self.stream is not None:
+            event = torch.cuda.Event(enable_timing=True)
+            event.record(self.stream)
+            self.events.append(event)
+        self.start = perf_counter()
+
+    def report(self, epoch, name):
+        fields = [f"host_{stage}={ms:.3f}" for stage, ms in self.host.items()]
+        if self.events:
+            # The fetch marker starts the first CUDA interval, after host data loading.
+            if not self.events[-1].query():
+                self.events[-1].synchronize()
+            for index, stage in enumerate(list(self.host)[1:]):
+                start, end = self.events[index : index + 2]
+                fields.append(f"cuda_{stage}={start.elapsed_time(end):.3f}")
+        return (
+            f"[train-profile] epoch={epoch} step={self.step} sample={name} ms "
+            + " ".join(fields)
+        )
+
+
+def _profile_backward(loss, batch, step):
+    activities = [torch.profiler.ProfilerActivity.CPU]
+    if loss.is_cuda:
+        activities.append(torch.profiler.ProfilerActivity.CUDA)
+    with torch.profiler.profile(
+        activities=activities, record_shapes=True, with_flops=True
+    ) as trace:
+        loss.backward()
+    print(
+        f"[backward-profile] step={step} sample={batch['name']} "
+        f"atoms={sum(batch['atomic_stoichiometry'])} grids={batch['input'].shape[0]}",
+        flush=True,
+    )
+    averages = trace.key_averages()
+    if loss.is_cuda:
+        if not any(row.self_device_time_total for row in averages):
+            print("Warning: CUDA profiler returned no device timings.", flush=True)
+        else:
+            for row in trace.key_averages(group_by_input_shape=True):
+                if row.key == "aten::bmm":
+                    print(
+                        f"[backward-bmm] shapes={row.input_shapes[:2]} "
+                        f"calls={row.count} cuda_ms={row.self_device_time_total / 1000:.3f}",
+                        flush=True,
+                    )
+            for row in averages:
+                if row.key not in ("aten::bmm", "aten::mm", "aten::addmm"):
+                    continue
+                us = row.self_device_time_total
+                if us > 0 and row.flops:
+                    print(
+                        f"[backward-flops] op={row.key} calls={row.count} "
+                        f"flops={row.flops} cuda_ms={us / 1000:.3f} "
+                        f"tflops={row.flops / (us * 1e6):.4f}",
+                        flush=True,
+                    )
+            print(averages.table(sort_by="self_device_time_total", row_limit=10), flush=True)
+    print(averages.table(sort_by="self_cpu_time_total", row_limit=5), flush=True)
 
 
 class ModelClass:
@@ -523,22 +598,60 @@ class ModelClass:
             print("end of loss\n")
         return tot_loss, data_record, event
 
-    def train_model(self):
+    def train_model(self, epoch=None):
         self.model.train()
         self.optimizer.zero_grad(set_to_none=True)
         data_record_l = DataRecordList(len(self.database_train))
         pending_records = deque()
 
+        profiles = []
+        steps = len(self.database_train.data_gpu)
+        sample_steps = set()
+        backward_samples = set()
+        if self.verbose and epoch is not None:
+            setting = os.environ.get("DFT2CC_PROFILE_TRAIN", "1")
+            if setting not in ("0", "1", "2"):
+                raise ValueError("DFT2CC_PROFILE_TRAIN must be 0, 1 or 2")
+            if setting != "0" and epoch % self.args.eval_step == 0:
+                sample_steps = {steps * i // 8 for i in (1, 3, 5, 7)}
+            if setting == "2" and epoch == self.start_step:
+                # Select by system size without advancing the shuffled sampler.
+                largest = {}
+                for name, data in self.database_train.dataset.data.items():
+                    atomic = sum(data["atomic_stoichiometry"]) == 1
+                    candidate = (data["input"].shape[0], name)
+                    if atomic not in largest or candidate > largest[atomic]:
+                        largest[atomic] = candidate
+                backward_samples = {name for _, name in largest.values()}
+
         batches = iter(self.database_train.data_gpu)
-        for _ in range(len(self.database_train.data_gpu)):
+        for step in range(steps):
+            profile = _StepProfile(step, self.device) if step in sample_steps else None
             batch = next(batches)
+            if profile:
+                profile.mark("fetch")
             batch = self.database_train.process_batch(batch, device=self.local_rank)
+            if profile:
+                profile.mark("transfer")
             tot_loss, data_record, event = self.loss(batch)
-            tot_loss.backward()
+            if profile:
+                profile.mark("loss")
+            if backward_samples and batch["name"] in backward_samples:
+                backward_samples.remove(batch["name"])
+                # Profiler setup and teardown would distort ordinary event timings.
+                profile = None
+                _profile_backward(tot_loss, batch, step)
+            else:
+                tot_loss.backward()
+            if profile:
+                profile.mark("backward")
             torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.args.max_norm)
             self.optimizer.step()
             self.scheduler.step()
             self.optimizer.zero_grad(set_to_none=True)
+            if profile:
+                profile.mark("update")
+                profiles.append((profile, data_record["sample_name"]))
             if event is None:
                 data_record_l.add_data_record(data_record)
                 continue
@@ -552,6 +665,8 @@ class ModelClass:
             event, ready_record = pending_records.popleft()
             event.synchronize()
             data_record_l.add_data_record(ready_record)
+        for profile, name in profiles:
+            self.print(profile.report(epoch, name))
         data_record_l.trim()
         data_record_l.merge()
         return data_record_l

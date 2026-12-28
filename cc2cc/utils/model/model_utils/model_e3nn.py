@@ -2,6 +2,7 @@ import torch
 from e3nn import o3
 
 from cc2cc.utils.helper.runtime.env_var import EDGE_SIZE, EDGE_LEN, CUBE_MIDDLE
+from cc2cc.utils.model.model_utils.e3nn_projection import _ProjectedE3nn
 
 # E3NN-based octahedral equivariant network for 3D scalar field prediction.
 
@@ -13,7 +14,7 @@ from cc2cc.utils.helper.runtime.env_var import EDGE_SIZE, EDGE_LEN, CUBE_MIDDLE
 # Output coordinates: 1 point at (0, 0, 0)
 
 
-class E3nn(torch.nn.Module):
+class E3nn(_ProjectedE3nn):
     def __init__(
         self,
         cube_type="cube",
@@ -22,7 +23,7 @@ class E3nn(torch.nn.Module):
         lmax=2,
         out_l=0,
     ):
-        super().__init__()
+        super().__init__(input_level)
 
         self.input_level = input_level
         self.cube_type = cube_type
@@ -68,12 +69,13 @@ class E3nn(torch.nn.Module):
         irreps_output = o3.Irreps(f"{self.cube_size}x{self.out_l}e")
 
         irreps_sh = o3.Irreps.spherical_harmonics(lmax=self.lmax)
-        self.sh = o3.spherical_harmonics(
+        sh = o3.spherical_harmonics(
             irreps_sh,
             self.edge_vec,
             normalize=True,
             normalization="component",
         )
+        self.register_buffer("sh", sh, persistent=False)
         self.tp = o3.FullyConnectedTensorProduct(
             irreps_input,
             irreps_sh,
@@ -83,12 +85,13 @@ class E3nn(torch.nn.Module):
         )
 
         irreps_sh_center = o3.Irreps.spherical_harmonics(lmax=self.lmax)
-        self.sh_center = o3.spherical_harmonics(
+        sh_center = o3.spherical_harmonics(
             irreps_sh_center,
             self.center_vec,
             normalize=True,
             normalization="component",
         )
+        self.register_buffer("sh_center", sh_center, persistent=False)
         self.tp_center = o3.FullyConnectedTensorProduct(
             hidden_irreps,
             irreps_sh_center,
@@ -98,11 +101,8 @@ class E3nn(torch.nn.Module):
         )
 
     def forward(self, f_in):
-        # f_in shape: [CUBE_SIZE**3, 4]
-        f_hidden = self.tp(f_in, self.sh)
-        # f_hidden shape: [CUBE_SIZE**3, (lmax+1)**2]
-        f_hidden = f_hidden.sum(dim=0)
-        # f_hidden shape: [(lmax+1)**2]
-        f_out = self.tp_center(f_hidden, self.sh_center)
-        # f_out shape: [1, CUBE_SIZE**3]
-        return f_out
+        # Legacy callers reduce axis zero, which is the point axis under vmap.
+        if f_in.ndim > 2:
+            return self.tp_center(self.tp(f_in.sum(dim=0), self.sh), self.sh_center)
+        kernel = self.tp(self.channel_basis, self.sh)
+        return self.tp_center(self._project(f_in, kernel), self.sh_center)

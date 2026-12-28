@@ -5,7 +5,7 @@
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
 #SBATCH --time=2400:00:00
-#SBATCH -a [12]%1
+#SBATCH -a [0-54]%3
 #SBATCH -J validate-full
 #SBATCH -o log/detail/test-%A-%a.log
 
@@ -13,11 +13,13 @@ SCRIPT_DIR="scripts"
 source "${SCRIPT_DIR}/__lib__/runtime.sh"
 source "${SCRIPT_DIR}/__lib__/test_job.sh"
 
-case "${MODEL_INDEX:-0}" in
-    (0) export load_model_args="--load atom-2065162 --load_epoch 2395" ;;
-    # (1) export load_model_args="--load atom-2065162 --load_epoch 4955" ;;
-    (1) export load_model_args="--load atom-2065162 --load_epoch 10075" ;;
-esac
+if [[ -n "${LOAD_MODEL_ARGS_OVERRIDE:-}" ]]; then
+    export load_model_args="${LOAD_MODEL_ARGS_OVERRIDE}"
+else
+    case "${MODEL_INDEX:-0}" in
+        (0) export load_model_args="--load atom-3012888 --load_epoch 2395 --baseline b3lyp-vv10" ;;
+    esac
+fi
 
 export if_continue_args=1
 export IF_GRAD=0
@@ -27,7 +29,7 @@ export TEST_MODE="${TEST_MODE:-scf}"
 export DFT2CC_MAX_GPU_JK_NAO=3500
 export DFT2CC_PROFILE_XC=0
 
-export basis_args="def2-QZVP-GMTKN55"
+export basis_args="${basis_args:-def2-QZVP(D)}"
 select_molecule_profile gmtkn55
 if [[ "${name_mol_input}" == "molecule_BH76RC" ]]; then
     echo "BH76RC uses the molecules evaluated by the BH76 task."
