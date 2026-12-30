@@ -74,9 +74,9 @@ superscriptaddress,
   {
     In this article, we introduce a model structure and training loss for improving the accuracy of density functional theory (DFT) calculations using machine-learned semi-local corrections.
     % 
-    We evaluate CubeXC, our cube-based exchange-correlation correction model with an E3NN--Transformer architecture, on DIET100, a 100-reaction subset of GMTKN55.
+    We evaluate CubeXC, our cube-based exchange-correlation correction model with an E3NN--Transformer architecture and self-consistent VV10, on the full GMTKN55 benchmark after training on 108 small systems (atoms, ions, and molecules with at most two heavy atoms).
     % 
-    With VV10 included self-consistently, seeds 0 and 1 yield WTMAD-2 values of 5.31 and 5.29~kcal/mol, respectively, compared with 6.54~kcal/mol for B3LYP-D3(BJ).
+    CubeXC achieves a WTMAD-2 of 5.10~kcal/mol, compared with 6.42~kcal/mol for B3LYP-D3(BJ) and 6.39~kcal/mol for B3LYP-NL, and outperforms B3LYP-D3(BJ) on 34 of the 55 subsets.
   }
 \end{abstract}
 
@@ -109,11 +109,11 @@ The most widely used benchmark for evaluating accuracy and transferability is GM
 % 
 For many ML functionals, the training set is designed to have a category composition similar to that of the test set, which helps generalization to unseen data \cite{kirkpatrickPushingFrontiersDensity2021-12-10,luiseAccurateScalableExchangecorrelation2025-06-23}.
 % 
-We train on individual atoms, ions, and small molecules and evaluate CubeXC on DIET100, a subset of 100 reactions from GMTKN55 \cite{goerigkLookDensityFunctional2017}.
+We train on individual atoms, ions, and small molecules and evaluate CubeXC on the full GMTKN55 benchmark \cite{goerigkLookDensityFunctional2017}, using its 100-reaction DIET100 subset \cite{gouldDietGMTKN55Offers2018} for training-set progression ablations.
 % 
 This design tests how well the learned corrections transfer to a broader range of chemical systems.
 
-Sections II and III describe the neural network architecture and training procedure. Section IV presents the DIET100 results for CubeXC.
+Sections II and III describe the neural network architecture and training procedure. Section IV presents the GMTKN55 benchmark results for CubeXC and compares them with conventional and machine-learning functionals.
 
 \input{nn_architecture_figure}
 
@@ -180,7 +180,7 @@ The source code and additional architectural details are available at \url{https
 
 \section{Dataset and the loss function}
 \subsection{Dataset and the loss function}
-The training and validation datasets are listed in the Appendix. CubeXC uses the $A$+$B$+$C$ split (seed 1); 105 training and 31 validation systems were loaded after unavailable data were skipped.
+The training and validation datasets are listed in the Appendix. The CubeXC model evaluated on GMTKN55 uses the $A$+$B$+$C$ split (seed 1); 108 training and 31 validation systems were loaded after unavailable data were skipped. The earlier two-seed DIET100 progression reported in the Supporting Information used 105 loaded systems before three additional two-heavy-atom molecules were included.
 % 
 In this article, we use the CCSD(T)/Def2-QZVPPD \cite{bartlettCoupledclusterTheoryQuantum2007-02-22,weigendBalancedBasisSets2005,zhengMinimallyAugmentedKarlsruhe2011-02} to calculate the electron density and the energy density of the molecules.
 
@@ -211,7 +211,7 @@ In \eq{eq:loss_self_scaled}, we set $\lambda_{\rm{ABS}} = 0.01$.
 %
 We trained CubeXC for 2400 epochs with a batch size of 1 and monitored validation performance every 5 epochs.
 %
-For DIET100, we used its epoch-2395 checkpoint.
+For GMTKN55 and DIET100 evaluations, we used the epoch-2395 checkpoint.
 %
 Figure S1 of the Supporting Information reports the two seed results, and Table S2 lists the cumulative training-set additions.
 % 
@@ -220,54 +220,56 @@ Validation monitoring uses the mean absolute error of the integrated energy corr
 Training used double precision on a single NVIDIA A100 GPU with 80 GB of memory and PyTorch \cite{paszkePyTorchImperativeStyle2019-12-03}. The version of PyTorch used is $2.8.0+$cu$128$, and CUDA version is $12.8$, the version of driver is $535.247.01$.
 
 \section{Results}
-\subsection{DIET100 results}
+\subsection{GMTKN55 results}
 We evaluated CubeXC with the VV10 energy and potential included in the self-consistent field (SCF-VV10), rather than adding VV10 after convergence.
-We report the weighted total mean absolute deviation (WTMAD-2) for DIET100 in \Tab{tab:diet100}.
-For context, we include the full GMTKN55 scores of the B3LYP variants and the lowest WTMAD-2 reported by Goerigk et al.\ for each of four functional classes: GGA, meta-GGA, hybrid, and double hybrid \cite{goerigkLookDensityFunctional2017}.
-The two benchmarks cover different sets of reactions, so scores should be compared only within a column.
+\Tab{tab:gmtkn55} reports the weighted total mean absolute deviation (WTMAD-2) across the five categories and all 1505 reactions of the full GMTKN55 benchmark, alongside conventional density functional approximations (DFAs) and two recent machine-learning functionals, DM21 \cite{kirkpatrickPushingFrontiersDensity2021-12-10} and Skala-1.1 \cite{luiseAccurateScalableExchangecorrelation2025-06-23}.
 
-% DIET100 sources: diet100_scf_seeds.pdf and silder/diet100_scf_training_set_progression.pdf, p. 4.
-\begin{table}
-  \caption{WTMAD-2 (kcal/mol; lower is better) for DIET100 (this work) and GMTKN55 (Tables S21 and S23 of Ref.~\cite{goerigkLookDensityFunctional2017}). B3LYP-NL uses post-SCF VV10 on the B3LYP density; CubeXC uses self-consistent VV10. Dashes indicate results not reported here.}
-  \label{tab:diet100}
+% Full GMTKN55 sources: silder/diet100_scf_training_set_progression.tex, pp. 9-10.
+\begin{table*}
+  \caption{Full GMTKN55 WTMAD-2 (kcal/mol; lower is better) across the five categories (1505 reactions). B3LYP, B3LYP-D3(BJ), and CubeXC were evaluated locally with def2-QZVP(D); Goerigk et al.\ report 16.38 for B3LYP and 6.42 for B3LYP-D3(BJ) in Ref.~\cite{goerigkLookDensityFunctional2017}. Other conventional DFAs are from Tables S21 and S23 of Ref.~\cite{goerigkLookDensityFunctional2017}; DM21 is from Table S6 of Ref.~\cite{kirkpatrickPushingFrontiersDensity2021-12-10}; r$^2$SCAN-D3(BJ) and Skala-1.1 are from Table 1 of Ref.~\cite{luiseAccurateScalableExchangecorrelation2025-06-23}, with category WTMAD-2 values reconstructed from their reported subset MADs. B3LYP-NL uses post-SCF VV10 on the B3LYP density; CubeXC uses self-consistent VV10. Dashes indicate non-ML functionals without a training-set count.}
+  \label{tab:gmtkn55}
   \begin{ruledtabular}
-    \begin{tabular}{lrr}
-      Method                & DIET100 & GMTKN55 \\
+    \begin{tabular}{llrrrrrrr}
+      Method                      & Class           & Train           & Basic/small   & Iso./large    & Barriers      & Inter.\ NCI   & Intra.\ NCI   & Total         \\
       \colrule
-      B3LYP                 & 16.00   & 16.38   \\
-      B3LYP-D3(BJ)          & 6.54    & 6.42    \\
-      B3LYP-NL              & 7.48    & 6.39    \\
-      CubeXC (109, seed 1)  & 5.03    & --      \\
-      \colrule
-      revPBE-D3(BJ)         & --      & 8.27    \\
-      SCAN-D3(BJ)           & --      & 7.86    \\
-      $\omega$B97X-V        & --      & 3.98    \\
-      DSD-BLYP-D3(BJ)       & --      & 3.08    \\
+      B3LYP                       & Hybrid (uncorr.) & --              & 5.18          & 17.32         & 8.46          & 27.52         & 24.80         & 15.87         \\
+      revPBE-D3(BJ)               & GGA             & --              & 5.54          & 10.50         & 15.79         & 6.19          & 7.99          & 8.27          \\
+      SCAN-D3(BJ)                 & meta-GGA        & --              & 5.31          & 7.86          & 14.94         & 8.50          & 6.61          & 7.86          \\
+      r$^2$SCAN-D3(BJ)            & meta-GGA        & --              & 4.93          & 8.08          & 13.67         & 6.91          & 5.76          & 7.25          \\
+      B3LYP-D3(BJ)                & Hybrid          & --              & 4.24          & 10.16         & 8.38          & 6.22          & 5.75          & 6.42          \\
+      B3LYP-NL                    & Hybrid          & --              & 4.27          & 8.58          & 9.92          & 5.86          & 6.21          & 6.39          \\
+      PW6B95-D3(BJ)               & Hybrid          & --              & 3.28          & 9.06          & 6.70          & 4.22          & 6.69          & 5.50          \\
+      \textbf{CubeXC (SCF-VV10)}  & ML + Hybrid     & 108             & \textbf{3.58} & \textbf{6.26} & \textbf{6.82} & \textbf{4.83} & \textbf{5.74} & \textbf{5.10} \\
+      M06-2X-D3(0)                & Hybrid          & --              & 2.73          & 5.84          & 4.99          & 5.20          & 7.48          & 4.94          \\
+      $\omega$B97X-V              & RS Hybrid       & --              & 3.34          & 6.68          & 4.21          & 3.03          & 3.62          & 3.98          \\
+      DM21                        & ML Local Hybrid & 2235            & 1.99          & 4.64          & 3.63          & 6.56          & 4.16          & 3.97          \\
+      DSD-BLYP-D3(BJ)             & Double Hybrid   & --              & 1.88          & 4.32          & 3.04          & 3.92          & 3.15          & 3.08          \\
+      Skala-1.1                   & ML meta-GGA     & $\sim$409000    & 1.81          & 2.43          & 3.45          & 3.47          & 3.41          & 2.80          \\
     \end{tabular}
   \end{ruledtabular}
-\end{table}
+\end{table*}
 
-With 105 training systems, CubeXC yields DIET100 WTMAD-2 values of 5.31~kcal/mol for seed 0 and 5.29~kcal/mol for seed 1.
-% 3012888 | 2395 | 5.03 | 7.96 | DONE | 240/240 | d3bj | dft_post_vv10
-With 109 training systems, seed 1 yields 5.03~kcal/mol, with all 240 DIET100 systems converged.
+Across all 55 subsets (1505 reactions), CubeXC attains a WTMAD-2 of 5.10~kcal/mol with 100\% SCF convergence (2462/2462 single-point calculations). Adding D3(BJ) on top of SCF-VV10 double-counts dispersion and degrades the WTMAD-2 to 7.66~kcal/mol, so all CubeXC results use SCF-VV10 without empirical dispersion.
+
+Compared with the B3LYP-D3(BJ) (6.42~kcal/mol) and B3LYP-NL (6.39~kcal/mol) baselines, CubeXC reduces the overall WTMAD-2 by 1.32 and 1.29~kcal/mol, respectively, improves all five GMTKN55 categories, and outperforms B3LYP-D3(BJ) on 34 of the 55 subsets (with two ties, AHB21 and BUT14DIOL). Relative to the 83 DFAs analyzed in Ref.~\cite{goerigkLookDensityFunctional2017}, a score of 5.10~kcal/mol ranks 5th among the 48 hybrid functionals and 12th overall, outperforming PW6B95-D3(BJ) (5.50~kcal/mol) and approaching M06-2X-D3(0) (4.94~kcal/mol).
 
 \subsection{Comparison with other machine learning functionals}
 Machine-learning exchange-correlation functionals differ in their representations, training targets, and physical constraints. Nagai et al.\ developed a differentiable neural functional relating density to energy and introduced a nonlocal density descriptor, while DeePKS provides a self-consistent generalized Kohn--Sham framework trained on multiple molecular properties \cite{nagaiCompletingDensityFunctional2020-05-05,chenDeePKSComprehensiveDataDriven2021-01-12}. DM21 incorporates fractional-electron and fractional-spin systems into training to address delocalization and strong-correlation errors \cite{kirkpatrickPushingFrontiersDensity2021-12-10}.
 
-Recent work has also focused on scaling and training objectives. Skala learns representations directly from data and uses large, high-accuracy training sets while targeting the computational cost of semi-local DFT \cite{luiseAccurateScalableExchangecorrelation2025-06-23}. An et al.\ train a B3LYP correction from absolute-energy references, attributing errors to real-space contributions and using a double-cycle protocol with self-consistent calculations \cite{anMitigatingErrorCancellation2025-08-07}.
+Recent work has also focused on scaling and training objectives. On full GMTKN55, DM21 achieves 3.97~kcal/mol using a local-hybrid architecture with 2235 training reactions (1161 molecular plus 1074 fractional-charge and fractional-spin constraints) \cite{kirkpatrickPushingFrontiersDensity2021-12-10}, while Skala-1.1 achieves 2.80~kcal/mol using non-local grid message passing trained on approximately 409000 CCSD(T)/CBS labels \cite{luiseAccurateScalableExchangecorrelation2025-06-23}. An et al.\ train a B3LYP correction from absolute-energy references, attributing errors to real-space contributions and using a double-cycle protocol with self-consistent calculations \cite{anMitigatingErrorCancellation2025-08-07}.
 
 Zheng et al.\ train a machine-learning post-correction on 56 small G2 molecules and report transferability across datasets for several relative-energy properties \cite{zhengMachineLearningEnhancedDFT2025}.
 
-CubeXC predicts an energy-density correction at each real-space grid point from B3LYP component energy densities in a local $3 \times 3 \times 3$ neighborhood. Its E3NN--Transformer architecture uses this neighborhood to construct a semi-local correction, which is integrated and evaluated self-consistently with VV10.
+CubeXC predicts an energy-density correction at each real-space grid point from B3LYP component energy densities in a local $3 \times 3 \times 3$ neighborhood. Its E3NN--Transformer architecture uses this neighborhood to construct a semi-local correction, which is integrated and evaluated self-consistently with VV10. Although trained on only 108 small systems---approximately $20\times$ fewer than DM21 and $3750\times$ fewer than Skala-1.1---CubeXC outperforms DM21 on the intermolecular NCI category (4.83 vs.\ 6.56~kcal/mol) and on 15 of the 55 GMTKN55 subsets (with a tie on S66 at 0.18~kcal/mol), and outperforms Skala-1.1 on 5 subsets: C60ISO (4.06 vs.\ 8.16), CHB6 (0.53 vs.\ 1.29), MCONF (0.17 vs.\ 0.27), PCONF21 (0.26 vs.\ 0.35), and HEAVY28 (0.30 vs.\ 0.36~kcal/mol).
 % 
 To assess the numerical sensitivity of the self-consistent energies to molecular orientation, we compared rigidly rotated geometries with their reference orientations (see Supporting Information).
 % 
-The cube only captures local information within the specified neighborhood, which is sufficient for constructing the semi-local energy-density correction.
+We also evaluated potential-energy-surface smoothness and analytical nuclear forces across ultra-fine $0.001$~\AA{} transverse scans of representative covalent ($\mathrm{HC{\equiv}C{-}C{\equiv}CH}$), ionic ($\mathrm{Li{-}O{-}Li}$), and hydrogen-bonded ($\mathrm{H_2O{\cdots}H_2O}$) systems; CubeXC preserves sub-microhartree smoothness and finite-difference force consistency, avoiding the unpartitioned-pooling spikes and false minima observed for Skala-1.1 (see Supporting Information).
 % 
-% The cube representation also does not need the coordinates of the surrounding points explicitly, allowing the energy surface prediction to be inherently smooth and continuous across the reaction coordinate.
+The cube only captures local information within the specified neighborhood, which is sufficient for constructing the semi-local energy-density correction.
 
 \section{Conclusion}
-We introduced CubeXC, which predicts a semilocal energy-density correction from local B3LYP features and evaluates that correction self-consistently with VV10. On DIET100, the two 105-molecule seeds yield WTMAD-2 values of 5.31 and 5.29~kcal/mol, compared with 6.54~kcal/mol for B3LYP-D3(BJ). These results are limited to the reported DIET100 subset; evaluation on the full GMTKN55 benchmark and broader seed and training-set studies are needed to establish generality.
+We introduced CubeXC, which predicts a semilocal energy-density correction from local B3LYP features and evaluates that correction self-consistently with VV10. Trained on only 108 small systems (atoms, ions, and molecules with at most two heavy atoms), CubeXC achieves a full GMTKN55 WTMAD-2 of 5.10~kcal/mol across all 1505 reactions with 2462/2462 SCF convergence, improving upon B3LYP-D3(BJ) (6.42~kcal/mol) across all five categories and on 34 of the 55 subsets. Remaining limitations include self-interaction and barrier-height errors tied to the fixed 20\% Hartree--Fock exchange inherited from B3LYP, ionic and proton-affinity offsets, and the need for multi-seed full-GMTKN55 evaluations and broader benchmark studies beyond main-group chemistry.
 
 \bibliography{ref}
 
@@ -292,14 +294,14 @@ We introduced CubeXC, which predicts a semilocal energy-density correction from 
       \colrule
       A    & GMTKN55 and additional atoms & 55   & $0$--$1$                             & $0$--$1$                 \\
       B    & W4-11                        & 22   & $0$--$1$                             & $1$--$4$                 \\
-      C    & W4-11                        & 28   & $2$                                  & --                       \\
+      C    & W4-11                        & 31   & $2$                                  & --                       \\
       A$'$ & GMTKN55                      & 21   & $5$                                  & $\leq3$                  \\
       B$'$ & GMTKN55                      & 10   & $6$                                  & $\leq3$                  \\
     \end{tabular}
   \end{ruledtabular}
 \end{table*}
 
-In \Tab{tab:dataset}, set A contains 47 atoms and ions from GMTKN55 \cite{goerigkLookDensityFunctional2017} and eight additional atoms. Set B includes H$_2$ and 21 molecules with one heavy atom. Set C contains 28 two-heavy-atom molecules. CubeXC uses sets A--C for training and sets A$'$--B$'$ for validation. Each member of set A occurs ten times per training epoch but is counted only once in the table.
+In \Tab{tab:dataset}, set A contains 47 atoms and ions from GMTKN55 \cite{goerigkLookDensityFunctional2017} and eight additional atoms. Set B includes H$_2$ and 21 molecules with one heavy atom. Set C contains 31 two-heavy-atom molecules for the 108-system model evaluated on GMTKN55; 28 of these were used in the earlier 105-system two-seed DIET100 runs before adding C$_2$H$_6$, CH$_3$NH$_2$, and B$_2$H$_6$. CubeXC uses sets A--C for training and sets A$'$--B$'$ for validation. Each member of set A occurs ten times per training epoch but is counted only once in the table.
 
 CubeXC uses features computed from the B3LYP density and reference energies from CCSD(T)/def2-QZVPPD \cite{bartlettCoupledclusterTheoryQuantum2007-02-22,weigendBalancedBasisSets2005,zhengMinimallyAugmentedKarlsruhe2011-02}.
 %
@@ -320,7 +322,7 @@ By using the energy densities from established components (LDA, VWN3, B88, LYP) 
 
 For training, we subtract the VV10 energy density evaluated on the fixed B3LYP density from the CCSD(T) minus B3LYP energy-density difference.
 % 
-In the DIET100 calculations, we add the learned residual to B3LYP and evaluate VV10 self-consistently with the model.
+In the GMTKN55 and DIET100 calculations, we add the learned residual to B3LYP and evaluate VV10 self-consistently with the model.
 
 For nuclear coordinate $R_{A\alpha}$, the nuclear-gradient correction used in the loss is the total derivative of the integrated learned energy correction,
 \begin{align}
