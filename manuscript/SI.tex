@@ -64,7 +64,7 @@ For each method and system, we computed the root-mean-square deviation (RMSD) an
 \section{Effect of Training-Set Size on DIET100 Performance}
 
 \noindent
-Figure~\ref{fig:scf-training-size} compares CubeXC's native SCF-VV10 results for seeds 0 and 1 with the B3LYP-NL and B3LYP-D3(BJ) references. No seed-1 result was reported for the 84-molecule set due to the training failure. Table~\ref{tab:training-expansions} lists the molecules added at each step.
+Figure~\ref{fig:scf-training-size} compares CubeXC's native SCF-VV10 results for seeds 0 and 1 with the B3LYP-NL and B3LYP-D3(BJ) references. No seed-1 result was reported for the 84-molecule set due to the training failure. Table~\ref{tab:training-expansions} lists the molecules added at each step. Adding \texttt{c2h6}, \texttt{ch3nh2}, and \texttt{b2h6} gives the 108-system seed-1 model evaluated on DIET100 (5.03~kcal/mol) and full GMTKN55 (5.10~kcal/mol).
 
 \begin{table}[htbp]
   \caption{Cumulative expansions of the training sets.}
@@ -76,6 +76,7 @@ Figure~\ref{fig:scf-training-size} compares CubeXC's native SCF-VV10 results for
       \(77 \to 84\)     & \texttt{n2, o2, co, c2h2, c2h4, h2co, methanol}                                         \\
       \(84 \to 91\)     & \texttt{f2, cl2, no, hooh, hcn, ch3f, n2h4}                                             \\
       \(91 \to 105\)    & \texttt{c-n2h2, ch2nh, clf, cs, hnc, hno, hocl, hof, nh2cl, s2, sih3f, sio, so, t-n2h2} \\
+      \(105 \to 108\)   & \texttt{c2h6, ch3nh2, b2h6}                                                             \\
     \end{tabular}
   \end{ruledtabular}
 \end{table}
@@ -86,5 +87,168 @@ Figure~\ref{fig:scf-training-size} compares CubeXC's native SCF-VV10 results for
   \caption{Native SCF-VV10 DIET100 WTMAD-2 at epoch 2395 for CubeXC, seeds 0 and 1. Baselines are B3LYP-NL (post-SCF VV10 on the B3LYP density) and B3LYP-D3(BJ).}
   \label{fig:scf-training-size}
 \end{figure}
+
+\section{Full GMTKN55 Subset-Level Results}
+
+Table~\ref{tab:gmtkn55-subsets} lists subset-level mean absolute deviations (MADs) and CubeXC WTMAD-2 contributions for all 55 subsets (1505 reactions) of the GMTKN55 benchmark.
+
+\begin{table}[htbp]
+  \caption{Subset-level MADs and CubeXC WTMAD-2 contributions (WT2, summing to 5.10~kcal/mol) across all 55 GMTKN55 subsets (kcal/mol). B3-BJ denotes B3LYP-D3(BJ) and CubeXC denotes self-consistent VV10 evaluated locally with def2-QZVP(D); DM21 values are from Table~S6 of Kirkpatrick et al.\ (2021); Skala denotes Skala-1.1 values from Table~1 of Luise et al.\ (2025). Bold CubeXC entries beat B3LYP-D3(BJ) (34/55 subsets; ties on AHB21 and BUT14DIOL). CubeXC also outperforms DM21 on 15/55 subsets (tie on S66) and Skala-1.1 on 5/55 subsets (marked with $^*$).}
+  \label{tab:gmtkn55-subsets}
+  \scriptsize
+  \setlength{\tabcolsep}{2.8pt}
+  \begin{minipage}[t]{0.488\textwidth}
+    \begin{ruledtabular}
+      \begin{tabular}{lrrrrr}
+        \multicolumn{6}{c}{\textbf{Basic properties \& small systems (18)}} \\
+        Subset & B3-BJ & CubeXC & DM21 & Skala & WT2 \\
+        \colrule
+        AL2X6     & 2.54  & \textbf{2.22}  & 0.82  & 0.32  & 0.014 \\
+        ALK8      & 2.38  & 4.21           & 3.42  & 3.07  & 0.020 \\
+        ALKBDE10  & 4.35  & 6.09           & 4.22  & 3.79  & 0.023 \\
+        BH76RC    & 1.99  & \textbf{1.39}  & 1.22  & 0.60  & 0.073 \\
+        DC13      & 10.43 & \textbf{5.50}  & 4.23  & 2.20  & 0.049 \\
+        DIPCS10   & 4.45  & 8.86           & 2.07  & 2.07  & 0.005 \\
+        FH51      & 2.55  & \textbf{1.62}  & 1.04  & 0.48  & 0.101 \\
+        G21EA     & 2.63  & 3.23           & 1.34  & 1.11  & 0.091 \\
+        G21IP     & 3.73  & 3.96           & 1.81  & 2.00  & 0.021 \\
+        G2RC      & 2.75  & 3.74           & 1.38  & 0.85  & 0.069 \\
+        HEAVYSB11 & 3.05  & \textbf{1.33}  & 3.42  & 0.89  & 0.010 \\
+        NBPRC     & 1.94  & 2.22           & 1.64  & 0.86  & 0.036 \\
+        PA26      & 2.94  & 7.37           & 1.74  & 0.92  & 0.038 \\
+        RC21      & 2.64  & 2.85           & 1.02  & 2.13  & 0.063 \\
+        SIE4x4    & 18.04 & \textbf{17.45} & 4.92  & 12.68 & 0.313 \\
+        TAUT15    & 1.17  & \textbf{0.69}  & 0.45  & 0.32  & 0.129 \\
+        W4-11     & 3.21  & \textbf{2.48}  & 3.04  & 1.50  & 0.043 \\
+        YBDE18    & 4.49  & \textbf{2.00}  & 2.84  & 0.85  & 0.028 \\
+        \colrule
+        \multicolumn{6}{c}{\textbf{Isomerizations \& large systems (9)}} \\
+        Subset & B3-BJ & CubeXC & DM21 & Skala & WT2 \\
+        \colrule
+        BSR36     & 3.39  & \textbf{3.03}  & 0.51  & 0.99  & 0.254 \\
+        C60ISO$^*$ & 2.38 & 4.06           & 11.35 & 8.16  & 0.014 \\
+        CDIE20    & 1.00  & \textbf{0.77}  & 0.35  & 0.19  & 0.144 \\
+        DARC      & 7.71  & \textbf{0.87}  & 1.04  & 0.40  & 0.014 \\
+        ISO34     & 1.75  & \textbf{0.89}  & 0.58  & 0.22  & 0.078 \\
+        ISOL24    & 5.69  & \textbf{2.34}  & 1.56  & 1.18  & 0.097 \\
+        MB16-43   & 24.11 & \textbf{15.43} & 6.65  & 2.57  & 0.053 \\
+        PArel     & 1.16  & \textbf{1.07}  & 0.84  & 0.51  & 0.174 \\
+        RSE43     & 1.75  & \textbf{0.85}  & 1.45  & 0.37  & 0.182 \\
+      \end{tabular}
+    \end{ruledtabular}
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t]{0.488\textwidth}
+    \begin{ruledtabular}
+      \begin{tabular}{lrrrrr}
+        \multicolumn{6}{c}{\textbf{Barrier heights (7)}} \\
+        Subset & B3-BJ & CubeXC & DM21 & Skala & WT2 \\
+        \colrule
+        BH76      & 5.12  & \textbf{3.67}  & 2.08  & 1.75  & 0.566 \\
+        BHDIV10   & 3.23  & 3.81           & 1.34  & 0.53  & 0.032 \\
+        BHPERI    & 1.20  & 2.11           & 0.77  & 1.51  & 0.099 \\
+        BHROT27   & 0.42  & \textbf{0.35}  & 0.19  & 0.29  & 0.057 \\
+        INV24     & 1.02  & 1.70           & 0.90  & 1.03  & 0.048 \\
+        PX13      & 4.40  & \textbf{2.46}  & 0.90  & 1.06  & 0.036 \\
+        WCPT18    & 2.34  & \textbf{2.03}  & 1.57  & 0.41  & 0.039 \\
+        \colrule
+        \multicolumn{6}{c}{\textbf{Intermolecular NCI (12)}} \\
+        Subset & B3-BJ & CubeXC & DM21 & Skala & WT2 \\
+        \colrule
+        ADIM6     & 0.16  & \textbf{0.09}  & 0.11  & 0.08  & 0.006 \\
+        AHB21     & 0.55  & 0.55           & 0.24  & 0.41  & 0.019 \\
+        CARBHB12  & 0.95  & \textbf{0.55}  & 0.51  & 0.40  & 0.041 \\
+        CHB6$^*$  & 1.44  & \textbf{0.53}  & 1.06  & 1.29  & 0.004 \\
+        HAL59     & 0.61  & \textbf{0.45}  & 0.58  & 0.23  & 0.218 \\
+        HEAVY28$^*$ & 0.36 & \textbf{0.30} & 0.17  & 0.36  & 0.259 \\
+        IL16      & 0.88  & 2.80           & 0.49  & 0.57  & 0.016 \\
+        PNICO23   & 0.52  & 0.65           & 0.17  & 0.19  & 0.132 \\
+        RG18      & 0.13  & \textbf{0.11}  & 0.57  & 0.10  & 0.126 \\
+        S22       & 0.38  & 0.42           & 0.20  & 0.14  & 0.047 \\
+        S66       & 0.33  & \textbf{0.18}  & 0.18  & 0.07  & 0.084 \\
+        WATER27   & 6.45  & \textbf{1.82}  & 1.96  & 1.25  & 0.023 \\
+        \colrule
+        \multicolumn{6}{c}{\textbf{Intramolecular NCI (9)}} \\
+        Subset & B3-BJ & CubeXC & DM21 & Skala & WT2 \\
+        \colrule
+        ACONF     & 0.05  & 0.09           & 0.13  & 0.07  & 0.027 \\
+        Amino20x4 & 0.21  & 0.32           & 0.19  & 0.18  & 0.398 \\
+        BUT14DIOL & 0.33  & 0.33           & 0.17  & 0.06  & 0.286 \\
+        ICONF     & 0.28  & \textbf{0.25}  & 0.18  & 0.18  & 0.049 \\
+        IDISP     & 3.55  & \textbf{1.95}  & 1.37  & 0.60  & 0.031 \\
+        MCONF$^*$ & 0.23  & \textbf{0.17}  & 0.22  & 0.27  & 0.065 \\
+        PCONF21$^*$ & 0.53 & \textbf{0.26} & 0.27  & 0.35  & 0.110 \\
+        SCONF     & 0.30  & 0.53           & 0.36  & 0.09  & 0.074 \\
+        UPU23     & 0.60  & \textbf{0.45}  & 0.50  & 0.35  & 0.068 \\
+      \end{tabular}
+    \end{ruledtabular}
+  \end{minipage}
+\end{table}
+
+\section{Ultra-Fine Potential-Energy-Surface and Analytical-Force Scans}
+\label{sec:pes-si}
+
+To assess potential-energy-surface (PES) smoothness and analytical-force consistency across representative bonding motifs, we performed matched double-precision (\texttt{float64}) transverse $\Delta y$ scans for three systems: nonpolar covalent (\ce{HC#C-C#CH}, shifting atoms 4--6), ionic (\ce{Li-O-Li}, atom 2), and hydrogen-bonded (\ce{H2O\bond{...}H2O}, atoms 4--6).
+%
+Each scan samples 31 geometries over \(\Delta y \in [-0.015, +0.015]\)~\AA{} with a \(0.001\)~\AA{} spacing, using the def2-QZVP basis set, \texttt{def2-universal-jkfit} density fitting, level-4 atom-centered quadrature grids, SCF convergence tolerances of \(10^{-11}\)~Ha in energy and \(10^{-7}\) in orbital gradient, and analytical nuclear gradients including quadrature-weight response (\texttt{grid\_response=True}).
+%
+We compare B3LYP-VV10, CubeXC (108-system seed-1 epoch-2395 model with self-consistent VV10), and Skala-1.1, executed via \texttt{skala} v\texttt{1.1.1} (distribution metadata \texttt{2026.6}) using \texttt{load\_functional("skala-1.1")}, which loads the official \texttt{microsoft/skala-1.1} traced checkpoint paired with \texttt{b3lyp5} DFT-D3 dispersion (\texttt{load\_functional("skala")} is rejected by the package).
+%
+For \texttt{float64} parity across all 279 scan points (279/279 converged), we transferred the official traced state dictionary (\texttt{strict=True}) into \texttt{SkalaFunctional} with \texttt{num\_mid\_layers=4}, \texttt{num\_non\_local\_layers=3}, and \texttt{d3="b3lyp5"} in double precision.
+%
+On \ce{H2O\bond{...}H2O}, the unmodified official \texttt{float32} TorchScript checkpoint (31/31 converged) closely matches the \texttt{float64} spike (\(+0.00014\) vs.\ \(+0.00019\)~kcal/mol at \(\Delta y = 0\) relative to \(\pm 0.004\)~\AA{} and \(\pm 0.001\)~\AA{}, respectively) and mirror asymmetry (\(0.00040\) vs.\ \(0.00042\)~kcal/mol).
+
+\begin{table}[htbp]
+  \caption{Matched \texttt{float64} \(0.001\)~\AA{} transverse \(\Delta y\) PES smoothness and analytical-force metrics across the three representative systems (31 points per system; 279/279 converged). \(\delta E_0 = [E(0) - \frac{1}{2}(E(-0.001~\text{\AA}) + E(+0.001~\text{\AA}))] - \delta E_{0,\mathrm{B3LYP}}\) measures the central spike (\(+\)) relative to B3LYP-VV10 (zero by definition); \(\max|F_{\mathrm{an}} - F_{\mathrm{FD}}|\) compares analytical \(F_y = \mathrm{d}E/\mathrm{d}(\Delta y)\) against central finite differences (\(2h = 0.002\)~\AA{}) in mHa/\(a_0\); and ``Flips'' counts sign changes of \(F_y(\Delta y)\).}
+  \label{tab:pes-smoothness-si}
+  \begin{ruledtabular}
+    \footnotesize
+    \begin{tabular}{llrrrrrrr}
+      & & \multicolumn{2}{c}{\(\delta E_0\) (kcal/mol)} & \multicolumn{3}{c}{\(\max|F_{\mathrm{an}} - F_{\mathrm{FD}}|\) (mHa/\(a_0\))} & \multicolumn{2}{c}{Flips} \\
+      \cline{3-4}\cline{5-7}\cline{8-9}
+      System & Bond class & CubeXC & Skala-1.1 & B3LYP & CubeXC & Skala-1.1 & CubeXC & Skala-1.1 \\
+      \colrule
+      \ce{HC#C-C#CH} & Nonpolar cov. & \(+0.0000034\) & \(+0.00566\) & 0.000005 & 0.000118 & 2.0752 & 1 & 3 \\
+      \ce{Li-O-Li} & Ionic & \(+0.0000031\) & \(+0.00482\) & 0.000005 & 0.000025 & 1.9151 & 1 & 3 \\
+      \ce{H2O\bond{...}H2O} & Hydrogen bond & \(+0.0000004\) & \(+0.00019\) & \(<0.000001\) & 0.000001 & 0.0215 & 1 & 3 \\
+    \end{tabular}
+  \end{ruledtabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{pes_smoothness_3bonds.pdf}
+  \caption{Ultra-fine \(0.001\)~\AA{} transverse \(\Delta y\) PES scans, \(E(\Delta y) - E_{\min}\) (kcal/mol), for (a) \ce{HC#C-C#CH}, (b) \ce{Li-O-Li}, and (c) \ce{H2O\bond{...}H2O} in matched \texttt{float64} (\texttt{def2-QZVP}, \texttt{def2-universal-jkfit}, level-4 grid, SCF tolerances \(10^{-11}\)~Ha/\(10^{-7}\)). The dashed curve in panel (c) overlays unmodified official \texttt{float32} Skala-1.1 on \ce{H2O\bond{...}H2O}. CubeXC (SCF-VV10) and B3LYP-VV10 remain smooth with a single minimum at \(\Delta y = 0\), whereas Skala-1.1 exhibits sharp central spikes and off-axis false minima.}
+  \label{fig:pes-smoothness-si}
+\end{figure}
+
+Table~\ref{tab:pes-smoothness-si} and Fig.~\ref{fig:pes-smoothness-si} show that CubeXC preserves smooth, single-minimum, mirror-symmetric (\(y \leftrightarrow -y\) asymmetry \(< 2 \times 10^{-10}\)~kcal/mol) surfaces across all three bond classes, with \(|\delta E_0| \le 0.0000034\)~kcal/mol, \(\max|F_{\mathrm{an}} - F_{\mathrm{FD}}| \le 0.000118\)~mHa/\(a_0\), translational force residuals \(|\sum_A \mathbf{F}_A| \le 2.7 \times 10^{-13}\)~Ha/\(a_0\), and a single monotonic zero-crossing of \(F_y(\Delta y)\) matching B3LYP-VV10.
+%
+By contrast, Skala-1.1 displays sharp central spikes of \(+0.00566\), \(+0.00482\), and \(+0.00019\)~kcal/mol at \(\Delta y = 0\)---including a \(0.00481\)~kcal/mol drop over \(0.001\)~\AA{} in \ce{Li-O-Li}---with off-axis false minima at \(\pm 0.006\), \(\pm 0.003\), and \(\pm 0.002\)~\AA{}, triple restoring-force sign reversals on all three systems, up to \(2.0752\)~mHa/\(a_0\) mismatch against \(2h = 0.002\)~\AA{} central finite differences, and \(0.00042\)~kcal/mol \(y \leftrightarrow -y\) asymmetry on \ce{H2O\bond{...}H2O}.
+
+This contrast traces directly to quadrature partitioning.
+%
+In any Gaussian basis, \(\nabla\rho = \mathbf{0}\) at every nucleus, producing a sub-\(0.002\)~\AA{} feature notch.
+%
+CubeXC evaluates its local \(3 \times 3 \times 3\) correction with Becke-partitioned quadrature weights (\(w_{\mathrm{Becke}} = 0\) at foreign nuclei), masking foreign-core crossings just as in B3LYP-VV10.
+%
+Skala-1.1's \texttt{NonLocalModel}, however, pools \(\log(|\nabla\rho|^2 + 10^{-5})\) onto coarse atomic nodes using unpartitioned single-atom radial--Lebedev weights (\texttt{atomic\_grid\_weights}), so foreign nuclear cores contribute macroscopic weights whenever an atomic shell sweeps across a neighboring nucleus near \(\Delta y = 0\).
+
+\begin{table}[htbp]
+  \caption{Exact reference (\(\Delta y = 0.000\)~\AA{}) Cartesian coordinates (in \AA{}) for the three representative systems at the spike, plus the nearest displaced \ce{Li-O-Li} configuration (\(\Delta y = +0.001\)~\AA{}, symmetric with \(-0.001\)~\AA{}). For each scan, the listed 1-indexed fragment atoms are translated by \(+\Delta y\) along the \(y\) axis over \(\Delta y \in [-0.015, +0.015]\)~\AA{} in \(0.001\)~\AA{} steps.}
+  \label{tab:pes-geometries-si}
+  \scriptsize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{ruledtabular}
+    \begin{tabular}{lll}
+      System & Shifted atoms & Cartesian coordinates (\AA{}; semicolon-delimited) \\
+      \colrule
+      \ce{HC#C-C#CH} (\(\Delta y = 0\)) & 4--6 & \parbox[t]{0.66\linewidth}{\raggedright\texttt{H 0.0 0.0 -2.9476; C 0.0 0.0 -1.8846; C 0.0 0.0 -0.6796; C 0.0 0.0 0.6796; C 0.0 0.0 1.8846; H 0.0 0.0 2.9476}} \\
+      \ce{Li-O-Li} (\(\Delta y = 0\)) & 2 & \parbox[t]{0.66\linewidth}{\raggedright\texttt{Li 0.0 0.0 -1.6177; O 0.0 0.0 0.0; Li 0.0 0.0 1.6177}} \\
+      \ce{Li-O-Li} (\(\Delta y = +0.001\)) & 2 & \parbox[t]{0.66\linewidth}{\raggedright\texttt{Li 0.0 0.0 -1.6177; O 0.0 0.001 0.0; Li 0.0 0.0 1.6177}} \\
+      \ce{H2O\bond{...}H2O} (\(\Delta y = 0\)) & 4--6 & \parbox[t]{0.66\linewidth}{\raggedright\texttt{O 0.0 0.0 0.0; H 0.0 0.0 0.9572; H 0.926627 0.0 -0.239987; O 0.0 0.0 2.939; H 0.5067 0.757 3.248; H 0.5067 -0.757 3.248}} \\
+    \end{tabular}
+  \end{ruledtabular}
+\end{table}
 
 \end{document}
