@@ -32,6 +32,8 @@ export model_load_epoch_pairs=(
     "atom-568387-vv10:2395:scf_d3bj_ene:zmp rerun"
     "atom-53506-vv10:2395:scf_d3bj_ene:dft_scf_vv10 atom only"
     "atom-3065728-vv10:2395:scf_d3bj_ene:dft_scf_vv10 114"
+    "atom-447713-vv10:2395:scf_d3bj_ene:eval-447713-gate-2395"
+    "atom-2027805-vv10:2395:scf_d3bj_ene:dft_post_vv10 mol2_add_ex4 seed 1"
 )
 
 # find log folder with 4 days old files
