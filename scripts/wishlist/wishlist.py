@@ -33,6 +33,16 @@ FORBIDDEN_ENV_KEYS = {
     "CUDA_DEVICE_ORDER",
     "LOAD_MODEL_ARGS",
 }
+FORBIDDEN_GEN_ENV_KEYS = {
+    "GEN_CONFIG",
+    "NUMBER_OF_THREADS",
+    "MP_TOTAL",
+    "MP_NUMBER",
+    "SLURM_ARRAY_TASK_COUNT",
+    "SLURM_ARRAY_TASK_ID",
+    "CUDA_VISIBLE_DEVICES",
+    "CUDA_DEVICE_ORDER",
+}
 ID_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
 SPLIT_RE = re.compile(r"^[a-zA-Z0-9_.-]+\.json$")
 MODEL_RE = re.compile(r"^[a-zA-Z0-9_+.-]+$")
@@ -140,6 +150,7 @@ class GenJob:
     mp_total: int
     mode: str
     sync_to: List[str]
+    env_overrides: Dict[str, str] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass
@@ -342,7 +353,9 @@ def _validate_modes(spec: str, allow_none: bool, row: str) -> List[str]:
     return parts
 
 
-def _parse_env_overrides(spec: str, row: str) -> Dict[str, str]:
+def _parse_env_overrides(
+    spec: str, row: str, forbidden: Set[str] = FORBIDDEN_ENV_KEYS
+) -> Dict[str, str]:
     val = spec.strip()
     if not val or val == "-":
         return {}
@@ -352,7 +365,7 @@ def _parse_env_overrides(spec: str, row: str) -> Dict[str, str]:
         if not m:
             raise ValueError(f"Invalid env override '{item}': {row}")
         key, v = m.group(1), m.group(2)
-        if key in FORBIDDEN_ENV_KEYS:
+        if key in forbidden:
             raise ValueError(f"Forbidden env override '{key}': {row}")
         if key in out:
             raise ValueError(f"Duplicate env override '{key}': {row}")
@@ -443,19 +456,24 @@ def parse_wishlist(path: Path, valid_hosts: Set[str]) -> Wishlist:
             modes = _validate_modes(mode_spec, allow_none=False, row=raw_row)
             test_jobs.append(TestJob(jid, hosts, run_name, epoch_s, dataset, modes))
         elif table_kind == "gen":
-            if not (3 <= len(cells) <= 6):
-                raise ValueError(f"Invalid Gen Jobs row (expected 3-6 cols): {raw_row}")
+            if not (3 <= len(cells) <= 7):
+                raise ValueError(f"Invalid Gen Jobs row (expected 3-7 cols): {raw_row}")
             hosts = _validate_hosts_list(cells[1], valid_hosts, raw_row)
             config_name = cells[2]
             mp_s = cells[3] if len(cells) >= 4 and cells[3] else "3"
             mode = cells[4] if len(cells) >= 5 and cells[4] else "cpu"
             sync_raw = cells[5] if len(cells) >= 6 else ""
+            env_overrides = (
+                _parse_env_overrides(cells[6], raw_row, FORBIDDEN_GEN_ENV_KEYS)
+                if len(cells) >= 7
+                else {}
+            )
             if not SPLIT_RE.match(config_name) or not POS_INT_RE.match(mp_s) or mode not in VALID_GEN_MODES:
                 raise ValueError(f"Invalid Gen Jobs row: {raw_row}")
             sync_to: List[str] = []
             if sync_raw and sync_raw not in {"none", "-"}:
                 sync_to = _validate_hosts_list(sync_raw, valid_hosts, raw_row)
-            gen_jobs.append(GenJob(jid, hosts, config_name, int(mp_s), mode, sync_to))
+            gen_jobs.append(GenJob(jid, hosts, config_name, int(mp_s), mode, sync_to, env_overrides))
         elif table_kind == "sync":
             if len(cells) != 5:
                 raise ValueError(f"Invalid Sync Jobs row (expected 5 cols): {raw_row}")
@@ -1410,17 +1428,21 @@ def submit_gen(
     device_flag = "--cpu" if job.mode == "cpu" else "--gpus 0"
     free_slots = max(1, status.max_jobs - status.active_jobs)
     max_parallel = min(job.mp_total, free_slots) if host.scheduler == "cpu" else job.mp_total
+    env_exports = " ".join(f"{k}={shlex.quote(v)}" for k, v in job.env_overrides.items())
+    env_line = f"export {env_exports}\n" if env_exports else ""
     script = (
         'SCRIPT_DIR="scripts"\n'
-        'source "${SCRIPT_DIR}/__lib__/runtime.sh" 2>/dev/null || true\n'
+        'if [[ -f "${SCRIPT_DIR}/cluster.local.sh" ]]; then\n'
+        '  source "${SCRIPT_DIR}/__lib__/runtime.sh"\n'
+        'fi\n'
         'py="${PYTHON_BIN:-python3}"\n'
-        f"mkdir -p {shlex.quote(log_dir)}\n"
-        f"GEN_CONFIG={shlex.quote(job.config)} NUMBER_OF_THREADS={host.cpus_per_task} "
-        f"setsid -f \"$py\" -u scripts/direct_run_per_gpu.py "
+        "mkdir -p log/wishlist\n"
+        f"export GEN_CONFIG={shlex.quote(job.config)} NUMBER_OF_THREADS={host.cpus_per_task}\n"
+        f"{env_line}"
+        f"\"$py\" -u scripts/direct_run_per_gpu.py "
         f"--script scripts/gen_data/gen_data_direct.bash {device_flag} "
         f"--array {shlex.quote(f'0-{job.mp_total - 1}%{max_parallel}')} "
-        f"--foreground --log-dir {shlex.quote(log_dir)} "
-        f"> {shlex.quote(log_dir + '/launcher.out')} 2>&1 </dev/null\n"
+        f"--log-dir {shlex.quote(log_dir)}\n"
     )
     res = runner.run(host, script, timeout=30)
     if res.returncode != 0:
@@ -1435,11 +1457,13 @@ def submit_gen(
             "mp_total": job.mp_total,
             "mode": job.mode,
             "sync_to": job.sync_to,
+            "env": job.env_overrides,
             "log_dir": log_dir,
             "submitted_at": now_iso(),
         },
     )
-    log_msg(f"{job.id} gen({job.config}, mp={job.mp_total}, {job.mode}) -> {host.name}")
+    env_suffix = f" env={_format_env_overrides(job.env_overrides)}" if job.env_overrides else ""
+    log_msg(f"{job.id} gen({job.config}, mp={job.mp_total}, {job.mode}{env_suffix}) -> {host.name}")
     return True
 
 
@@ -1958,7 +1982,8 @@ def run_cycle(cfg: Config, runner: HostRunner, wishlist_path: Path, queue: Path,
         for jid, thost, run_name, rho, dataset, modes in waiting_test:
             print(f"Waiting for train completion: {jid} host={thost} {run_name} train={rho} test={dataset}/{modes}")
         for job in pending_gen:
-            print(f"Pending gen: {job.id} hosts={','.join(job.hosts)} config={job.config} mp={job.mp_total} mode={job.mode}")
+            env_suffix = f" env={_format_env_overrides(job.env_overrides)}" if job.env_overrides else ""
+            print(f"Pending gen: {job.id} hosts={','.join(job.hosts)} config={job.config} mp={job.mp_total} mode={job.mode}{env_suffix}")
         for job in pending_sync:
             print(f"Pending sync: {job.id} kind={job.kind} src={job.src} dst={','.join(job.dst) or 'all'} target={job.target or '-'}")
         return 0

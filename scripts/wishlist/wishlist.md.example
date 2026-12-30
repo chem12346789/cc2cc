@@ -12,7 +12,7 @@ Rules:
 - `model` (optional in `Train Jobs`, default `transformer+dense_mix_e3nn_4_correct`).
 - `env` (optional in `Train Jobs`, default `-`): comma-separated `KEY=VAL` overrides exported before `train_direct.bash` (e.g. `RELATIVE_WEIGHT_EPSILON=1e-3,MOL0_NEUTRAL_ONLY=1`); also appended to the calculator note.
 - Post-training tests run `gmtkn55-diet100` on the training host at epoch `2395` when saved (falling back to `latest`), then targeted-rsync checkpoint/results to `central_host` (`dgx1`) and register in its matching `scripts/calculator/calculator*.bash`.
-- `Gen Jobs`: `mp_total` defaults to `3`, `mode` defaults to `cpu`, `sync_to` is an optional comma-separated host list (or `none`) to auto-sync `data/grids_dft/` after exit 0.
+- `Gen Jobs`: `mp_total` defaults to `3`, `mode` defaults to `cpu`, `sync_to` is an optional comma-separated host list (or `none`) to auto-sync `data/grids_dft/` after exit 0, `env` (optional, default `-`) is a comma-separated `KEY=VAL` list exported before `gen_data_direct.bash`.
 - `Sync Jobs`: `kind` is `full` (`scripts/work/sync.sh`, optional `target` = `--omit` list), `checkpoint`, `validate`, or `data` (`target` = e.g. `atom-12345` or `all`).
 
 ## Train Jobs
@@ -29,9 +29,9 @@ Rules:
 
 ## Gen Jobs
 
-| id | hosts | config | mp_total | mode | sync_to |
-| --- | --- | --- | --- | --- | --- |
-<!-- | gen-4types-ex | data_generation | gen_mol2_4types.json | 3 | cpu | dgx1 | -->
+| id | hosts | config | mp_total | mode | sync_to | env |
+| --- | --- | --- | --- | --- | --- | --- |
+<!-- | gen-4types-ex | data_generation | gen_mol2_4types.json | 3 | cpu | dgx1 | - | -->
 
 ## Sync Jobs
 
