@@ -71,6 +71,7 @@ class HostConfig:
     repo_dir: str
     scheduler: str
     gpu_priority: List[int] = dataclasses.field(default_factory=list)
+    test_only_gpus: List[int] = dataclasses.field(default_factory=list)
     fair_share_gpus: int = 4
     max_gpus: int = 6
     idle_max_util: int = 5
@@ -273,6 +274,7 @@ def load_hosts_config(path: Path) -> Config:
             repo_dir=str(cfg.get("repo_dir", "~/workspace/cc2cc_test5")),
             scheduler=sched,
             gpu_priority=[int(g) for g in cfg.get("gpu_priority", [0, 1, 2, 3, 4, 5, 6, 7])],
+            test_only_gpus=[int(g) for g in cfg.get("test_only_gpus", [])],
             fair_share_gpus=int(cfg.get("fair_share_gpus", 4)),
             max_gpus=int(cfg.get("max_gpus", 6)),
             idle_max_util=int(cfg.get("idle_max_util", 5)),
@@ -908,7 +910,10 @@ def submit_train(
     env_inline = f"{env_exports} " if env_exports else ""
 
     if host.scheduler == "direct":
-        gpu = status.available_gpus[0]
+        train_gpus = [g for g in status.available_gpus if g not in host.test_only_gpus]
+        if not train_gpus:
+            return False
+        gpu = train_gpus[0]
         script = (
             f'export RHO_INPUT={shlex.quote(job.rho)} SPLIT_CONFIG={shlex.quote(job.split)} '
             f'SEED={job.seed} EPOCH={job.epoch} MODEL={shlex.quote(job.model)}\n'
@@ -1919,10 +1924,11 @@ def run_cycle(cfg: Config, runner: HostRunner, wishlist_path: Path, queue: Path,
             elif st.scheduler == "direct":
                 hc = cfg.hosts[name]
                 mi = "cap" if st.min_idle is None else str(st.min_idle)
+                test_only_suffix = f" test_only={hc.test_only_gpus}" if hc.test_only_gpus else ""
                 print(
                     f"Host {name} (direct): my_gpus={st.my_gpu_count}/{hc.max_gpus} "
                     f"fair_share={hc.fair_share_gpus} min_idle={mi} "
-                    f"eligible={st.eligible} idle={st.available_gpus}"
+                    f"eligible={st.eligible} idle={st.available_gpus}{test_only_suffix}"
                 )
             elif st.scheduler == "k8s":
                 hc = cfg.hosts[name]

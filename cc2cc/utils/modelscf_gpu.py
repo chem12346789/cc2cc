@@ -9,13 +9,14 @@ from gpu4pyscf.dft.numint import _scale_ao
 from gpu4pyscf.grad import rhf as rhf_grad
 from gpu4pyscf.grad import rks as rks_grad
 from gpu4pyscf.lib import logger
-from gpu4pyscf.lib.cupy_helper import tag_array, transpose_sum
+from gpu4pyscf.lib.cupy_helper import add_sparse, tag_array, take_last2d, transpose_sum
 
 from cc2cc.utils.GridsGPU import (
     eval_xc_eff_gpu,
     get_cached_gdftopt,
     iterate_grid_response_segments,
     iterate_grid_segments,
+    screen_cube_shells,
 )
 from cc2cc.utils.ModelClass import ModelClass
 from cc2cc.utils.helper.runtime.env_var import MAX_GPU_JK_NAO
@@ -23,7 +24,7 @@ from cc2cc.utils.helper.runtime.xc_profile import XCStageProfiler
 
 
 def get_veff_modified_gpu(
-    ks, modeldict: ModelClass, max_memory_gpu=4000, *, unrestricted: bool
+    ks, modeldict: ModelClass, max_memory_gpu=15000, *, unrestricted: bool
 ) -> None:
     """Install the GPU model potential with an explicitly selected spin mode."""
     nspin = 2 if unrestricted else 1
@@ -63,37 +64,67 @@ def get_veff_modified_gpu(
             dms_sorted = tag_array(dms, mo_coeff=mo_coeff, mo_occ=mo_occ)
 
         nao = mol.nao
+        cache_sig = (
+            grids._model_gdftopt_key,
+            int(grids.coords.data.ptr),
+            int(grids.coords.shape[0]),
+            getattr(grids, "cube_type", None),
+            getattr(grids, "cube_size", None),
+            max_memory,
+        )
+        if getattr(grids, "_cube_non0ao_sig", None) != cache_sig:
+            grids._cube_non0ao_cache = {}
+            grids._cube_non0ao_sig = cache_sig
+        shell_cache = grids._cube_non0ao_cache
 
-        def block_loop(ao_deriv):
-            ao_buffer = None
-            for weights, coords in iterate_grid_segments(
-                sorted_mol,
-                grids,
-                nao,
-                ao_deriv,
-                max_memory=max_memory // (2 * modeldict.model.cube_size),
+        nelec = cp.zeros((nspin, 1), dtype=cp.float64)
+        excsum = cp.zeros(1, dtype=cp.float64)
+        vmat = cp.zeros((nspin, 1, nao, nao), dtype=cp.float64)
+        profile.mark("setup")
+
+        if xctype == "GGA":
+            aow_buffer = None
+            block_memory = max(max_memory // (2 * modeldict.model.cube_size), 1)
+            cube_rho = None
+            for block_idx, (weights, coords) in enumerate(
+                iterate_grid_segments(
+                    sorted_mol,
+                    grids,
+                    nao,
+                    1,
+                    max_memory=block_memory,
+                )
             ):
                 gridcube = grids.gen_cube(sorted_mol, dms_sorted, coords)
                 profile.record_block(len(coords), len(gridcube.coords))
                 profile.mark("cube coordinates")
-                comp = (ao_deriv + 1) * (ao_deriv + 2) * (ao_deriv + 3) // 6
-                ao_size = comp * sorted_mol.nao * len(gridcube.coords)
-                if ao_buffer is None or ao_buffer.size < ao_size:
-                    allocation_start = profile.start_host_timer()
-                    ao_buffer = cp.empty(ao_size, dtype=cp.float64)
-                    profile.record_host_time("AO buffer allocation", allocation_start)
+                cache_key = (1, block_idx)
+                if cache_key in shell_cache:
+                    shell_slice = shell_cache[cache_key]
+                else:
+                    shell_slice = screen_cube_shells(gridcube, grids.opt)
+                    shell_cache[cache_key] = shell_slice
+                    profile.mark("AO screening")
                 cube_rho = (
                     gridcube.gen_cube_rho_uks
                     if unrestricted
                     else gridcube.gen_cube_rho_rks
                 )
                 rho_cube, vxc_mat, ao = cube_rho(
-                    ni, dms_sorted, ao_buffer=ao_buffer, profile=profile
+                    ni,
+                    dms_sorted,
+                    ao_deriv=1,
+                    shell_slice=shell_slice,
+                    profile=profile,
                 )
-                energy_den, middle_cube = eval_xc_eff_gpu(modeldict, rho_cube, weights)
+                energy_den, middle_cube = eval_xc_eff_gpu(
+                    modeldict, rho_cube, weights
+                )
                 profile.mark("model + DLPack")
-
                 excsum[0] += cp.sum(energy_den)
+                if ao.shape[1] == 0:
+                    del gridcube, rho_cube, vxc_mat, ao, energy_den, middle_cube
+                    continue
                 if unrestricted:
                     wv = cp.einsum(
                         "islpC,piC->slpC", vxc_mat, middle_cube, optimize=True
@@ -103,37 +134,25 @@ def get_veff_modified_gpu(
                         "ixgC,giC->xgC", vxc_mat, middle_cube, optimize=True
                     )[None]
                 wv = wv.reshape(nspin, 4, len(gridcube.coords))
+                wv[:, 0] *= 0.5  # The density term is doubled by symmetrization.
                 profile.mark("XC contraction")
 
-                yield ao, wv
-                deletion_start = profile.start_host_timer()
-                del ao, wv, rho_cube, vxc_mat, energy_den, middle_cube, gridcube
-                profile.record_host_time("host deletion", deletion_start)
-                profile.mark("generator release")
-
-        nelec = cp.zeros((nspin, 1), dtype=cp.float64)
-        excsum = cp.zeros(1, dtype=cp.float64)
-        vmat = cp.zeros((nspin, 1, nao, nao), dtype=cp.float64)
-        profile.mark("setup")
-
-        if xctype == "GGA":
-            aow_buffer = None
-            for ao, wv in block_loop(1):
-                profile.mark("block handoff")
                 if aow_buffer is None or aow_buffer.size < ao[0].size:
                     aow_buffer = cp.empty(ao[0].size, dtype=cp.float64)
-                    profile.mark("AO scratch allocation")
-                profile.mark("AO scratch check")
-                wv[:, 0] *= 0.5  # The density term is doubled by symmetrization.
-                profile.record_ao_layout(ao, wv[0], aow_buffer)
-                profile.mark("AO weight preparation")
                 for spin in range(nspin):
-                    aow = _scale_ao(ao, wv[spin], out=aow_buffer)
+                    aow = _scale_ao(
+                        ao, cp.ascontiguousarray(wv[spin]), out=aow_buffer
+                    )
                     profile.mark("AO weighting")
-                    vmat[spin, 0] += cp.dot(ao[0], aow.T)
+                    if gridcube.ao_idx is None:
+                        vmat[spin, 0] += cp.dot(ao[0], aow.T)
+                    else:
+                        vtmp = cp.ascontiguousarray(cp.dot(ao[0], aow.T))
+                        add_sparse(vmat[spin, 0], vtmp, gridcube.ao_idx)
                     profile.mark("matrix GEMM")
-                del ao, wv, aow
-                profile.mark("caller release")
+                del gridcube, rho_cube, vxc_mat, ao, energy_den, middle_cube, wv
+
+            del aow_buffer
 
             vmat = vmat.reshape((-1, nao, nao))
             if unrestricted:
@@ -285,7 +304,7 @@ def get_veff_modified_gpu(
 
 
 def get_veff_grad_modified_gpu(
-    ks_grad, modeldict: ModelClass, max_memory_gpu=4000, *, unrestricted: bool
+    ks_grad, modeldict: ModelClass, max_memory_gpu=15000, *, unrestricted: bool
 ) -> None:
     """Install the GPU model gradient with an explicitly selected spin mode."""
     nspin = 2 if unrestricted else 1
@@ -338,18 +357,23 @@ def get_veff_grad_modified_gpu(
         try:
             for atom, weights, coords, weight1 in blocks:
                 gridcube = grids.gen_cube(sorted_mol, dms, coords)
+                shell_slice = screen_cube_shells(gridcube, opt)
                 cube_rho = (
                     gridcube.gen_cube_rho_uks
                     if unrestricted
                     else gridcube.gen_cube_rho_rks
                 )
-                rho_cube, vxc_mat, ao = cube_rho(ni, dms, ao_deriv=2)
+                rho_cube, vxc_mat, ao = cube_rho(
+                    ni, dms, ao_deriv=2, shell_slice=shell_slice
+                )
                 outputs = eval_xc_eff_gpu(
                     modeldict, rho_cube, weights, weight_response=grid_response
                 )
                 middle_cube = outputs[1]
                 if grid_response:
                     exc_grid += cp.einsum("p,axp->ax", outputs[2], weight1)
+                if ao.shape[1] == 0:
+                    continue
                 if unrestricted:
                     wv = cp.einsum(
                         "islpC,piC->slpC", vxc_mat, middle_cube, optimize=True
@@ -361,14 +385,25 @@ def get_veff_grad_modified_gpu(
                 wv[:, 0] *= 0.5  # The density term enters both AO-derivative terms.
                 wv = wv.reshape(nspin, 4, len(gridcube.coords))
                 for spin in range(nspin):
-                    vtmp = rks_grad._gga_grad_sum_(
-                        ao, cp.ascontiguousarray(wv[spin])
+                    vtmp = cp.ascontiguousarray(
+                        rks_grad._gga_grad_sum_(
+                            ao, cp.ascontiguousarray(wv[spin])
+                        )
                     )
-                    vmat[spin] += vtmp
+                    if gridcube.ao_idx is None:
+                        vmat[spin] += vtmp
+                        if grid_response:
+                            spin_dm_sub = dm_sorted[spin] if unrestricted else dm_sorted
+                    else:
+                        add_sparse(vmat[spin], vtmp, gridcube.ao_idx)
+                        if grid_response:
+                            spin_dm_full = dm_sorted[spin] if unrestricted else dm_sorted
+                            spin_dm_sub = take_last2d(
+                                cp.ascontiguousarray(spin_dm_full), gridcube.ao_idx
+                            )
                     if grid_response:
                         # The block's grid points move with their parent nucleus.
-                        spin_dm = dm_sorted[spin] if unrestricted else dm_sorted
-                        exc_grid[atom] += 2 * cp.einsum("xij,ji->x", vtmp, spin_dm)
+                        exc_grid[atom] += 2 * cp.einsum("xij,ji->x", vtmp, spin_dm_sub)
         finally:
             grids.opt = previous_opt
 
@@ -435,7 +470,7 @@ def get_veff_grad_modified_gpu(
 
         grids = ks_grad_.grids if ks_grad_.grids is not None else mf.grids
         if grids.coords is None:
-            grids.build(with_non0tab=False, sort_grids=False)
+            grids.build(with_non0tab=False, sort_grids=True)
         ni = mf._numint
         gradient = get_model_gradient(
             ni, mol, grids, mf.xc, dm, ks_grad_.grid_response

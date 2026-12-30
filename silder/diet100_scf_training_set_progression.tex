@@ -1,6 +1,7 @@
 \documentclass[11pt]{article}
 \usepackage[paperwidth=1195.52pt,paperheight=672.48pt,margin=0pt]{geometry}
 \usepackage{tikz}
+\usepackage{graphicx}
 \usetikzlibrary{arrows.meta,calc,positioning,shadings,shapes.geometric}
 \usepackage{amsmath,amssymb,booktabs,array,colortbl}
 \usepackage{xcolor}
@@ -122,10 +123,10 @@
 
   % Footer
   \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (61.97,27.0)
-    {Source: \texttt{transformer+dense\_mix\_e3nn\_4\_correct.py} (see page 6 for the decoupled gate).};
+    {Source: \texttt{transformer+dense\_mix\_e3nn\_4\_correct.py} (see page 2 for the decoupled gate).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ CubeXC};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {1\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {1\ /\ 12};
 \end{tikzpicture}
 
 % ==============================================================================
@@ -208,8 +209,8 @@
   \node[anchor=west,font=\fontsize{13.5}{16}\selectfont\bfseries,text=ccnavy] at (78,244) {Head-to-head comparison};
 
   \node[anchor=north west,inner sep=0pt] at (78,224) {
-    \fontsize{8.8}{15.2}\selectfont
-    \setlength{\tabcolsep}{7.8pt}
+    \fontsize{8.4}{13.0}\selectfont
+    \setlength{\tabcolsep}{7.2pt}
     \begin{tabular}{@{}llll@{}}
       \toprule
       \color{ccslate}\bfseries PROPERTY &
@@ -223,39 +224,267 @@
       DenseNet\_center in     & Unscaled $c$                    & Coupled $s \odot c$           & \color{ccaccent}\bfseries Unscaled $c$ (decoupled) \\
       Step-0 vacuum bias      & $w_k = 1/6$ ($< 0$ shift)       & $w_k = 1/6$ ($< 0$ shift)     & \color{ccaccent}\bfseries $g(0) = 0,\ \alpha(0) = 0.5$ \\
       Vacuum / $E(3)$ / SCF   & Yes / Yes / Yes                 & Yes / Yes / Yes               & \color{ccaccent}\bfseries Yes / Yes / Yes ($C^\infty$) \\
+      \rowcolor{ccrowalt}
+      ex4 ep 1115 MAE (109)   & \color{ccaccent}\bfseries 0.97 / 4.46 (\texttt{2027805}) & --               & \color{ccred}\bfseries 1.64 / 10.72 (\texttt{447713}) \\
+      \rowcolor{ccambersoft!55}
+      ex4 SCF-VV10 (109, s1)  & pending (\texttt{2027805}, ep 1565) & -- (77-mol: 13.20)        & \color{ccred}\bfseries 6.95* (\texttt{447713}, 40/41) \\
       \bottomrule
     \end{tabular}
   };
 
-  % ==================== BOTTOM-RIGHT CARD: WHY TEST ON 105 ====================
+  % ==================== BOTTOM-RIGHT CARD: MATCHED A/B RESULT ====================
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (758,64) rectangle (1137.7,266);
-  \node[anchor=west,font=\fontsize{13.5}{16}\selectfont\bfseries,text=ccnavy] at (778,244) {Why test on the 105-mol baseline};
+  \node[anchor=west,font=\fontsize{13.0}{15.5}\selectfont\bfseries,text=ccnavy] at (778,244) {Matched A/B: 109-sys \texttt{ex4} (+\texttt{si2h6}, s1)};
 
-  \fill[ccaccent] (778,191) rectangle (781,222);
-  \node[anchor=north west,text width=326pt,font=\fontsize{8.8}{11.2}\selectfont,text=ccnavy] at (788,224)
-    {\textbf{1. Signed VV10-subtracted residual}\\[1pt]
-     {\color{ccslate}$\Delta e = e_{\mathrm{CC}} - e_{\mathrm{B3LYP}} - e_{\mathrm{VV10}}$ flips sign across space while $c_k < 0$; $\tanh$ gates add or subtract locally.}};
+  \fill[ccred] (778,191) rectangle (781,222);
+  \node[anchor=north west,text width=328pt,font=\fontsize{8.5}{11.0}\selectfont,text=ccnavy] at (788,224)
+    {\textbf{1. Matched ep 1115 loss (\texttt{2027805} vs.\ \texttt{447713})}\\[1pt]
+     {\color{ccslate}Same 109 systems (+\texttt{si2h6}, \texttt{dft\_post\_vv10}, s1): \texttt{\_4\_gate} train/eval MAE 1.64 / 10.72 vs.\ \texttt{\_4\_correct} 0.97 / 4.46 kcal/mol (ep 1565: 8.18 / 10.1 vs.\ 2.67 / 9.30).}};
 
-  \fill[ccaccent] (778,137) rectangle (781,168);
-  \node[anchor=north west,text width=326pt,font=\fontsize{8.8}{11.2}\selectfont,text=ccnavy] at (788,170)
-    {\textbf{2. Zero-bias tail initialization}\\[1pt]
-     {\color{ccslate}$g(0)=0$ removes softmax's step-0 negative tail shift and preserves exact $\hat{y}(0)=0$ \& 2nd-order grads.}};
+  \fill[ccamber] (778,137) rectangle (781,168);
+  \node[anchor=north west,text width=328pt,font=\fontsize{8.5}{11.0}\selectfont,text=ccnavy] at (788,170)
+    {\textbf{2. DIET100 SCF-VV10 (\texttt{447713}, ep 2395)}\\[1pt]
+     {\color{ccslate}\texttt{447713}: 6.95* (s1 1.54, s2 1.78, s3 0.77, s4 1.82, s5 1.04*; train/eval 1.30 / 7.03; native $r = +0.17$). Matched \texttt{2027805} is training (ep 1565/2400).}};
 
-  \fill[ccaccent] (778,84) rectangle (781,115);
-  \node[anchor=north west,text width=326pt,font=\fontsize{8.8}{11.2}\selectfont,text=ccnavy] at (788,117)
-    {\textbf{3. Clean A/B test plan}\\[1pt]
-     {\color{ccslate}Train directly on 105 mols (\texttt{ex4}, \texttt{dft\_post\_vv10}, seeds 0--1) vs.\ current 5.27 Post / 5.29 native SCF-VV10.}};
+  \fill[ccslate] (778,84) rectangle (781,115);
+  \node[anchor=north west,text width=328pt,font=\fontsize{8.5}{11.0}\selectfont,text=ccnavy] at (788,117)
+    {\textbf{3. Why \texttt{3012888} (5.03) is not matched}\\[1pt]
+     {\color{ccslate}\texttt{3012888} used 108 systems (no \texttt{si2h6}). Adding \texttt{si2h6} shifted \texttt{\_4\_correct} on other targets (\texttt{310316}: 5.64$\to$6.16; \texttt{568387}: 5.36$\to$6.86); DIET100 A/B awaits \texttt{2027805}.}};
 
   % Footer
-  \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (61.97,27.0)
-    {Source: \texttt{cc2cc/utils/model/transformer+dense\_mix\_e3nn\_4\_gate.py} vs.\ \texttt{...\_4\_correct.py} / \texttt{...\_4\_scaled.py} (CPU float64 verified).};
+  \node[anchor=west,font=\fontsize{8.6}{11}\selectfont,text=ccslate] at (61.97,27.0)
+    {Source: \texttt{...\_4\_gate.py} (\texttt{atom-447713}) vs.\ \texttt{...\_4\_correct.py} (\texttt{atom-2027805}), \texttt{dft\_post\_vv10}, 109 systems (+\texttt{si2h6}). *40/41 DIET100 subsets (238/238 conv., UPU23 running).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ GATING HEAD};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {2\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {2\ /\ 12};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 3: Rotation sensitivity
+% Page 3: Training loss function
+% ==============================================================================
+\newpage
+\noindent\begin{tikzpicture}[x=1pt,y=1pt]
+  \clip (0,0) rectangle (1195.52,672.48);
+
+  \shade[top color=ccbgtop,bottom color=ccbgbot] (0,0) rectangle (1195.52,672.48);
+
+  \fill[ccringfill,opacity=0.45] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (135);
+
+  % Header accent bar + titles
+  \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
+  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {TRAINING OBJECTIVE / CubeXC LOSS FUNCTION};
+  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Multi-term physics-informed training loss};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Combines relative total \& atomization energies, nuclear forces, and grid-resolved energy densities (\texttt{float64})};
+
+  % ==================== TOP CARD: MASTER EQUATION ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,434) rectangle (1137.7,538);
+  \filldraw[fill=ccrowalt,draw=ccborder,line width=0.8pt,rounded corners=7pt] (76,464) rectangle (1119.5,526);
+  \node[anchor=center,font=\fontsize{10.8}{13}\selectfont,text=ccnavy] at (597.75,495)
+    {$\mathcal{L}_{\mathrm{tot}}
+      =\underbrace{\dfrac{w_{\mathrm{sys}}\lambda_{\mathrm{ene}}}{|E^{\mathrm{ref}}|+\epsilon}\bigl(E^{\mathrm{ref}}-\hat{E}\bigr)^2}_{\mathcal{L}_{\mathrm{ene}}\;\text{(total energy)}}
+      +\underbrace{\dfrac{w_{\mathrm{sys}}\lambda_{\mathrm{at}}}{|\Delta E_{\mathrm{at}}^{\mathrm{ref}}|+\epsilon}\bigl(\Delta E_{\mathrm{at}}^{\mathrm{ref}}-\Delta\hat{E}_{\mathrm{at}}\bigr)^2}_{\mathcal{L}_{\mathrm{atomic}}\;\text{(atomization)}}
+      +\underbrace{w_{\mathrm{sys}}\lambda_{\mathrm{grad}}\,\bigl\|\mathbf{F}^{\mathrm{ref}}-\hat{\mathbf{F}}\bigr\|_2^2}_{\mathcal{L}_{\mathrm{grad}}\;\text{(nuclear forces)}}
+      +\underbrace{w_{\mathrm{sys}}\lambda_{\mathrm{abs}}\sum_g\bigl(w_g\Delta e_g^{\mathrm{ref}}-\hat{y}_g\bigr)^2}_{\mathcal{L}_{\mathrm{abs}}\;\text{(grid density)}}$};
+  \node[anchor=center,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (597.75,448)
+    {All quantities in hartree (Ha) $\cdot$ $\hat{y}_g=w_g\Delta e_\theta(\mathbf{r}_g)$, $\hat{E}=\sum_g\hat{y}_g$ $\cdot$ Base loss: \texttt{MSELoss(sum)} $\cdot$ Optional ZMP terms ($\mathcal{L}_{\mathrm{resp}}$, $\mathcal{L}_{\mathrm{OV}}$) off by default.};
+
+  % ==================== LEFT 2x2 GRID: 4 LOSS TERMS ====================
+  % Card 1: Total energy
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,248) rectangle (405,418);
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont\bfseries,text=ccnavy] at (76,396) {1. Total energy ($\mathcal{L}_{\mathrm{ene}}$)};
+  \node[anchor=east,fill=ccsoft,rounded corners=4pt,inner xsep=6pt,inner ysep=3pt,font=\fontsize{8.2}{10}\selectfont\bfseries,text=ccaccent]
+    at (389,396) {$\lambda_{\mathrm{ene}}=1 \cdot$ rel.\ wt.\ ON};
+  \node[anchor=north west,text width=312pt,font=\fontsize{9.0}{12.5}\selectfont,text=ccslate] at (76,374)
+    {\textbf{\color{ccnavy}Target:} $E^{\mathrm{ref}} = E_{\mathrm{CC}} - E_{\mathrm{base}}$ (e.g.\ $E_{\mathrm{CC}} - E_{\mathrm{B3LYP}} - E_{\mathrm{VV10}}$ for \texttt{dft\_post\_vv10}).\\[4pt]
+     \textbf{\color{ccnavy}Normalization:} L1 relative weight divides by $|E^{\mathrm{ref}}| + \epsilon$, keeping small and large systems balanced.\\[4pt]
+     \textbf{\color{ccnavy}Scope:} Always active on every training atom and molecule.};
+
+  % Card 2: Atomization energy
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (423,248) rectangle (770,418);
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont\bfseries,text=ccnavy] at (441,396) {2. Atomization ($\mathcal{L}_{\mathrm{atomic}}$)};
+  \node[anchor=east,fill=ccsoft,rounded corners=4pt,inner xsep=6pt,inner ysep=3pt,font=\fontsize{8.2}{10}\selectfont\bfseries,text=ccaccent]
+    at (754,396) {$\lambda_{\mathrm{at}}=1 \cdot$ rel.\ wt.\ ON};
+  \node[anchor=north west,text width=312pt,font=\fontsize{9.0}{12.5}\selectfont,text=ccslate] at (441,374)
+    {\textbf{\color{ccnavy}Definition:} $\Delta\hat{E}_{\mathrm{at}} = \hat{E}_{\mathrm{mol}} - \sum_A \nu_A\,\hat{E}_A$, evaluating constituent neutral reference atoms live in the same graph.\\[4pt]
+     \textbf{\color{ccnavy}Role:} Directly trains chemical energy differences rather than absolute energies alone.\\[4pt]
+     \textbf{\color{ccnavy}Guard:} Off for single atoms or if $|\Delta E_{\mathrm{at}}^{\mathrm{ref}}| < 10^{-10}$ Ha.};
+
+  % Card 3: Nuclear forces
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (405,232);
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont\bfseries,text=ccnavy] at (76,210) {3. Nuclear forces ($\mathcal{L}_{\mathrm{grad}}$)};
+  \node[anchor=east,fill=cctrainhdr,rounded corners=4pt,inner xsep=6pt,inner ysep=3pt,font=\fontsize{8.2}{10}\selectfont\bfseries,text=ccslate]
+    at (389,210) {$\lambda_{\mathrm{grad}}=1 \cdot$ rel.\ wt.\ OFF};
+  \node[anchor=north west,text width=312pt,font=\fontsize{9.0}{12.5}\selectfont,text=ccslate] at (76,188)
+    {\textbf{\color{ccnavy}Chain rule:} $\hat{F}_x = \frac{\partial\hat{E}}{\partial\mathbf{x}}\cdot\frac{\partial\mathbf{x}}{\partial R_x} + \frac{\partial\hat{E}}{\partial\mathbf{w}}\cdot\frac{\partial\mathbf{w}}{\partial R_x}$ via autograd (\texttt{create\_graph=True}).\\[4pt]
+     \textbf{\color{ccnavy}Includes:} Both cube-feature gradients (\texttt{grad2force}) and quadrature-weight nuclear response (\texttt{grid\_weight\_response}).\\[4pt]
+     \textbf{\color{ccnavy}Guard:} Skipped when grid points $\ge 250000$.};
+
+  % Card 4: Grid energy density
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (423,64) rectangle (770,232);
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont\bfseries,text=ccnavy] at (441,210) {4. Grid density ($\mathcal{L}_{\mathrm{abs}}$)};
+  \node[anchor=east,fill=ccambersoft,rounded corners=4pt,inner xsep=6pt,inner ysep=3pt,font=\fontsize{8.2}{10}\selectfont\bfseries,text=ccamber]
+    at (754,210) {$\lambda_{\mathrm{abs}}=0.01 \cdot$ rel.\ wt.\ OFF};
+  \node[anchor=north west,text width=312pt,font=\fontsize{9.0}{12.5}\selectfont,text=ccslate] at (441,188)
+    {\textbf{\color{ccnavy}Target:} Weighted per-grid-point residual $w_g\Delta e^{\mathrm{ref}}(\mathbf{r}_g)$ from \texttt{tol\_delta\_grids} (minus $e_{\mathrm{VV10}}$ when applicable).\\[4pt]
+     \textbf{\color{ccnavy}Role:} Regularizes local XC density shape so global error cancellation cannot hide local spikes.\\[4pt]
+     \textbf{\color{ccnavy}Guard:} Masked to 0 if grid sum differs from $E^{\mathrm{ref}}$ by $> 0.01$ kcal/mol/atom.};
+
+  % ==================== RIGHT CARD: PRODUCTION SETTINGS & WEIGHTING ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (788,64) rectangle (1137.7,418);
+  \node[anchor=west,font=\fontsize{13.0}{15.5}\selectfont\bfseries,text=ccnavy] at (808,396) {Production settings \& weighting};
+
+  \node[anchor=north west,inner sep=0pt] at (808,376) {
+    \fontsize{8.7}{15.4}\selectfont
+    \setlength{\tabcolsep}{6.0pt}
+    \begin{tabular}{@{}ll@{}}
+      \toprule
+      \color{ccslate}\bfseries SETTING &
+      \color{ccaccent}\bfseries PRODUCTION VALUE \\
+      \midrule
+      Base loss / norm    & \texttt{MSELoss(sum)} / \texttt{L1Loss} \\
+      $\lambda_{\mathrm{ene}}, \lambda_{\mathrm{at}}, \lambda_{\mathrm{grad}}, \lambda_{\mathrm{abs}}$ & \textbf{1, 1, 1, 0.01} \\
+      Relative weight     & ON (\texttt{ene}, \texttt{atomic}); OFF (\texttt{grad}, \texttt{abs}) \\
+      Relative $\epsilon$ & $10^{-10}$ (testing $10^{-5}, 10^{-4}$) \\
+      System $w_{\mathrm{sys}}$ & $N_{\mathrm{atom}}$ (mol); \textbf{4} (atom, $10\times$/ep) \\
+      Optimizer           & \texttt{AdamW} (lr $3{\times}10^{-4}$, wd $10^{-12}$) \\
+      Grad clip / sched.  & \texttt{max\_norm=1}, \texttt{cosine\_warm} ($T_0{=}160$) \\
+      ZMP terms           & \texttt{if\_zmp\_response=0}, \texttt{if\_zmp\_ov=0} \\
+      \bottomrule
+    \end{tabular}
+  };
+
+  \filldraw[fill=ccsoft,draw=ccaccent!65,line width=0.9pt,rounded corners=6pt] (808,82) rectangle (1117.7,156);
+  \node[anchor=north west,text width=292pt,font=\fontsize{8.5}{11.6}\selectfont,text=ccnavy] at (818,148)
+    {\textbf{\color{ccaccent}Why atom weighting + repeats?}\\[2pt]
+     {\color{ccslate}Setting \texttt{mol0\_weighting=4} and \texttt{append\_mol0=9} ($10\times$/epoch) anchors single-atom energies so $\mathcal{L}_{\mathrm{atomic}}$ stays well-conditioned across molecules.}};
+
+  % Footer
+  \node[anchor=west,font=\fontsize{8.6}{11}\selectfont,text=ccslate] at (61.97,27.0)
+    {Sources: \texttt{cc2cc/utils/ModelClass.py}, \texttt{cc2cc/utils/DataBase.py}, \texttt{scripts/train/train\_direct.bash}.};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {TRAINING $\cdot$ LOSS FUNCTION};
+  \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {3\ /\ 12};
+\end{tikzpicture}
+
+% ==============================================================================
+% Hidden slide: ZMP full-OV stationarity loss (zmp_ov) — change \iffalse to \iftrue to show
+% ==============================================================================
+\iffalse
+\newpage
+\noindent\begin{tikzpicture}[x=1pt,y=1pt,
+  ovbox/.style={draw=ccborder,line width=1.0pt,rounded corners=6pt,fill=ccrowalt,align=center,font=\fontsize{9.0}{11.5}\selectfont,text=ccnavy,minimum height=62pt},
+  ovacc/.style={ovbox,draw=ccaccent,fill=ccsoft,text=ccnavy},
+  ovamb/.style={ovbox,draw=ccamber,fill=ccambersoft!70,text=ccnavy},
+  ovarr/.style={-{Latex[length=5pt]},line width=1.1pt,draw=ccslate}
+]
+  \clip (0,0) rectangle (1195.52,672.48);
+
+  \shade[top color=ccbgtop,bottom color=ccbgbot] (0,0) rectangle (1195.52,672.48);
+
+  \fill[ccringfill,opacity=0.45] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (135);
+
+  % Header accent bar + titles
+  \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
+  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {TRAINING OBJECTIVE / DENSITY CONSTRAINT (\texttt{zmp\_ov})};
+  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {What the ZMP full-OV setting (\texttt{--if\_zmp\_ov}) does};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Enforces Brillouin-type orbital stationarity at the saved ZMP density without solving SCF during training};
+
+  % ==================== TOP CARD: OBJECTIVE & FACTORIZED PIPELINE ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,342) rectangle (1137.7,538);
+  \node[anchor=west,font=\fontsize{13.5}{16}\selectfont\bfseries,text=ccnavy] at (78,516) {Stationarity objective \& factorized OV contraction};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont,text=ccmuted] at (1117.7,516) {Training split only $\cdot$ no dense $(x, ai)$ Jacobian stored};
+
+  % Equation banner
+  \filldraw[fill=ccrowalt,draw=ccborder,line width=0.8pt,rounded corners=6pt] (78,448) rectangle (1117.7,505);
+  \node[anchor=center,font=\fontsize{11.5}{14}\selectfont,text=ccnavy] at (597.85,486)
+    {$F_{\mathrm{tot},ai}^{(s)}=\dfrac{1}{2n_s}\!\left.\dfrac{\partial(E_0+E_\theta)}{\partial\kappa_{ai}^{(s)}}\right|_{\kappa=0}
+      =F_{0,ai}^{(s)}+f_{\theta,ai}^{(s)}\to 0,
+      \qquad
+      \mathcal{L}_{\mathrm{OV}}=w_{\mathrm{data}}\,\lambda_{\mathrm{OV}}\sum_{s=1}^{N_s}\ell\!\left(F_{0,\mathrm{OV}}^{(s)}+f_{\theta,\mathrm{OV}}^{(s)}\right)$};
+  \node[anchor=center,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (597.85,457)
+    {Penalizes every occupied--virtual pair $(a,i)$ per spin block $s$ at the fixed ZMP integer-occupation determinant (\texttt{L1Loss} or \texttt{MSELoss}; \texttt{zmp\_ov\_abs\_error} in Ha).};
+
+  % 4-stage pipeline
+  \node[ovbox,minimum width=224pt] (ov1) at (190,391)
+    {\textbf{1. Model input derivative}\\[2pt]
+     $g_{c,f,q}=\partial E_\theta / \partial x_{c,f,q}$\\
+     {\color{ccslate}\fontsize{8.2}{10}\selectfont autograd with \texttt{create\_graph=True}}};
+  \node[ovacc,minimum width=234pt] (ov2) at (454,391)
+    {\textbf{2. Compact chain (\texttt{ov\_chain\_v1})}\\[2pt]
+     $w_{g,d}^{(s)}=\sum_f g_{c,f,q}\,C_{c,f,q,s,d}$\\
+     {\color{ccslate}\fontsize{8.2}{10}\selectfont contracts to 4 spin-density comps $(\rho,\nabla\rho)$}};
+  \node[ovacc,minimum width=246pt] (ov3) at (730,391)
+    {\textbf{3. Tiled AO--MO contraction}\\[2pt]
+     $M^{(s)}=V_\theta^{(s)}C_o^{(s)}\;\to\;f_{\theta,\mathrm{OV}}^{(s)}=C_v^{(s)\mathsf T}M^{(s)}$\\
+     {\color{ccslate}\fontsize{8.2}{10}\selectfont tiles of \texttt{--zmp\_ov\_block\_size} (256 centers)}};
+  \node[ovamb,minimum width=230pt] (ov4) at (1003,391)
+    {\textbf{4. Custom adjoint backward}\\[2pt]
+     Recomputes AO tiles $\to \bar w^{(s)} \to \nabla_\theta\mathcal{L}_{\mathrm{OV}}$\\
+     {\color{ccslate}\fontsize{8.2}{10}\selectfont \texttt{pyscf} CPU or \texttt{gpu4pyscf} CUDA DLPack}};
+
+  \draw[ovarr] (ov1.east) -- (ov2.west);
+  \draw[ovarr] (ov2.east) -- (ov3.west);
+  \draw[ovarr] (ov3.east) -- (ov4.west);
+
+  % ==================== BOTTOM-LEFT CARD: ZMP_OV VS ZMP_RESPONSE ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (638,324);
+  \node[anchor=west,font=\fontsize{13.5}{16}\selectfont\bfseries,text=ccnavy] at (78,302) {Full-OV (\texttt{zmp\_ov}) vs.\ observable response (\texttt{zmp\_response})};
+
+  \node[anchor=north west,inner sep=0pt] at (78,282) {
+    \fontsize{8.5}{14.8}\selectfont
+    \setlength{\tabcolsep}{6.8pt}
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      \color{ccslate}\bfseries ASPECT &
+      \color{ccslate}\bfseries \texttt{zmp\_response} &
+      \color{ccaccent}\bfseries \texttt{zmp\_ov} (\texttt{--if\_zmp\_ov}) \\
+      \midrule
+      Training target     & Linear $\widehat y \to y^{\mathrm{CC}}$ ($9{+}N_{\mathrm{atom}}$ ops) & \color{ccaccent}\bfseries Direct $F_{0,\mathrm{OV}}^{(s)}+f_{\theta,\mathrm{OV}}^{(s)}=0$ at $P^{\mathrm{ZMP}}$ \\
+      Subspace / gaps     & Pseudoinverse $Q^{(s)}$ + gap floor $\Delta_{\min}$                   & \color{ccaccent}\bfseries Full OV block (no projection / no gap inv.) \\
+      UKS spin blocks     & Averages $\overline c_\theta$ across spins                            & \color{ccaccent}\bfseries Separate per-spin blocks ($\alpha,\beta$) \\
+      Logged error unit   & Mixed (dipole, $r^2$, Gaussian $N_e$)                                 & \color{ccaccent}\bfseries Hartree ($\sum_{s,a,i}|F_{\mathrm{tot},ai}^{(s)}|$) \\
+      Joint execution     & Shares \texttt{ov\_chain\_v1} \& \texttt{ZmpOvCorrection}             & \color{ccaccent}\bfseries Reuses one OV pass if both enabled \\
+      VV10-input model    & Adds projected VV10 term                                              & \color{ccred}\bfseries Unsupported (\texttt{DataBaseVV10} rejected) \\
+      \bottomrule
+    \end{tabular}
+  };
+  \node[anchor=north west,text width=540pt,font=\fontsize{8.4}{11.2}\selectfont,text=ccslate] at (78,94)
+    {\textbf{\color{ccnavy}Key difference:} Neither loss runs SCF; \texttt{zmp\_ov} constrains all orbital pairs directly toward $P^{\mathrm{ZMP}}$ stationarity without operator-subspace truncation.};
+
+  % ==================== BOTTOM-RIGHT CARD: SETTINGS & CONSTRAINTS ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (656,64) rectangle (1137.7,324);
+  \node[anchor=west,font=\fontsize{13.5}{16}\selectfont\bfseries,text=ccnavy] at (676,302) {Settings, sidecars \& runtime rules};
+
+  \fill[ccaccent] (676,227) rectangle (679.2,276);
+  \node[anchor=north west,text width=432pt,font=\fontsize{8.6}{11.6}\selectfont,text=ccnavy] at (687,278)
+    {\textbf{1. Launcher \& CLI flags (all default off / 1.0 / 256 / \texttt{pyscf})}\\[1pt]
+     {\color{ccslate}\texttt{IF\_ZMP\_OV=1} (\texttt{--if\_zmp\_ov}), \texttt{LOSS\_MULTIPLIER\_ZMP\_OV} (\texttt{--loss\_multiplier\_zmp\_ov}), \texttt{ZMP\_OV\_BLOCK\_SIZE} (\texttt{--zmp\_ov\_block\_size}), and \texttt{ZMP\_OV\_AO\_BACKEND} (\texttt{pyscf} CPU or \texttt{gpu4pyscf} CUDA \texttt{GDFTeval\_gto}).}};
+
+  \fill[ccaccent] (676,154) rectangle (679.2,203);
+  \node[anchor=north west,text width=432pt,font=\fontsize{8.6}{11.6}\selectfont,text=ccnavy] at (687,205)
+    {\textbf{2. Required \texttt{rho\_input} \& sidecar metadata}\\[1pt]
+     {\color{ccslate}Requires \texttt{RHO\_INPUT=zmp} or \texttt{zmp\_vv10}; saved \texttt{zmp\_constraint\_baseline\_vv10} must match \texttt{rho\_input}. Needs integer occupations, \texttt{zmp\_fock\_ov\_s\{spin\}}, and fingerprinted \texttt{zmp\_sidecars/data\_*\_ov\_chain\_v1.\{npy,json\}}.}};
+
+  \fill[ccamber] (676,81) rectangle (679.2,130);
+  \node[anchor=north west,text width=432pt,font=\fontsize{8.6}{11.6}\selectfont,text=ccnavy] at (687,132)
+    {\textbf{3. Runtime behavior \& memory note}\\[1pt]
+     {\color{ccslate}Skips \texttt{torch.compile}; dynamically slices \texttt{center}, \texttt{cube5}, and \texttt{cube} inputs; rejects legacy \texttt{--zmp\_ov\_loss}. Tiling bounds temporary AO memory (not autograd graph memory).}};
+
+  % Footer
+  \node[anchor=west,font=\fontsize{8.6}{11}\selectfont,text=ccslate] at (61.97,27.0)
+    {Sources: \texttt{cc2cc/utils/ModelClass.py}, \texttt{cc2cc/utils/DataBase.py}, \texttt{cc2cc/utils/zmp/zmp\_ov\_training.py}, \texttt{docs/zmp\_observables\_merged.tex}.};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {TRAINING $\cdot$ ZMP FULL-OV};
+  \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {3\ /\ 12};
+\end{tikzpicture}
+\fi
+
+% ==============================================================================
+% Page 4: Rotation sensitivity
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -307,11 +536,11 @@
   \node[anchor=west,text=ccslate] at (62,27) {CubeXC: seed 1, epoch 2395 $\cdot$ def2-QZVPPD $\cdot$ No dispersion or VV10};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27) {ROTATION TEST};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {3\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {4\ /\ 12};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 4: Post-SCF and native SCF-VV10 by training size
+% Page 5: Post-SCF and native SCF-VV10 by training size
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -379,45 +608,46 @@
     5/{CC--B3LYPNL / seeds 0/1}/{91}/{+0.16}/{9.31 to 10.24}/{8.14 to 8.42}/{9.33 to 10.05}/{7.91 to 8.28}/{+0.61}/{+0.56 to +0.58}/0,
     6/{CC--B3LYPNL / seeds 0/1}/{105}/{+0.04}/{13.22 to 13.34}/{5.27 to 5.31}/{13.20 to 13.38}/{5.29 to 5.31}/{-0.03 to 0.00}/{-0.06 to -0.02}/0,
     7/{CC--B3LYPNL / seed 0}/{126}/{-0.07}/{9.05}/{9.74}/{9.01}/{9.81}/{+0.70}/{+0.68}/0,
-    8/{CC--B3LYPVV10 / seed 1}/{109}/{--}/{12.51}/{5.61}/{--}/{5.64}/{+0.09}/{+0.06}/0,
-    9/{CC--B3LYP@ZMP / seed 1}/{109}/{--}/{12.74}/{5.44}/{--}/{5.36}/{+0.04}/{-- (native: 0.00)}/0,
-    10/{CC--B3LYPNL / seed 1}/{109}/{--}/{13.08}/{5.04}/{--}/{5.03}/{-0.02}/{-- (native: -0.06)}/1
+    8/{CC--B3LYPVV10 / seed 1}/{108}/{--}/{12.51}/{5.61}/{--}/{5.64}/{+0.09}/{+0.06}/0,
+    9/{CC--B3LYP@ZMP / seed 1}/{108}/{--}/{12.74}/{5.44}/{--}/{5.36}/{+0.04}/{-- (native: 0.00)}/0,
+    10/{CC--B3LYPNL / seed 1}/{108}/{--}/{13.08}/{5.04}/{--}/{5.03}/{-0.02}/{-- (native: -0.06)}/1,
+    11/{CC--B3LYPNL / gate, seed 1}/{109}/{--}/{--}/{--}/{--}/{6.95\textsuperscript{$\dagger$}}/{--}/{-- (native: +0.17)}/0
   }{
-    \pgfmathsetmacro{\ry}{361.75 - \idx * 22}
+    \pgfmathsetmacro{\ry}{360.5 - \idx * 20.4}
     \ifnum\ishigh=1
-      \fill[ccsoft,rounded corners=3pt] (78,{\ry-10}) rectangle (1117.7,{\ry+10});
+      \fill[ccsoft,rounded corners=3pt] (78,{\ry-9.2}) rectangle (1117.7,{\ry+9.2});
     \else
-      \draw[ccgrid,line width=0.5pt] (78,{\ry-12}) -- (1117.7,{\ry-12});
+      \draw[ccgrid,line width=0.5pt] (78,{\ry-10.4}) -- (1117.7,{\ry-10.4});
     \fi
-    \node[anchor=west,font=\fontsize{11}{13}\selectfont,text=ccnavy] at (90,\ry) {\cfg};
-    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccslate] at (296,\ry) {\tsize};
-    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccslate] at (373,\ry) {\tr};
-    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccnavy] at (503,\ry) {\pai};
-    \node[anchor=east,font=\fontsize{11}{13}\selectfont\bfseries,text=ccaccent] at (646,\ry) {\pvv};
-    \node[anchor=east,font=\fontsize{11}{13}\selectfont,text=ccnavy] at (754,\ry) {\sai};
-    \node[anchor=east,font=\fontsize{11}{13}\selectfont\bfseries,text=ccaccent] at (880,\ry) {\svv};
-    \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccaccent] at (999,\ry) {\pr};
-    \node[anchor=east,font=\fontsize{10}{12}\selectfont,text=ccslate] at (1110,\ry) {\sr};
+    \node[anchor=west,font=\fontsize{10.5}{12.5}\selectfont,text=ccnavy] at (90,\ry) {\cfg};
+    \node[anchor=east,font=\fontsize{10.5}{12.5}\selectfont,text=ccslate] at (296,\ry) {\tsize};
+    \node[anchor=east,font=\fontsize{10.5}{12.5}\selectfont,text=ccslate] at (373,\ry) {\tr};
+    \node[anchor=east,font=\fontsize{10.5}{12.5}\selectfont,text=ccnavy] at (503,\ry) {\pai};
+    \node[anchor=east,font=\fontsize{10.5}{12.5}\selectfont\bfseries,text=ccaccent] at (646,\ry) {\pvv};
+    \node[anchor=east,font=\fontsize{10.5}{12.5}\selectfont,text=ccnavy] at (754,\ry) {\sai};
+    \node[anchor=east,font=\fontsize{10.5}{12.5}\selectfont\bfseries,text=ccaccent] at (880,\ry) {\svv};
+    \node[anchor=east,font=\fontsize{9.8}{11.8}\selectfont,text=ccaccent] at (999,\ry) {\pr};
+    \node[anchor=east,font=\fontsize{9.8}{11.8}\selectfont,text=ccslate] at (1110,\ry) {\sr};
   }
-  \draw[ccaccent,line width=2pt] (80,131.75) -- (80,195.75);
-  \node[rotate=90,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (69,163.75) {New data};
+  \draw[ccaccent,line width=2pt] (80,126.9) -- (80,206.5);
+  \node[rotate=90,font=\fontsize{10}{12}\selectfont\bfseries,text=ccaccent] at (69,166.7) {New data};
   \draw[ccdivider,line width=1.0pt] (385,115) -- (385,413);
   \draw[ccdivider,line width=1.0pt] (658,115) -- (658,413);
   \draw[ccdivider,line width=1.0pt] (892,115) -- (892,413);
 
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (90,97)
-    {B3LYP@ZMP denotes B3LYP on the ZMP density; B3LYP@SCF-VV10 uses its self-consistent VV10 density. Post-SCF +VV10 uses the corrected score. *VV10 on B3LYP density. Dashes indicate unavailable values.};
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont,text=ccslate] at (90,80)
-    {The 109-system runs lack plain SCF results. Native $r$ correlates the SCF-VV10 shift from B3LYPNL with VV10 across 47 sub4+5 reactions; model 3010642 converged for 238/240 systems.};
+  \node[anchor=west,font=\fontsize{8.9}{10.9}\selectfont,text=ccslate] at (90,98)
+    {B3LYP@ZMP uses ZMP density; B3LYP@SCF-VV10 uses SCF-VV10 density. Post-SCF +VV10 uses corrected score. *VV10 on B3LYP density. Native $r$: SCF-VV10 shift from B3LYPNL vs.\ VV10 (47 sub4+5 rxns).};
+  \node[anchor=west,font=\fontsize{8.9}{10.9}\selectfont,text=ccslate] at (90,81)
+    {108-system runs (no si2h6) lack plain SCF; 3010642: 238/240 conv. \textsuperscript{$\dagger$}Gate 447713 (109, +si2h6): 40/41 subsets (238/238, UPU23 pending; 46 rxns); matched softmax 2027805 training (ep 1565).};
   \node[anchor=west,font=\fontsize{8.5}{10}\selectfont,text=ccslate] at (61.97,27.0)
     {Model 82794 at other epochs (post-SCF AI / +VV10): 1115: 8.81 / 16.91 \quad 4940: 8.45 / 13.16 \quad 10005: 8.74 / 12.46.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ PAIRED RESULTS};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {4\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {5\ /\ 12};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 5: VV10 Interpretation / Double Counting (from vv10_double_counting_page.tex)
+% Page 6: VV10 Interpretation / Double Counting (from vv10_double_counting_page.tex)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -484,11 +714,11 @@
     {Thus $r\approx 0$ means decoupling, not a correction of zero magnitude. Evaluated on 47 DIET100 sub4+5 noncovalent reactions.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ VV10 INTERPRETATION};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {5\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {6\ /\ 12};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 6: Why 105 wins once VV10 is restored (pure native TikZ)
+% Page 7: Why 105 wins once VV10 is restored (pure native TikZ)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -649,11 +879,11 @@
     {Native self-consistent SCF-VV10 matches Post-SCF + VV10 within 0.02--0.23 WTMAD-2 (5.29--5.31 vs.\ 5.27--5.31 at 105 molecules).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ DIAGNOSTIC};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {6\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {7\ /\ 12};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 7: Training-set progression (pure native TikZ)
+% Page 8: Training-set progression (pure native TikZ)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -751,11 +981,11 @@
     {The 121-system Train $r$ uses 91 nonzero atomization-energy pairs. The 30 neutral reference atoms contribute zero to both quantities and are excluded.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {TRAINING SET $\cdot$ COMPARISON};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {7\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {8\ /\ 12};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 8: Full GMTKN55 benchmark vs. DFT, DM21, and Skala-1.1
+% Page 9: Full GMTKN55 benchmark vs. DFT, DM21, and Skala-1.1
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -862,11 +1092,11 @@
     {Sources: Local \texttt{def2-QZVP(D)} (B3LYP, B3LYP-D3(BJ), CubeXC); Goerigk et al.\ (2017) Table S21 (DFAs); Kirkpatrick et al.\ (2021) (DM21); Luise et al.\ (2025) Table 1 (r$^2$SCAN, Skala-1.1; s1--s5 reconstructed).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {GMTKN55 $\cdot$ BENCHMARK};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {8\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {9\ /\ 12};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 9: Full GMTKN55 55-subset breakdown
+% Page 10: Full GMTKN55 55-subset breakdown
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -891,14 +1121,14 @@
 
   \node[anchor=north west,inner sep=0pt] at (74,508) {
     \fontsize{8.5}{16.6}\selectfont
-    \setlength{\tabcolsep}{12.5pt}
+    \setlength{\tabcolsep}{7.8pt}
     \begin{tabular}{@{}lrrrr@{}}
       \toprule
       \color{ccslate}\bfseries SUBSET &
       \color{ccslate}\bfseries B3-BJ &
       \color{ccaccent}\bfseries CubeXC &
       \color{ccslate}\bfseries Skala &
-      \color{ccslate}\bfseries WT2 \\
+      \color{ccslate}\bfseries WT2(CubeXC) \\
       \midrule
       AL2X6     & 2.54  & \color{ccaccent}\bfseries 2.22  & 0.32  & 0.014 \\
       ALK8      & 2.38  & 4.21                            & 3.07  & 0.020 \\
@@ -932,14 +1162,14 @@
 
   \node[anchor=north west,inner sep=0pt] at (440,508) {
     \fontsize{8.5}{16.6}\selectfont
-    \setlength{\tabcolsep}{13.5pt}
+    \setlength{\tabcolsep}{8.8pt}
     \begin{tabular}{@{}lrrrr@{}}
       \toprule
       \color{ccslate}\bfseries SUBSET &
       \color{ccslate}\bfseries B3-BJ &
       \color{ccaccent}\bfseries CubeXC &
       \color{ccslate}\bfseries Skala &
-      \color{ccslate}\bfseries WT2 \\
+      \color{ccslate}\bfseries WT2(CubeXC) \\
       \midrule
       BSR36   & 3.39  & \color{ccaccent}\bfseries 3.03  & 0.99 & \color{ccamber}\bfseries 0.254 \\
       \rowcolor{ccsoft}
@@ -964,14 +1194,14 @@
 
   \node[anchor=north west,inner sep=0pt] at (440,228) {
     \fontsize{8.5}{14.4}\selectfont
-    \setlength{\tabcolsep}{13.5pt}
+    \setlength{\tabcolsep}{8.8pt}
     \begin{tabular}{@{}lrrrr@{}}
       \toprule
       \color{ccslate}\bfseries SUBSET &
       \color{ccslate}\bfseries B3-BJ &
       \color{ccaccent}\bfseries CubeXC &
       \color{ccslate}\bfseries Skala &
-      \color{ccslate}\bfseries WT2 \\
+      \color{ccslate}\bfseries WT2(CubeXC) \\
       \midrule
       BH76    & 5.12 & \color{ccaccent}\bfseries 3.67 & 1.75 & \color{ccamber}\bfseries 0.566 \\
       BHDIV10 & 3.23 & 3.81                           & 0.53 & 0.032 \\
@@ -993,14 +1223,14 @@
 
   \node[anchor=north west,inner sep=0pt] at (806,508) {
     \fontsize{8.3}{14.8}\selectfont
-    \setlength{\tabcolsep}{12.5pt}
+    \setlength{\tabcolsep}{8.0pt}
     \begin{tabular}{@{}lrrrr@{}}
       \toprule
       \color{ccslate}\bfseries SUBSET &
       \color{ccslate}\bfseries B3-BJ &
       \color{ccaccent}\bfseries CubeXC &
       \color{ccslate}\bfseries Skala &
-      \color{ccslate}\bfseries WT2 \\
+      \color{ccslate}\bfseries WT2(CubeXC) \\
       \midrule
       ADIM6    & 0.16 & \color{ccaccent}\bfseries 0.09 & 0.08 & 0.006 \\
       AHB21    & 0.55 & 0.55                           & 0.41 & 0.019 \\
@@ -1027,14 +1257,14 @@
 
   \node[anchor=north west,inner sep=0pt] at (806,230) {
     \fontsize{8.3}{13.6}\selectfont
-    \setlength{\tabcolsep}{12.5pt}
+    \setlength{\tabcolsep}{8.0pt}
     \begin{tabular}{@{}lrrrr@{}}
       \toprule
       \color{ccslate}\bfseries SUBSET &
       \color{ccslate}\bfseries B3-BJ &
       \color{ccaccent}\bfseries CubeXC &
       \color{ccslate}\bfseries Skala &
-      \color{ccslate}\bfseries WT2 \\
+      \color{ccslate}\bfseries WT2(CubeXC) \\
       \midrule
       ACONF     & 0.05 & 0.09                           & 0.07 & 0.027 \\
       Amino20x4 & 0.21 & 0.32                           & 0.18 & \color{ccamber}\bfseries 0.398 \\
@@ -1053,10 +1283,154 @@
 
   % Footer
   \node[anchor=west,font=\fontsize{8.2}{10.5}\selectfont,text=ccslate] at (61.97,27.0)
-    {MAD \& WTMAD-2 contrib.\ (WT2, sum = 5.10) in kcal/mol. Blue bold = beats B3LYP-D3(BJ); shaded row = beats Skala-1.1; amber WT2 $\ge$ 0.25. Sources: local \texttt{def2-QZVP(D)}; Luise et al.\ (2025) Table 1.};
+    {MAD \& WTMAD-2 contrib.\ (WT2(CubeXC), sum = 5.10) in kcal/mol. Blue bold = beats B3LYP-D3(BJ); shaded row = beats Skala-1.1; amber WT2(CubeXC) $\ge$ 0.25. Sources: local \texttt{def2-QZVP(D)}; Luise et al.\ (2025) Table 1.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {GMTKN55 $\cdot$ SUBSETS};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {9\ /\ 9};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {10\ /\ 12};
+\end{tikzpicture}
+
+% ==============================================================================
+% Page 11: Ultra-fine 0.001 A PES & analytical force smoothness
+% ==============================================================================
+\newpage
+\noindent\begin{tikzpicture}[x=1pt,y=1pt]
+  \clip (0,0) rectangle (1195.52,672.48);
+
+  \shade[top color=ccbgtop,bottom color=ccbgbot] (0,0) rectangle (1195.52,672.48);
+
+  \fill[ccringfill,opacity=0.45] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (135);
+
+  % Header accent bar + titles
+  \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
+  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {PES \& FORCE SMOOTHNESS / MATCHED float64, tol=$10^{-11}/10^{-7}$ (def2-QZVP, LEVEL 4)};
+  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Smooth potential energy surfaces \& analytical forces vs.\ Skala-1.1};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Six systems (31 pts each, 558/558 SCF converged in \texttt{float64}); red circles mark intrinsic Skala-1.1 kinks};
+
+  % ==================== LEFT CARD: 2x2 HIGHLIGHT PLOT ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (630,546);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (76,526) {Representative 0.001 \AA{} scans (forces: solid/open; bottom right: raw PES)};
+  \node[anchor=center,inner sep=0pt] at (343.89,288) {\includegraphics[width=552pt]{pes_smoothness_0001A_slide.png}};
+
+  % ==================== RIGHT TOP CARD: 6-SYSTEM TABLE ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (646,232) rectangle (1137.7,546);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (664,526) {Matched \texttt{float64} 0.001 \AA{} metrics across all 6 systems};
+  \node[anchor=north west,inner sep=0pt] at (664,504) {
+    \fontsize{9.1}{19.5}\selectfont
+    \setlength{\tabcolsep}{7.0pt}
+    \begin{tabular}{@{}lrrrrrr@{}}
+      \toprule
+       & \multicolumn{3}{c}{\color{ccslate}\bfseries $\Delta^3 E$ Max ($\mu$Ha)} & \multicolumn{3}{c}{\color{ccslate}\bfseries $|F_{\mathrm{an}}{-}F_{\mathrm{FD}}|$ Max (mHa/B)} \\
+      \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+      \color{ccslate}\bfseries SYSTEM (TYPE) &
+      \color{ccslate}B3LYP &
+      \color{ccaccent}\bfseries CubeXC &
+      \color{ccslate}Skala &
+      \color{ccslate}B3LYP &
+      \color{ccaccent}\bfseries CubeXC &
+      \color{ccslate}Skala \\
+      \midrule
+      HF (polar cov.)          & 0.017  & \color{ccaccent}\bfseries 0.109  & 0.174  & 0.0015  & \color{ccaccent}\bfseries 0.0102  & \color{ccred}\bfseries 0.0700 \\
+      N$_2$ (triple)           & 0.043  & \color{ccaccent}\bfseries 0.080  & \color{ccred}\bfseries 3.710  & 0.0038  & \color{ccaccent}\bfseries 0.0075  & \color{ccred}\bfseries 2.0504 \\
+      LiF (ionic)              & 0.003  & \color{ccaccent}\bfseries 0.009  & \color{ccred}\bfseries 1.481  & 0.0003  & \color{ccaccent}\bfseries 0.0008  & \color{ccred}\bfseries 0.2966 \\
+      H$_2$O${\cdots}$H$_2$O (H-bond) & 0.0002 & \color{ccaccent}\bfseries 0.0002 & \color{ccred}\bfseries 0.666  & 0.00002 & \color{ccaccent}\bfseries 0.00002 & \color{ccred}\bfseries 0.1591 \\
+      CH$_4$${\cdots}$CH$_4$ (disp.)  & 0.0000 & \color{ccaccent}\bfseries 0.0000 & 0.0001 & 0.00000 & \color{ccaccent}\bfseries 0.00000 & 0.00001 \\
+      Ar${\cdots}$Ar (disp.)          & 0.0000 & \color{ccaccent}\bfseries 0.0002 & 0.0005 & 0.00000 & \color{ccaccent}\bfseries 0.00002 & 0.00004 \\
+      \bottomrule
+    \end{tabular}
+  };
+  \node[anchor=north west,text width=456pt,font=\fontsize{8.3}{11.5}\selectfont,text=ccmuted] at (664,274)
+    {$\Delta^3 E_i = E_{i+3} - 3E_{i+2} + 3E_{i+1} - E_i$ isolates sub-$\mu$Ha roughness; $|F_{\mathrm{an}}{-}F_{\mathrm{FD}}|$ checks analytical gradients vs.\ central FD ($2h = 0.002$ \AA{}).};
+
+  % ==================== RIGHT BOTTOM CARD: TAKEAWAYS ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (646,64) rectangle (1137.7,216);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (664,196) {Key takeaways};
+  \node[anchor=north west,text width=456pt,font=\fontsize{8.9}{12.8}\selectfont,text=ccslate] at (664,174)
+    {$\bullet$\;\textbf{\color{ccaccent}CubeXC is glitch-free across all 6 bond types:} matches B3LYP-VV10 on N$_2$/LiF/NCI (down to $0.00002$ mHa/B) and keeps exact $y{\leftrightarrow}{-}y$ symmetry on H$_2$O${\cdots}$H$_2$O ($\Delta y$).\\[3pt]
+     $\bullet$\;\textbf{\color{ccred}Skala intrinsic PES pits survive \texttt{float64} + cold start:} on H$_2$O${\cdots}$H$_2$O ($\Delta y$ @ 2.939 \AA{}, bottom right), raw $E$ forms two false minima ($\pm 0.002$ \AA{}) with a $+0.34$ cal/mol spike and $0.42$ cal/mol mirror asymmetry.\\[3pt]
+     $\bullet$\;\textbf{\color{ccnavy}Official \texttt{float32} Skala adds dispersion jitter:} Ar$_2$ shows 19 slope reversals in \texttt{float32} (removed in \texttt{float64}), whereas N$_2$/LiF/H$_2$O${\cdots}$H$_2$O kinks persist unchanged in \texttt{float64}.};
+
+  % Footer
+  \node[anchor=west,font=\fontsize{8.0}{10.5}\selectfont,text=ccslate] at (61.97,27.0)
+    {All \texttt{float64}, \texttt{tol=1e-11/1e-7}: CubeXC (\texttt{atom-3012888} ep 2395, \texttt{scf-vv10}), B3LYP-VV10, Skala-1.1 (rebuilt from official weights; Ar$_2$ cold start).};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {PES \& FORCE SMOOTHNESS};
+  \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {11\ /\ 12};
+\end{tikzpicture}
+
+
+% ==============================================================================
+% Page 12: GPU SCF runtime & scaling vs. B3LYP and Skala-1.1
+% ==============================================================================
+\newpage
+\noindent\begin{tikzpicture}[x=1pt,y=1pt]
+  \clip (0,0) rectangle (1195.52,672.48);
+
+  \shade[top color=ccbgtop,bottom color=ccbgbot] (0,0) rectangle (1195.52,672.48);
+
+  \fill[ccringfill,opacity=0.45] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (135);
+
+  % Header accent bar + titles
+  \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
+  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {RUNTIME \& SCALING / SINGLE A100-40GB GPU (def2-QZVP(D), LEVEL 4, tol=$10^{-7}$)};
+  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {GPU SCF runtime \& scaling: CubeXC vs.\ B3LYP and Skala-1.1};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Spatial sorting + zero-AO screening + A100 super-batching (max\_memory\_gpu=30 GB) + nwchem pruning};
+
+  % ==================== LEFT CARD: SCALING & BREAKDOWN PLOT ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (630,546);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (76,526) {End-to-end SCF scaling \& per-cycle XC vs.\ DF-JK breakdown};
+  \node[anchor=center,inner sep=0pt] at (343.89,288) {\includegraphics[width=552pt]{runtime_scaling_slide.png}};
+
+  % ==================== RIGHT TOP CARD: RUNTIME TABLE ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (646,232) rectangle (1137.7,546);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (664,526) {End-to-end SCF time (s) \& steady XC (s/cyc) on A100-40GB};
+  \node[anchor=north west,inner sep=0pt] at (664,502) {
+    \fontsize{9.0}{21.2}\selectfont
+    \setlength{\tabcolsep}{5.6pt}
+    \begin{tabular}{@{}lrrrrrr@{}}
+      \toprule
+      \color{ccslate}\bfseries SYSTEM (nao) &
+      \color{ccslate}\bfseries B3LYP &
+      \color{ccslate}\bfseries B3-VV10 &
+      \color{ccslate}\bfseries Skala* &
+      \color{ccslate}\bfseries Old &
+      \color{ccslate}\bfseries Opt (none) &
+      \color{ccaccent}\bfseries Opt (nw) \\
+      \midrule
+      C$_2$H$_6$ (294)             & 0.58  & 1.09   & 4.39    & 7.99    & 5.38    & \color{ccaccent}\bfseries 3.57 \\
+      C$_4$H$_{10}$ (528)          & 0.95  & 2.34   & 4.62    & 26.23   & 18.13   & \color{ccaccent}\bfseries 9.19 \\
+      C$_{10}$H$_{22}$ (1230)      & 4.95  & 9.92   & 29.00   & 183.34  & 63.58   & \color{ccaccent}\bfseries 41.45 \\
+      C$_{14}$H$_{30}$ (1698)      & 13.23 & 21.88  & 64.48*  & 382.77  & 109.93  & \color{ccaccent}\bfseries 67.27 \\
+      C$_{22}$H$_{46}$ (2634)      & 79.48 & 101.49 & 221.93* & 1161.78 & 242.63  & \color{ccaccent}\bfseries 186.45 \\
+      UPU23-2p (3112)$^\dagger$    & --    & --     & 483.45* & 3681.16 & 1488.85 & \color{ccaccent}\bfseries 1263.28 \\
+      \midrule
+      \rowcolor{ccsoft}
+      XC/cyc @ 2634                & 0.34  & 3.14   & 18.46   & 120.35  & 18.02   & \color{ccaccent}\bfseries 12.14 \\
+      \rowcolor{ccsoft}
+      XC/cyc @ 3112$^\dagger$      & --    & --     & 26.01   & --      & 39.32   & \color{ccaccent}\bfseries 24.91 \\
+      \bottomrule
+    \end{tabular}
+  };
+  \node[anchor=north west,text width=456pt,font=\fontsize{8.1}{11.0}\selectfont,text=ccmuted] at (664,274)
+    {*Skala-1.1 (fp32, DF-J only) with 12 GB CUDA chunk cap (uncapped OOMs at 1698 nao); peak VRAM 16.3--37.0 GB vs.\ CubeXC 26.4--31.6 GB. $^\dagger$def2-QZVPD anion (hybrid even-tempered DF-JK = 857 s of 1263 s).};
+
+  % ==================== RIGHT BOTTOM CARD: TAKEAWAYS ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (646,64) rectangle (1137.7,216);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (664,197) {Key takeaways};
+  \node[anchor=north west,text width=456pt,font=\fontsize{8.5}{11.6}\selectfont,text=ccslate] at (664,179)
+    {$\bullet$\;\textbf{\color{ccaccent}Matches or beats Skala-1.1 at $\ge$1698 nao:} 4.79$\times$ exact speedup (\texttt{none}, $1.4{\times}10^{-14}$ Ha parity) and 6.23$\times$ with \texttt{nwchem} (0.0004--0.016 kcal/mol drift); beats Skala on C$_{22}$H$_{46}$ (186.4 vs.\ 221.9 s; XC 12.1 vs.\ 18.5 s) despite \texttt{float64} + HFX + VV10.\\[3pt]
+     $\bullet$\;\textbf{\color{ccnavy}Controlled A100 VRAM (26--32 GB), zero OOMs:} Two-level super-batching raises CubeXC utilization from 2.4 to 26.4--31.6 GB safely within 40 GB; Skala needs an explicit CUDA chunk cap to prevent C$_{14}$H$_{30}$ OOM (37.0 GB on UPU23-2p).\\[3pt]
+     $\bullet$\;\textbf{\color{ccamber}Hybrid DF-JK dominates above 3000 nao:} UPU23 pair drops 8959$\to$2509 s (3.57$\times$) and CubeXC steady XC (24.9 s) beats Skala (26.0 s); 68\% (857 s) is now PySCF even-tempered DF-JK (next target: \texttt{jkfit} / warm-start).};
+
+  % Footer
+  \node[anchor=west,font=\fontsize{8.0}{10.5}\selectfont,text=ccslate] at (61.97,27.0)
+    {Source: hkqai gpu07 (NVIDIA A100-40GB); def2-QZVP / def2-universal-jkfit (alkanes) \& def2-QZVPD (UPU23); CubeXC \texttt{atom-3012888} ep 2395 (\texttt{scf-vv10}).};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {RUNTIME \& SCALING};
+  \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {12\ /\ 12};
 \end{tikzpicture}
 
 \end{document}

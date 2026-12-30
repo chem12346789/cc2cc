@@ -245,7 +245,8 @@ run_test_job() {
         --if_continue "${if_continue_args}" \
         --if_grad "${IF_GRAD}" \
         --grid_response "${GRID_RESPONSE:-0}" \
-        --max_memory_gpu "${MAX_MEMORY_GPU:-4000}" \
+        --max_memory_gpu "${MAX_MEMORY_GPU:-15000}" \
+        --grid_prune "${GRID_PRUNE:-none}" \
         "$@"
 }
 

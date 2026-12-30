@@ -46,14 +46,16 @@ echo "NUMBER_OF_THREADS=${NUMBER_OF_THREADS}"
 find "${PYSCF_TMPDIR}" -type f -mtime +4 -exec rm -f {} \;
 find "${PYSCF_TMPDIR}" -type d -empty -delete
 
+export MAX_MEMORY_GPU="${MAX_MEMORY_GPU:-15000}"
+
 begin_test_job
 test_mode="${TEST_MODE}"
 if [[ "${load_model_args:-}" =~ --test_mode[[:space:]=]+([^[:space:]]+) ]]; then
     test_mode="${BASH_REMATCH[1]}"
 fi
 if [[ "${test_mode}" == "post-b3lyp-d3" ]]; then
-    run_test_job --max_memory_gpu 4000 --max_cycle 50
+    run_test_job --max_cycle 50
 else
-    run_test_job --max_memory_gpu 4000 --max_cycle 50 --s6 1.0 --a1 0.8 --s8 -1.0725 --a2 0.15 --alp 14.0 --s9 1.0
+    run_test_job --max_cycle 50 --s6 1.0 --a1 0.8 --s8 -1.0725 --a2 0.15 --alp 14.0 --s9 1.0
 fi
 finish_test_job

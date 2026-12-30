@@ -108,8 +108,14 @@ def main():
     parser.add_argument(
         "--max_memory_gpu",
         type=int,
-        default=4000,
-        help="Maximum memory for GPU calculation in MB. Default is 4000.",
+        default=15000,
+        help="Maximum memory for GPU calculation in MB. Default is 15000.",
+    )
+    parser.add_argument(
+        "--grid_prune",
+        choices=("none", "nwchem", "treutler"),
+        default="none",
+        help="Angular grid pruning scheme for model grids. Default is none.",
     )
     parser.add_argument(
         "--cpu",

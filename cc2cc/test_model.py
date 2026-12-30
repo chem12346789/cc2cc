@@ -85,6 +85,7 @@ def validate_model(
         input_level=modeldict.input_level,
         cube_type=modeldict.cube_type,
         cube_size=modeldict.cube_size,
+        prune=getattr(args, "grid_prune", "none"),
     )
     mol.stdout = mdft.stdout
 

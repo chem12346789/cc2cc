@@ -112,6 +112,18 @@ def gen_cube5_njit(coords, coor_cube):
         )
 
 
+def _resolve_prune(prune):
+    if prune is None or prune == "none":
+        return None
+    if prune == "nwchem":
+        return gen_grid.nwchem_prune
+    if prune == "treutler":
+        return gen_grid.treutler_prune
+    if callable(prune):
+        return prune
+    raise ValueError(f"Unsupported grid prune scheme: {prune}")
+
+
 class Grid(GridsCPU):
     """PySCF-backed version of :class:`cc2cc.utils.grids_gpu.Grid`."""
 
@@ -122,6 +134,7 @@ class Grid(GridsCPU):
         input_level=4,
         cube_type="cube",
         cube_size=EDGE_SIZE**3,
+        prune=None,
     ):
         super().__init__(mol)
 
@@ -135,7 +148,7 @@ class Grid(GridsCPU):
         self.becke_scheme = gen_grid.original_becke
         self.atomic_radii = None
         self.radii_adjust = None
-        self.prune = None
+        self.prune = _resolve_prune(prune)
         self.build(with_non0tab=False, sort_grids=False)
         self.non0tab = None
         self.screen_index = self.non0tab
