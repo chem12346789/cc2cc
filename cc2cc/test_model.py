@@ -57,7 +57,7 @@ def validate_model(
 
         print("Use GPU for DFT calculation.")
         use_gpu = True
-        mdft = scf_class(mol).to_gpu().density_fit()
+        mdft = scf_class(mol).to_gpu().density_fit(auxbasis="def2-universal-jkfit")
         get_veff_modified_gpu(
             mdft, modeldict, args.max_memory_gpu, unrestricted=unrestricted
         )
@@ -67,7 +67,7 @@ def validate_model(
 
         print("Use CPU for DFT calculation.")
         use_gpu = False
-        mdft = scf_class(mol).density_fit()
+        mdft = scf_class(mol).density_fit(auxbasis="def2-universal-jkfit")
         get_veff_modified(mdft, modeldict, unrestricted=unrestricted)
 
     mdft.xc = modeldict.baseline

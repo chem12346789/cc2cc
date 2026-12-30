@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import ctypes
+import inspect
 
 import cupy as cp
 import numpy as np
@@ -27,6 +28,9 @@ GridsGPU = gen_grid.Grids
 OCCDROP = getattr(__config__, "dft_numint_occdrop", 1e-12)
 SWITCH_SIZE = getattr(__config__, "dft_numint_switch_size", 800)
 _CUBE_OFFSET_CACHE: dict[tuple, cp.ndarray] = {}
+_EVAL_AO_HAS_SCREENING_INFO = (
+    "screening_info" in inspect.signature(numint.eval_ao).parameters
+)
 
 
 def _resolve_prune(prune):
@@ -340,18 +344,34 @@ def eval_cube_ao_and_rho(
             if profile is not None:
                 profile.mark("density")
             return ao_value, rho, ao_idx
-        ao_value = numint.eval_ao(
-            mol,
-            coords,
-            deriv=ao_deriv,
-            shls_slice=non0shl_idx,
-            nao_slice=nao_sub,
-            ao_loc_slice=ao_loc_slice,
-            ctr_offsets_slice=ctr_offsets_slice,
-            transpose=False,
-            gdftopt=opt,
-            out=ao_buffer,
-        )
+        if _EVAL_AO_HAS_SCREENING_INFO:
+            ao_value = numint.eval_ao(
+                mol,
+                coords,
+                deriv=ao_deriv,
+                screening_info=(
+                    nao_sub,
+                    non0shl_idx,
+                    ao_loc_slice,
+                    ctr_offsets_slice,
+                ),
+                transpose=False,
+                gdftopt=opt,
+                out=ao_buffer,
+            )
+        else:
+            ao_value = numint.eval_ao(
+                mol,
+                coords,
+                deriv=ao_deriv,
+                shls_slice=non0shl_idx,
+                nao_slice=nao_sub,
+                ao_loc_slice=ao_loc_slice,
+                ctr_offsets_slice=ctr_offsets_slice,
+                transpose=False,
+                gdftopt=opt,
+                out=ao_buffer,
+            )
     if profile is not None:
         profile.mark("AO evaluation")
 
