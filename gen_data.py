@@ -26,10 +26,11 @@ from cc2cc.utils.parser import (
 from cc2cc.utils.helper.chemistry.rotate import rotate
 from cc2cc.utils.helper.chemistry.tensor_helper import set_einsum_device
 from cc2cc.utils.helper.units import AU2KCALMOL
+from cc2cc.utils.helper.chemistry.wb97xv_features import normalize_baseline_name
 from cc2cc.utils.reference.reference_vv10 import get_scf_vv10_data
 from cc2cc.utils.reference.reference_zmp import backfill_zmp_constraints
 from cc2cc.generate_cc_data import cc
-from cc2cc.generate_pbe_data import generate_pbe_data
+from cc2cc.generate_wb97xv_data import generate_wb97xv_data
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
@@ -43,9 +44,10 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--baseline",
-        choices=("b3lyp", "pbe"),
+        type=normalize_baseline_name,
+        choices=("b3lyp", "wb97x_v"),
         default="b3lyp",
-        help="PBE writes a separate supplement using an existing CC/ZMP archive.",
+        help="wb97x_v writes a separate supplement using an existing CC/ZMP archive.",
     )
     parser.add_argument(
         "--if_eval",
@@ -114,8 +116,8 @@ if __name__ == "__main__":
         help="Positive response denominator floor in Hartree; nonpositive gaps are errors.",
     )
     args = add_args(parser)
-    if args.baseline == "pbe" and args.zmp_response_vv10:
-        parser.error("--baseline pbe does not support --zmp_response_vv10.")
+    if args.baseline == "wb97x_v" and args.zmp_response_vv10:
+        parser.error("--baseline wb97x_v includes built-in VV10; do not set --zmp_response_vv10.")
 
     print_computer_info(args.device)
     set_einsum_device(args.device)
@@ -229,12 +231,15 @@ if __name__ == "__main__":
                     continue  # for single atom, no need to do md
             print(f"Processing: {name}", flush=True)
 
-            grids = Grid(mol, args.grid_level, 7)
+            if args.baseline == "wb97x_v":
+                grids = Grid(mol, args.grid_level, 4, feature_xc="wb97x_v")
+            else:
+                grids = Grid(mol, args.grid_level, 7)
             unrestricted = mol.spin != 0
             data_path = DATA_PATH / f"data_{name}.npz"
 
-            if args.baseline == "pbe":
-                generate_pbe_data(
+            if args.baseline == "wb97x_v":
+                generate_wb97xv_data(
                     mol,
                     grids,
                     name,

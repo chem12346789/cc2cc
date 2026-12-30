@@ -8,6 +8,7 @@ from pyscf import gto
 
 from cc2cc.utils.DataBase import DataBase, MAX_GRAD_BATCH_SIZE
 from cc2cc.utils.helper.chemistry.vv10_input import load_vv10_input_data
+from cc2cc.utils.helper.chemistry.wb97xv_features import normalize_baseline_name
 from cc2cc.utils.helper.runtime.env_var import CUBE_MIDDLE, DATA_PATH
 
 
@@ -17,6 +18,14 @@ class DataBaseVV10(DataBase):
     def __init__(self, *args, cache_only=False, require_cache=False, **kwargs):
         self.cache_only = cache_only
         self.require_cache = require_cache
+        db_args = args[1] if len(args) > 1 else kwargs.get("args")
+        if db_args is not None and normalize_baseline_name(
+            getattr(db_args, "baseline", "b3lyp")
+        ) == "wb97x_v":
+            raise ValueError(
+                "VV10-input models are unsupported with the wb97x_v baseline "
+                "because VV10 is built into wb97x_v."
+            )
         super().__init__(*args, **kwargs)
 
     def _load_data(self, mol_info, name, data):

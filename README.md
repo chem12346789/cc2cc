@@ -509,47 +509,32 @@ bash scripts/gen_data/gen_vv10_inputs_direct.bash --molecules ADDON-Ge
 bash scripts/gen_data/gen_vv10_inputs_direct.bash --molecules ADDON-Ge --check
 ```
 
-### PBE baseline supplements
+### ωB97X-V baseline supplements
 
-PBE data generation is incomplete. `DataBase` and `DataBaseVV10` currently
-raise `NotImplementedError` for `--baseline pbe`; do not use the PBE generation
-or training instructions below until that support is completed. The details
-below document the intended supplement layout, not a supported workflow.
+Use `--baseline wb97x_v` (alias `wb97x-v`) to generate and train on
+4-channel semilocal ωB97X-V supplements without rerunning CC or ZMP inversion.
+`gen_data.py --baseline wb97x_v` reads the existing `data_<name>.npz` archive
+and atomically writes `data_<name>_wb97x_v.npz` on the same grid, using
+`input_level=4` with `feature_xc="wb97x_v"` (short-range LSDA exchange,
+short-range B97 GGA exchange, opposite-spin B97 correlation, and same-spin
+B97 correlation, whose unweighted sum matches Libxc `HYB_GGA_XC_WB97X_V`).
+Built-in VV10 (`b = 6.0`, `C = 0.01`) and range-separated exact exchange
+(`omega = 0.3`, `alpha = 1.0`, `hyb = 0.167`) are always included in reference
+energies, grid decompositions, gradients, ZMP response metadata, and model SCF;
+do not pass `--zmp_response_vv10`.
 
-The planned generator will retain the original dataset, basis, grid level, and
-generation configuration. It is intended to write PBE data to a separate
-`data_<name>_pbe.npz` archive without modifying the original archive or rerunning
-CC or ZMP inversion.
-PBE-specific quantities use the same DFT and ZMP field names as the original
-archive. Supplements generated with earlier PBE-prefixed fields must be
-regenerated.
+Rebuild compact ZMP OV sidecars with:
 
-The planned supplement is intended to contain self-consistent PBE energies,
-densities, input features, energy-density labels and gradients. Training-data
-generation also evaluates PBE at the **saved ZMP density**, with PBE-specific
-energy/grid/gradient targets and optional response data. Shared CC references
-and ZMP input features remain in the original archive, identified by
-`source_archive`. Evaluation mode writes only the self-consistent PBE energy,
-density, features and reference metadata.
+```bash
+python -m scripts.gen_zmp_sidecars --baseline wb97x_v --compact-feature-ov --gen-config <config>
+python -m scripts.gen_check --baseline wb97x_v --train --check-zmp-response --check-zmp-ov
+```
 
-ZMP constraint flags retain their normal defaults. Full OV Jacobians are
-exported only with `--zmp_feature_ov true`; `--zmp_observable_response false`
-disables observable-response metadata. Response gaps and projections are
-recomputed from the PBE Fock, not copied from B3LYP. PBE supplements currently
-exclude VV10.
-
-PBE baseline training is unavailable until PBE data generation is completed.
-
-PBE checkpoints support `--test_mode post-pbe` (fixed PBE density),
-`post-pbe-nl` (fixed PBE density plus post-SCF VV10),
-`post-pbe-vv10` (self-consistent PBE-VV10 reference density), and
-`post-pbe-d3` (fixed PBE density with default PBE-D3BJ parameters).
-Post-SCF modes are energy-only. Mode names select the reference density;
-the checkpoint still selects the model energy baseline. PBE reference densities
-and energies use separate fields in the test cache, leaving B3LYP fields intact.
-Use `--baseline pbe-vv10` for VV10 in the model SCF; the option must match the
-checkpoint baseline. Adding VV10 to a plain-PBE-trained model changes the trained
-energy definition and can double-count correlation corrections.
+Training supports `--baseline wb97x_v` with `--rho_input dft` or `zmp` only
+(or `BASELINE=wb97x_v` in `scripts/train/train_direct.bash`) and rejects
+`requires_vv10_input` models. Testing uses `--test_mode scf` (with built-in
+VV10 active automatically from the checkpoint baseline) or
+`--test_mode post-wb97x_v` (cached ωB97X-V density, energy-only).
 
 ### D3 parameter sweep
 
@@ -627,8 +612,9 @@ CC-dependent ZMP data are therefore skipped; non-CC VV10 checks remain enabled.
 With `test.py --test_mode scf` (the default), choose a baseline that matches
 the checkpoint:
 
-- `--baseline b3lyp-vv10` or `--baseline pbe-vv10` includes the VV10 energy
-  and potential during model SCF. VV10 can change the density.
+- `--baseline b3lyp-vv10` includes the VV10 energy and potential during model
+  SCF for B3LYP checkpoints. VV10 can change the density. ωB97X-V checkpoints
+  always include built-in VV10 during model SCF without `--baseline`.
 - `--baseline b3lyp-nl` runs model SCF without VV10, then adds the VV10
   energy once on the final model density. It requires a B3LYP checkpoint,
   a positive `--max_cycle`, and `--if_grad 0`. In contrast, `--test_mode

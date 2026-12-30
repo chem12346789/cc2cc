@@ -11,6 +11,19 @@ import numpy as np
 from cc2cc.utils.helper.runtime.env_var import EDGE_LEN, EDGE_SIZE
 from cc2cc.utils.helper.runtime.archive import zmp_sidecar_path
 from cc2cc.utils.helper.chemistry.tensor_helper import parallel_einsum
+from cc2cc.utils.helper.chemistry.wb97xv_features import normalize_baseline_name
+
+
+def _archive_feature_xc(data):
+    if "zmp_constraint_feature_xc" in data:
+        return normalize_baseline_name(
+            str(np.asarray(data["zmp_constraint_feature_xc"]).item())
+        )
+    if "zmp_constraint_baseline_xc" in data:
+        baseline = str(np.asarray(data["zmp_constraint_baseline_xc"]).item()).lower()
+        if baseline in ("wb97x_v", "wb97x-v"):
+            return "wb97x_v"
+    return "b3lyp"
 
 
 def _zmp_ov_chain_path(archive_path):
@@ -27,6 +40,9 @@ def _zmp_ov_chain_fingerprint(data):
         value = np.asarray(data[key])
         digest.update(str((value.shape, value.dtype.str)).encode("ascii"))
         digest.update(value.tobytes())
+    feature_xc = _archive_feature_xc(data)
+    if feature_xc != "b3lyp":
+        digest.update(feature_xc.encode("ascii"))
     return digest.hexdigest()
 
 
@@ -172,6 +188,9 @@ def get_zmp_constraint_data(mf, grids, dm_zmp, dm_target, cache_prefix, args):
         "zmp_constraint_cube_size": grids.cube_size,
         "zmp_constraint_edge_len": EDGE_LEN,
         "zmp_constraint_input_level": grids.input_level,
+        "zmp_constraint_feature_xc": normalize_baseline_name(
+            getattr(grids, "feature_xc", "b3lyp")
+        ),
         "zmp_constraint_baseline_xc": mf.xc,
         "zmp_constraint_baseline_density_fit": density_fit is not None,
         "zmp_constraint_baseline_vv10": response_vv10,
@@ -414,6 +433,7 @@ def regenerate_zmp_sidecars(
     dft.gen_grid.Grids.__init__(grids, mol)
     grids.level = int(data["zmp_constraint_grid_level"])
     grids.input_level = int(data["zmp_constraint_input_level"])
+    grids.feature_xc = _archive_feature_xc(data)
     grids.cube_type = cube_type
     grids.cube_size = cube_size
     grids.coords = data["zmp_constraint_coords"]

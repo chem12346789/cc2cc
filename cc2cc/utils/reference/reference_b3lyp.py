@@ -9,6 +9,7 @@ import numpy as np
 import pyscf.dft
 import pyscf.scf
 
+from cc2cc.utils.helper.chemistry.wb97xv_features import normalize_baseline_name
 from cc2cc.utils.helper.units import AU2KCALMOL
 
 
@@ -133,7 +134,8 @@ def converged_dft(
         mf.grids = grids
     mf.verbose = verbose
     mf.max_cycle = 200
-    mf.nlc = nlc
+    if nlc:
+        mf.nlc = nlc
     if use_gpu:
         mf = mf.to_gpu()
     mf.kernel(dm0=dm0)
@@ -173,9 +175,8 @@ def get_dft_energy(
     mol, grids, dft_mo_coeff, dm1_dft, evaluate=False, *, unrestricted=False,
     xc="b3lyp",
 ):
-    """Calculate B3LYP or PBE energy-density components on the supplied grid."""
-    if xc not in ("b3lyp", "pbe"):
-        raise ValueError(f"Unsupported grid-energy baseline: {xc}.")
+    """Calculate B3LYP or wb97x_v energy-density components on the supplied grid."""
+    xc = normalize_baseline_name(xc)
     if evaluate and not unrestricted:
         return {}
 
@@ -221,10 +222,24 @@ def get_dft_energy(
         pyscf.dft.libxc.eval_xc(xc, rho_dft, spin=int(unrestricted))[0]
         * rho_total
     )
+    exc_nlc_dft_grids = None
+    if xc == "wb97x_v":
+        from cc2cc.utils.reference.reference_vv10 import eval_nlc_exc_density
+
+        exc_nlc_dft_grids = eval_nlc_exc_density(mol, grids, dm_total, "wb97x_v")
+        exc_dft_grids = exc_dft_grids + exc_nlc_dft_grids
 
     print("Start K part...")
     exc_k_dft_grids = np.zeros_like(grids.weights)
-    if xc == "b3lyp":
+    if xc in ("b3lyp", "wb97x_v"):
+        if xc == "wb97x_v":
+            omega, alpha, hyb = pyscf.dft.numint.NumInt().rsh_and_hybrid_coeff(
+                xc, spin=mol.spin
+            )
+            k_prefactor = -0.5 if unrestricted else -0.25
+        else:
+            omega, alpha, hyb = 0.0, 0.2, 0.2
+            k_prefactor = -0.1 if unrestricted else -0.05
         grid_batch_size = min(65536, max(1, (12 * 1024**3) // (8 * mol.nao**2)))
         progress = -1
         for start in range(0, len(grids.coords), grid_batch_size):
@@ -234,12 +249,18 @@ def get_dft_energy(
                 print(f"Progress: {percent:.1f}%", flush=True)
                 progress = percent // 10
             ao_batch = ao_value[0][start:stop]
+            batch_coords = grids.coords[start:stop]
             print(
                 f"[DFT exchange] grids {start}:{stop} integrals started "
                 f"at {strftime('%Y-%m-%d %H:%M:%S')}",
                 flush=True,
             )
-            rinv = mol.intor("int1e_grids", grids=grids.coords[start:stop])
+            if xc == "wb97x_v":
+                rinv = hyb * mol.intor("int1e_grids", grids=batch_coords)
+                with mol.with_range_coulomb(omega):
+                    rinv += (alpha - hyb) * mol.intor("int1e_grids", grids=batch_coords)
+            else:
+                rinv = mol.intor("int1e_grids", grids=batch_coords)
             for block, (i_slice, j_slice, k_slice, l_slice) in enumerate(
                 block_loop_rdm2(mol.nao), start=1
             ):
@@ -265,7 +286,7 @@ def get_dft_energy(
                     flush=True,
                 )
                 if unrestricted:
-                    exc_k_dft_grids[start:stop] += -0.1 * parallel_einsum(
+                    exc_k_dft_grids[start:stop] += k_prefactor * parallel_einsum(
                         "ijkl,pi,pj,pkl->p",
                         dm12,
                         ao_batch[:, i_slice],
@@ -273,7 +294,7 @@ def get_dft_energy(
                         rinv[:, k_slice, l_slice],
                     )
                 else:
-                    exc_k_dft_grids[start:stop] += -0.05 * parallel_einsum(
+                    exc_k_dft_grids[start:stop] += k_prefactor * parallel_einsum(
                         "ik,jl,pi,pj,pkl->p",
                         dm1_dft[i_slice, k_slice],
                         dm1_dft[j_slice, l_slice],
@@ -336,7 +357,7 @@ def get_dft_energy(
         + ecp_dft_grids
     )
     torch.cuda.empty_cache()
-    return {
+    result = {
         "exc_dft_grids": exc_dft_grids,
         "exc_k_dft_grids": exc_k_dft_grids,
         "hatree_dft_grids": hatree_dft_grids,
@@ -346,6 +367,9 @@ def get_dft_energy(
         "ecp_dft_grids": ecp_dft_grids,
         "tol_dft_grids": tol_dft_grids,
     }
+    if exc_nlc_dft_grids is not None:
+        result["exc_nlc_dft_grids"] = exc_nlc_dft_grids
+    return result
 
 
 def get_dft_input(
@@ -359,11 +383,14 @@ def get_dft_input(
     from cc2cc.utils.helper.runtime.env_var import EDGE_SIZE
 
     if ni is None:
-        mdft = converged_b3lyp(
-            mol, dm0=dm1_dft, grids=grids if unrestricted else None,
-            verbose=4, unrestricted=unrestricted,
-        )
-        ni = mdft._numint
+        if getattr(grids, "feature_xc", "b3lyp") == "wb97x_v":
+            ni = pyscf.dft.numint.NumInt()
+        else:
+            mdft = converged_b3lyp(
+                mol, dm0=dm1_dft, grids=grids if unrestricted else None,
+                verbose=4, unrestricted=unrestricted,
+            )
+            ni = mdft._numint
     rho_cube_dft = np.zeros((len(grids.coords), grids.input_level, EDGE_SIZE**3))
     step = int(max_memory * 1024**2 / (dm1_dft.shape[-1] * EDGE_SIZE**3 * 32 * 8))
     print(f"Step size: {step}")
@@ -489,13 +516,17 @@ def get_dft_grad(mol, grids, dm1_dft, max_memory=8000, *, unrestricted=False):
             flush=True,
         )
 
+    feature_xc = normalize_baseline_name(getattr(grids, "feature_xc", "b3lyp"))
     grad_mat = np.zeros(
         (grids.input_level, len(grids.coords), EDGE_SIZE, EDGE_SIZE, EDGE_SIZE)
     )
-    grad_mat[0, :, CUBE_MIDDLE, CUBE_MIDDLE, CUBE_MIDDLE] += 0.08
-    grad_mat[1, :, CUBE_MIDDLE, CUBE_MIDDLE, CUBE_MIDDLE] += 0.19
-    grad_mat[2, :, CUBE_MIDDLE, CUBE_MIDDLE, CUBE_MIDDLE] += 0.72
-    grad_mat[3, :, CUBE_MIDDLE, CUBE_MIDDLE, CUBE_MIDDLE] += 0.81
+    if feature_xc == "wb97x_v":
+        grad_mat[:4, :, CUBE_MIDDLE, CUBE_MIDDLE, CUBE_MIDDLE] += 1.0
+    else:
+        grad_mat[0, :, CUBE_MIDDLE, CUBE_MIDDLE, CUBE_MIDDLE] += 0.08
+        grad_mat[1, :, CUBE_MIDDLE, CUBE_MIDDLE, CUBE_MIDDLE] += 0.19
+        grad_mat[2, :, CUBE_MIDDLE, CUBE_MIDDLE, CUBE_MIDDLE] += 0.72
+        grad_mat[3, :, CUBE_MIDDLE, CUBE_MIDDLE, CUBE_MIDDLE] += 0.81
     force = parallel_einsum(
         "p,ipabc,tipabcx->tx",
         grids.weights,
@@ -515,7 +546,7 @@ def get_dft_grad(mol, grids, dm1_dft, max_memory=8000, *, unrestricted=False):
         else rks_grad.get_vxc_full_response
     )
     xc_grid_response, xc_matrix = get_vxc_full_response(
-        ni, mol, grids, "b3lyp", dm1_dft, max_memory=max_memory
+        ni, mol, grids, feature_xc, dm1_dft, max_memory=max_memory
     )
     xc_matrix = xc_matrix if unrestricted else xc_matrix[None]
     reference = np.array(xc_grid_response, copy=True)

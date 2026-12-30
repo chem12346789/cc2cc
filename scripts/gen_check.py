@@ -87,6 +87,7 @@ import numpy as np
 from pyscf import dft, gto
 
 from cc2cc.utils.helper.chemistry.density_metrics import diff_I_value, diff_rho
+from cc2cc.utils.helper.chemistry.wb97xv_features import normalize_baseline_name
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH, EDGE_SIZE
 from cc2cc.utils.helper.units import AU2KCALMOL
 from cc2cc.utils.mol import gen_mole
@@ -165,8 +166,109 @@ def check_zmp_constraints(path, *, response=False, ov=False):
                     raise ValueError(f"{path}: invalid ZMP OV Fock data for spin {spin}")
 
 
-def calculate_errors(path, *, evaluate=False):
+def calculate_errors(path, *, evaluate=False, baseline="b3lyp"):
     """Return generated energy/grid consistency errors in kcal/mol."""
+    baseline = normalize_baseline_name(baseline)
+    if baseline == "wb97x_v":
+        energy_keys = ("e_cc", "e_dft", "energy_train")
+        grid_keys = ("weights",)
+        response_keys = ("grid_weight_response", "grid_weight_response_zmp")
+        if not evaluate:
+            energy_keys += ("e_zmp",)
+            grid_keys += (
+                "tol_delta_grids",
+                "tol_delta_zmp_grids",
+                "tol_dft_grids",
+                "tol_zmp_grids",
+                "exc_dft_grids",
+                "exc_k_dft_grids",
+                "hatree_dft_grids",
+                "kin_dft_grids",
+                "nuc_dft_grids",
+                "ecp_dft_grids",
+                "exc_zmp_grids",
+                "exc_k_zmp_grids",
+                "hatree_zmp_grids",
+                "kin_zmp_grids",
+                "nuc_zmp_grids",
+                "ecp_zmp_grids",
+                *response_keys,
+            )
+        with np.load(path, allow_pickle=False) as archive:
+            required = set(energy_keys + grid_keys)
+            if evaluate:
+                required.add("rho_cube_dft")
+            missing = sorted(required - set(archive.files))
+            if missing:
+                raise ValueError(f"{path}: missing required fields: {', '.join(missing)}")
+            data = {key: archive[key] for key in energy_keys + grid_keys}
+            weights = data["weights"]
+            if weights.ndim != 1 or weights.size == 0:
+                raise ValueError(f"{path}: weights must be a nonempty 1-D array")
+            for key, value in data.items():
+                if key in response_keys:
+                    gradient = archive["grad_cc"]
+                    if gradient.ndim != 2 or gradient.shape[1] != 3 or not gradient.shape[0]:
+                        raise ValueError(f"{path}: grad_cc must have shape (natm, 3)")
+                    expected_shape = (len(gradient), 3, len(weights))
+                else:
+                    expected_shape = () if key in energy_keys else weights.shape
+                if value.shape != expected_shape:
+                    raise ValueError(
+                        f"{path}: {key} has shape {value.shape}; expected {expected_shape}"
+                    )
+                if value.dtype.kind not in "fiu":
+                    raise ValueError(f"{path}: {key} must contain real numeric values")
+                if not np.isfinite(value).all():
+                    raise ValueError(f"{path}: {key} contains non-finite values")
+            if evaluate:
+                cube = archive["rho_cube_dft"]
+                expected_shape = (len(weights), 4, EDGE_SIZE, EDGE_SIZE, EDGE_SIZE)
+                if cube.shape != expected_shape or cube.dtype.kind != "f":
+                    raise ValueError(
+                        f"{path}: rho_cube_dft must be floating point with "
+                        f"shape {expected_shape}, got {cube.shape} ({cube.dtype})"
+                    )
+                for start in range(0, len(cube), 128):
+                    if not np.isfinite(cube[start:start + 128]).all():
+                        raise ValueError(f"{path}: rho_cube_dft contains non-finite values")
+                errors = {
+                    "Error energy target": (
+                        data["energy_train"] - (data["e_cc"] - data["e_dft"])
+                    ),
+                }
+            else:
+                dft_total = (
+                    data["exc_dft_grids"]
+                    + data["exc_k_dft_grids"]
+                    + data["hatree_dft_grids"]
+                    + data["kin_dft_grids"]
+                    + data["nuc_dft_grids"]
+                    + data["ecp_dft_grids"]
+                )
+                zmp_total = (
+                    data["exc_zmp_grids"]
+                    + data["exc_k_zmp_grids"]
+                    + data["hatree_zmp_grids"]
+                    + data["kin_zmp_grids"]
+                    + data["nuc_zmp_grids"]
+                    + data["ecp_zmp_grids"]
+                )
+                errors = {
+                    "Error": np.sum(data["tol_delta_grids"] * weights) - (data["e_cc"] - data["e_dft"]),
+                    "Error ZMP": np.sum(data["tol_delta_zmp_grids"] * weights) - (data["e_cc"] - data["e_zmp"]),
+                    "Error energy target": data["energy_train"] - (data["e_cc"] - data["e_zmp"]),
+                    "Error DFT grid decomposition": np.sum((dft_total - data["tol_dft_grids"]) * weights),
+                    "Error ZMP grid decomposition": np.sum((zmp_total - data["tol_zmp_grids"]) * weights),
+                }
+        results = {}
+        for label, error in errors.items():
+            value = float(error * AU2KCALMOL)
+            if not np.isfinite(value):
+                raise ValueError(f"{path}: {label} is non-finite: {value}")
+            results[label] = value
+        return results
+
     energy_keys = (
         "e_cc", "e_dft", "e_hf", "energy_train", "e_scf_vv10", "e_post_vv10",
     )
@@ -367,8 +469,9 @@ def calculate_density_errors(path, *, name, basis, dataset):
     return errors
 
 
-def calculate_force_errors(path):
+def calculate_force_errors(path, *, baseline="b3lyp"):
     """Validate force arrays and return residuals with the atom count."""
+    baseline = normalize_baseline_name(baseline)
     with np.load(path, allow_pickle=False) as data:
         def read_array(key, shape):
             if key not in data:
@@ -393,20 +496,23 @@ def calculate_force_errors(path):
         if grad_cc.ndim != 2 or grad_cc.shape[1] != 3 or not grad_cc.shape[0]:
             raise ValueError(f"{path}: grad_cc must have shape (natm, 3)")
         natm = len(grad_cc)
-        gradients = {
-            key: read_array(key, (natm, 3))
-            for key in (
+        grad_keys = (
+            ("grad_cc", "grad_dft", "grad_zmp", "grad_cc_train")
+            if baseline == "wb97x_v"
+            else (
                 "grad_cc", "grad_dft", "grad_dft_d3bj", "grad_zmp",
                 "grad_cc_train", "grad_scf_vv10", "grad_post_vv10",
                 "grad_post_vv10_zmp",
             )
-        }
+        )
+        gradients = {key: read_array(key, (natm, 3)) for key in grad_keys}
         errors = {
             "Gradient target (Hartree/Bohr)": float(np.max(np.abs(
                 gradients["grad_cc_train"] - (gradients["grad_cc"] - gradients["grad_dft"])
             ))),
         }
-        for suffix in ("dft", "zmp", "scf_vv10"):
+        suffixes = ("dft", "zmp") if baseline == "wb97x_v" else ("dft", "zmp", "scf_vv10")
+        for suffix in suffixes:
             rho_key = f"rho_cube_{suffix}"
             rho = data[rho_key]
             if (
@@ -470,6 +576,12 @@ def main():
     parser.add_argument("--gen_config", default="gen_mol2.json")
     parser.add_argument("--dataset", default="gmtkn-def2")
     parser.add_argument("--basis", default="def2-QZVPPD")
+    parser.add_argument(
+        "--baseline",
+        type=normalize_baseline_name,
+        choices=("b3lyp", "wb97x_v"),
+        default="b3lyp",
+    )
     parser.add_argument("--data_dir", type=Path, default=DATA_PATH)
     split_args = parser.add_mutually_exclusive_group()
     split_args.add_argument(
@@ -531,10 +643,11 @@ def main():
     show_progress = sys.stderr.isatty()
     total = len(names)
     warning_prefix = "\n" if show_progress else ""
+    suffix = "_wb97x_v" if args.baseline == "wb97x_v" else ""
     for completed, name in enumerate(names):
         if show_progress:
             _show_progress(completed, total)
-        path = args.data_dir / f"data_{name}_{args.basis}.npz"
+        path = args.data_dir / f"data_{name}_{args.basis}{suffix}.npz"
         if not path.is_file():
             missing += 1
             print(
@@ -545,7 +658,7 @@ def main():
             continue
         try:
             evaluate = name not in training_names
-            errors = calculate_errors(path, evaluate=evaluate)
+            errors = calculate_errors(path, evaluate=evaluate, baseline=args.baseline)
             if evaluate:
                 with np.load(path, allow_pickle=False) as data:
                     natm = int(str(data["mol"]).partition("\n")[0])
@@ -557,7 +670,7 @@ def main():
                 density_errors = calculate_density_errors(
                     path, name=name, basis=args.basis, dataset=args.dataset
                 )
-                force_errors, natm = calculate_force_errors(path)
+                force_errors, natm = calculate_force_errors(path, baseline=args.baseline)
                 if args.check_zmp_response or args.check_zmp_ov:
                     check_zmp_constraints(
                         path, response=args.check_zmp_response, ov=args.check_zmp_ov

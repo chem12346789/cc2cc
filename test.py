@@ -79,16 +79,13 @@ def main():
             "post-b3lyp-d3",
             "post-b3lyp-nl",
             "post-b3lyp-vv10",
-            "post-pbe",
-            "post-pbe-d3",
-            "post-pbe-nl",
-            "post-pbe-vv10",
+            "post-wb97x_v",
         ),
         default="scf",
         help="Run model SCF (default), or evaluate once without model SCF on a "
         "cached density: B3LYP for post-b3lyp, post-b3lyp-d3, and "
         "post-b3lyp-nl; self-consistent B3LYP-VV10 for "
-        "post-b3lyp-vv10. The post-pbe variants use PBE or PBE-VV10 densities. "
+        "post-b3lyp-vv10; self-consistent wB97X-V for post-wb97x_v. "
         "The checkpoint selects the model energy baseline independently. "
         "The D3 modes report D3BJ-corrected energy "
         "in scf_d3bj_ene, using the density functional's D3BJ parameters by default; "
@@ -99,10 +96,11 @@ def main():
     )
     parser.add_argument(
         "--baseline",
-        choices=("b3lyp-vv10", "pbe-vv10", "b3lyp-nl"),
+        choices=("b3lyp-vv10", "b3lyp-nl"),
         default=None,
-        help="Use a matching checkpoint: -vv10 includes VV10 self-consistently; "
-        "b3lyp-nl adds VV10 once on the final model SCF density (energy only). "
+        help="Use a matching B3LYP checkpoint: b3lyp-vv10 includes VV10 "
+        "self-consistently; b3lyp-nl adds VV10 once on the final model SCF "
+        "density (energy only). wb97x_v checkpoints include VV10 automatically. "
         "Use --if_continue 0 to recompute previously saved results.",
     )
     parser.add_argument(
@@ -188,9 +186,7 @@ def main():
             "post-b3lyp",
             "post-b3lyp-d3",
             "post-b3lyp-nl",
-            "post-pbe",
-            "post-pbe-d3",
-            "post-pbe-nl",
+            "post-wb97x_v",
         ) and args.baseline is not None:
             parser.error(
                 "Plain-density post-SCF modes cannot use --baseline; "

@@ -74,8 +74,6 @@ def validate_model(
     if scf_vv10 or test_mode in (
         "post-b3lyp-nl",
         "post-b3lyp-vv10",
-        "post-pbe-nl",
-        "post-pbe-vv10",
     ):
         mdft.nlc = "vv10"
 
@@ -86,6 +84,7 @@ def validate_model(
         cube_type=modeldict.cube_type,
         cube_size=modeldict.cube_size,
         prune=getattr(args, "grid_prune", "none"),
+        feature_xc=modeldict.baseline,
     )
     mol.stdout = mdft.stdout
 
@@ -101,7 +100,7 @@ def validate_model(
         )
         if use_gpu:
             dm1_scf = cp.asarray(dm1_scf)
-        if test_mode in ("post-b3lyp-nl", "post-pbe-nl"):
+        if test_mode == "post-b3lyp-nl":
             mdft.initialize_grids(mol, dm1_scf)
             enlc = load_post_scf_vv10(
                 mdft, name, dm1_scf, unrestricted=unrestricted,

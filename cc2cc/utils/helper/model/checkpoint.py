@@ -7,6 +7,7 @@ import numpy as np
 import torch
 import torch.distributed as dist
 
+from cc2cc.utils.helper.chemistry.wb97xv_features import normalize_baseline_name
 from cc2cc.utils.helper.model.state_dict import normalize_state_dict
 
 
@@ -39,11 +40,7 @@ def load_model(model, checkpoints_path, *, require_checkpoint=False):
     )
     model.state_dict = normalize_state_dict(checkpoint["state_dict"])
     args.model = checkpoint["model"]
-    model.baseline = checkpoint.get("baseline", "")
-    if model.baseline == "":
-        model.baseline = "b3lyp"
-    if model.baseline not in ("b3lyp", "pbe"):
-        raise ValueError(f"Unsupported checkpoint baseline: {model.baseline}")
+    model.baseline = normalize_baseline_name(checkpoint.get("baseline", ""))
     if resume:
         model.optimizer_state_dict = checkpoint.get("optimizer")
         if model.optimizer_state_dict is None:
@@ -170,11 +167,7 @@ def save_model(model, epoch):
     state_dict = normalize_state_dict(model.model.state_dict())
     checkpoint_path = model.dir_checkpoint / f"{epoch}.pth"
     rng_state = model.rng_state_for_save or capture_rng_state()
-    baseline = getattr(model, "baseline", "b3lyp")
-    if baseline == "":
-        baseline = "b3lyp"
-    if baseline not in ("b3lyp", "pbe"):
-        raise ValueError(f"Unsupported checkpoint baseline: {baseline}")
+    baseline = normalize_baseline_name(getattr(model, "baseline", "b3lyp"))
     payload = {
         "state_dict": state_dict,
         "model": model.args.model,

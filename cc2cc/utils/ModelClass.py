@@ -10,6 +10,7 @@ from torch.nn.parallel import DistributedDataParallel
 
 from cc2cc.utils.DataBase import DataBase
 from cc2cc.utils.DataBaseVV10 import DataBaseVV10
+from cc2cc.utils.helper.chemistry.wb97xv_features import normalize_baseline_name
 from cc2cc.utils.helper.runtime.env_var import CHECKPOINTS_PATH, MAIN_PATH
 from cc2cc.utils.helper.model.compilation import maybe_compile_model
 from cc2cc.utils.helper.model.data_record import DataRecordList, TORCH_LIST
@@ -134,11 +135,7 @@ class ModelClass:
     def init_model(self, init_train=False):
         load_model(self, CHECKPOINTS_PATH, require_checkpoint=not init_train)
         if init_train:
-            baseline = getattr(self.args, "baseline", "b3lyp")
-            if baseline == "":
-                baseline = "b3lyp"
-            if baseline not in ("b3lyp", "pbe"):
-                raise ValueError(f"Unsupported training baseline: {baseline}")
+            baseline = normalize_baseline_name(getattr(self.args, "baseline", "b3lyp"))
             if self.state_dict is not None and self.baseline != baseline:
                 raise ValueError(
                     "Checkpoint baseline does not match the training baseline."
@@ -154,6 +151,14 @@ class ModelClass:
 
         self.model: torch.nn.Module = model().to(self.args.device)
         if (
+            self.baseline == "wb97x_v"
+            and getattr(self.model, "requires_vv10_input", False)
+        ):
+            raise ValueError(
+                "VV10-input models are unsupported with the wb97x_v baseline "
+                "because VV10 is built into wb97x_v."
+            )
+        if (
             getattr(self.model, "requires_vv10_input", False)
             and self.args.precision != "float64"
         ):
@@ -165,11 +170,7 @@ class ModelClass:
         self.device, self.dtype = param.device, param.dtype
         self.cube_type = self.model.cube_type
         self.cube_size = self.model.cube_size
-        self.input_level = (
-            max(self.model.input_level, 6)
-            if self.baseline == "pbe"
-            else self.model.input_level
-        )
+        self.input_level = self.model.input_level
         for name in ("cube_type", "cube_size", "input_level"):
             self.print(f"{name}: {getattr(self, name)}")
 
@@ -715,13 +716,15 @@ class ModelClass:
             raise ValueError(f"Unknown cube type: {self.cube_type}")
         return (rho * self.b3lyp_weights(rho)).sum(-1)
 
-    def get_pbe_ene(self, rho_cube):
-        if rho_cube.shape[1] < 6:
-            raise ValueError("PBE evaluation requires at least six grid features.")
+    def get_wb97xv_ene(self, rho_cube):
+        if rho_cube.shape[1] < 4:
+            raise ValueError("wb97x_v evaluation requires four grid features.")
         if self.cube_type == "center_4":
-            rho = rho_cube[:, 4:6]
+            rho = rho_cube[:, :4]
+        elif self.cube_type == "center":
+            rho = rho_cube[:, :4, 0] if rho_cube.ndim == 3 else rho_cube[:, :4]
         elif self.cube_type in ("cube", "cube5"):
-            rho = rho_cube[:, 4:6, self.model.cube_middle]
+            rho = rho_cube[:, :4, self.model.cube_middle]
         else:
             raise ValueError(f"Unknown cube type: {self.cube_type}")
         return rho.sum(-1)
@@ -752,8 +755,8 @@ class ModelClass:
         density_input = input_mat
         weights_mat.requires_grad = weight_response
         input_mat, exc_cube = self.model_output(input_mat, weights_mat)
-        if self.baseline == "pbe":
-            baseline = self.get_pbe_ene(density_input)
+        if getattr(self, "baseline", "b3lyp") == "wb97x_v":
+            baseline = self.get_wb97xv_ene(input_mat)
         else:
             baseline = self.get_b3lyp_ene(input_mat)
         exc_cube += torch.einsum("i,ij->ij", baseline, weights_mat)

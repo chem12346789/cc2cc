@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from zipfile import BadZipFile
 
+from cc2cc.utils.helper.chemistry.wb97xv_features import normalize_baseline_name
 from cc2cc.utils.helper.runtime.env_var import DATA_PATH
 from cc2cc.utils.parser import config_list, gen_name_args, process_config
 from cc2cc.utils.zmp.zmp_constraints import regenerate_zmp_sidecars
@@ -18,6 +19,12 @@ def main():
     )
     parser.add_argument("--dataset", default="gmtkn-def2")
     parser.add_argument("--basis", default="def2-QZVPPD")
+    parser.add_argument(
+        "--baseline",
+        type=normalize_baseline_name,
+        choices=("b3lyp", "wb97x_v"),
+        default="b3lyp",
+    )
     parser.add_argument("--mp-number", type=int, default=0)
     parser.add_argument("--mp-total", type=int, default=1)
     parser.add_argument("--block-size", type=int, default=32)
@@ -59,8 +66,9 @@ def main():
     )
     names = [name for name in names if name not in excluded]
     failed = 0
+    suffix = "_wb97x_v" if args.baseline == "wb97x_v" else ""
     for name in names[args.mp_number :: args.mp_total]:
-        path = DATA_PATH / f"data_{name}_{args.basis}.npz"
+        path = DATA_PATH / f"data_{name}_{args.basis}{suffix}.npz"
         try:
             regenerate_zmp_sidecars(path, **options)
         except (OSError, ValueError, KeyError, EOFError, BadZipFile) as error:

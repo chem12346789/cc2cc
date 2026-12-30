@@ -127,6 +127,7 @@ def get_veff_modified_gpu(
                     super_centers,
                     grids.cube_size,
                     unrestricted=unrestricted,
+                    feature_xc=getattr(grids, "feature_xc", "b3lyp"),
                     profile=profile,
                 )
                 energy_den, middle_cube = eval_xc_eff_gpu(

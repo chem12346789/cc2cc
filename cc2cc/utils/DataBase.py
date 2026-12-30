@@ -14,6 +14,7 @@ from torch.utils.data import Dataset
 from torch.utils.data import DataLoader
 
 from cc2cc.utils.mol import gen_mole
+from cc2cc.utils.helper.chemistry.wb97xv_features import normalize_baseline_name
 from cc2cc.utils.helper.runtime.env_var import CUBE_MIDDLE, DATA_PATH, EDGE_SIZE
 from cc2cc.utils.helper.model.data_processing import CUBE_INDEX
 from cc2cc.utils.helper.units import AU2KCALMOL
@@ -103,15 +104,11 @@ class DataBase:
         if getattr(args, "zmp_ov_loss", False):
             raise ValueError("--zmp_ov_loss is no longer supported.")
         self.args = args
-        self.baseline = getattr(args, "baseline", "b3lyp")
-        if self.baseline == "":
-            self.baseline = "b3lyp"
-        if self.baseline == "pbe":
-            raise NotImplementedError(
-                "PBE baseline support is unavailable until PBE data generation is complete."
+        self.baseline = normalize_baseline_name(getattr(args, "baseline", "b3lyp"))
+        if self.baseline == "wb97x_v" and args.rho_input not in ("dft", "zmp"):
+            raise ValueError(
+                "wb97x_v baseline supports only --rho_input dft or zmp."
             )
-        if self.baseline != "b3lyp":
-            raise ValueError(f"Unsupported training baseline: {self.baseline}")
         self.if_zmp_response = getattr(args, "if_zmp_response", False)
         self.if_zmp_ov = getattr(args, "if_zmp_ov", False)
         self.mol0_neutral_only = bool(getattr(args, "mol0_neutral_only", False))
@@ -181,7 +178,7 @@ class DataBase:
                 )
                 name = f"{name}{training_cycle_iteration}"
 
-                path_name_ = DATA_PATH / f"data_{name}.npz"
+                path_name_ = self._archive_path(name)
                 if not (path_name_).exists():
                     self.print(f"No file: {name:>40}")
                     error_molecule.append(name)
@@ -268,13 +265,17 @@ class DataBase:
                 batch_gpu[key] = val
         return batch_gpu
 
+    def _archive_path(self, name):
+        suffix = "_wb97x_v" if self.baseline == "wb97x_v" else ""
+        return DATA_PATH / f"data_{name}{suffix}.npz"
+
     def load_data(self, mol_info, name):
         """
         Load the data.
         """
         with ExitStack() as stack:
             data = stack.enter_context(
-                np.load(DATA_PATH / f"data_{name}.npz", allow_pickle=True)
+                np.load(self._archive_path(name), allow_pickle=True)
             )
             addon_path = DATA_PATH / f"data_{name}_addon.npz"
             if addon_path.exists():
@@ -546,7 +547,7 @@ class DataBase:
         occupations = np.asarray(data["zmp_constraint_mo_occ"])
         if occupations.ndim != 2 or len(occupations) not in (1, 2):
             raise ValueError(f"{name}: invalid ZMP occupation shape {occupations.shape}.")
-        chain = load_zmp_ov_chain(DATA_PATH / f"data_{name}.npz", data)
+        chain = load_zmp_ov_chain(self._archive_path(name), data)
         cube_type, cube_size = zmp_cube_layout(data)
         samples = self._zmp_cube_samples(cube_size, processed_input)
         offsets = zmp_ov_cube_offsets(cube_type)[samples]

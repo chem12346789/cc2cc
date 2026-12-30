@@ -35,6 +35,7 @@ fi
 # =========================
 export DATASET="gmtkn-def2"
 export BASIS_ARGS="def2-QZVPPD"
+export BASELINE="${BASELINE:-b3lyp}"
 
 # export RHO_INPUT="dft"
 # export RHO_INPUT="dft_scf_vv10"
@@ -129,6 +130,7 @@ train_run() {
 		--epoch "${EPOCH}"
 		--eval_step 5
 		--max_norm "${MAX_NORM}"
+		--baseline "${BASELINE}"
 		--rho_input "${RHO_INPUT}"
 		${OUTPUT_ARG}
 		--precision float64
@@ -157,6 +159,7 @@ train_run() {
 
 	echo "Training run ${PID_THIS_RUN}"
 	echo "Model: ${MODEL}"
+	echo "Baseline: ${BASELINE}"
 	echo "Rho input: ${RHO_INPUT}"
 	echo "ZMP response loss: ${IF_ZMP_RESPONSE}, multiplier: ${LOSS_MULTIPLIER_ZMP_RESPONSE}"
 	echo "ZMP OV loss: ${IF_ZMP_OV}, multiplier: ${LOSS_MULTIPLIER_ZMP_OV}, tile size: ${ZMP_OV_BLOCK_SIZE}"

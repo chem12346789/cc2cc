@@ -1,5 +1,6 @@
 import argparse
 
+from cc2cc.utils.helper.chemistry.wb97xv_features import normalize_baseline_name
 from cc2cc.utils.helper.runtime.computer_info import print_computer_info
 from cc2cc.utils.parser import (
     add_args,
@@ -15,8 +16,11 @@ if __name__ == "__main__":
         description="Generate the inversed potential and energy."
     )
     parser.add_argument(
-        "--baseline", choices=("", "b3lyp", "pbe"), default="b3lyp",
-        help="Training baseline: b3lyp (default) or pbe for PBE supplements.",
+        "--baseline",
+        type=normalize_baseline_name,
+        choices=("b3lyp", "wb97x_v"),
+        default="b3lyp",
+        help="Training baseline: b3lyp (default) or wb97x_v for wB97X-V supplements.",
     )
     parser.add_argument(
         "--rho_input",
@@ -32,7 +36,8 @@ if __name__ == "__main__":
             "dft_post_vv10",
         ],
         help="Input density and baseline: dft_scf_vv10 uses a self-consistent "
-        "B3LYP-VV10 density; dft_post_vv10 adds VV10 on the B3LYP density.",
+        "B3LYP-VV10 density; dft_post_vv10 adds VV10 on the B3LYP density. "
+        "wb97x_v supports only dft or zmp (VV10 is built in).",
     )
     parser.add_argument(
         "--split_config",
@@ -276,6 +281,8 @@ if __name__ == "__main__":
         help="Whether to resume the training. Default is False.",
     )
     args = add_args(parser)
+    if args.baseline == "wb97x_v" and args.rho_input not in ("dft", "zmp"):
+        parser.error("--baseline wb97x_v supports only --rho_input dft or zmp.")
 
     print_computer_info(args.device)
 

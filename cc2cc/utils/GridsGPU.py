@@ -22,6 +22,10 @@ from gpu4pyscf.dft.numint import _GDFTOpt
 from gpu4pyscf.dft.gen_grid import ALIGNMENT_UNIT, BLKSIZE, NBINS, libgdft
 from gpu4pyscf.lib.cupy_helper import asarray, take_last2d
 
+from cc2cc.utils.helper.chemistry.wb97xv_features import (
+    eval_wb97xv_cube_components,
+    normalize_baseline_name,
+)
 from cc2cc.utils.helper.runtime.env_var import CUBE_MIDDLE, EDGE_LEN, EDGE_SIZE
 
 GridsGPU = gen_grid.Grids
@@ -274,10 +278,14 @@ class Grid(GridsGPU):
         cube_type="cube",
         cube_size=EDGE_SIZE**3,
         prune=None,
+        feature_xc="b3lyp",
     ):
         super().__init__(mol)
 
         self.level = level
+        self.feature_xc = normalize_baseline_name(feature_xc)
+        if self.feature_xc == "wb97x_v" and input_level != 4:
+            raise ValueError("wb97x_v cube features require input_level == 4.")
         self.input_level = input_level
         self.cube_type = cube_type
         self.cube_size = cube_size
@@ -401,61 +409,70 @@ def eval_cube_xc_components(
     cube_size: int,
     *,
     unrestricted: bool,
+    feature_xc: str = "b3lyp",
     profile=None,
 ):
     """Evaluate Libxc component features and potentials on a cube super-batch."""
-    ncube = number_of_cube * cube_size
-    allocation_start = profile.start_host_timer() if profile is not None else None
-    input_mat = cp.zeros((input_level, ncube), dtype=cp.float64)
-    if unrestricted:
-        vxc_mat = cp.zeros((input_level, 2, 4, ncube), dtype=cp.float64)
-        rho_lda = cp.empty((2, 1, ncube), dtype=cp.float64)
-        rho_lda[0] = rho[0, 0]
-        rho_lda[1] = rho[1, 0]
-        rho0 = rho[0, 0] + rho[1, 0]
+    feature_xc = normalize_baseline_name(feature_xc)
+    if feature_xc == "wb97x_v":
+        if input_level != 4:
+            raise ValueError("wb97x_v cube features require input_level == 4.")
+        input_mat, vxc_mat = eval_wb97xv_cube_components(
+            rho, unrestricted=unrestricted
+        )
     else:
-        vxc_mat = cp.zeros((input_level, 4, ncube), dtype=cp.float64)
-        rho_lda = rho[0]
-        rho0 = rho[0]
-    if profile is not None:
-        profile.record_host_time("input-buffer allocation", allocation_start)
+        ncube = number_of_cube * cube_size
+        allocation_start = profile.start_host_timer() if profile is not None else None
+        input_mat = cp.zeros((input_level, ncube), dtype=cp.float64)
+        if unrestricted:
+            vxc_mat = cp.zeros((input_level, 2, 4, ncube), dtype=cp.float64)
+            rho_lda = cp.empty((2, 1, ncube), dtype=cp.float64)
+            rho_lda[0] = rho[0, 0]
+            rho_lda[1] = rho[1, 0]
+            rho0 = rho[0, 0] + rho[1, 0]
+        else:
+            vxc_mat = cp.zeros((input_level, 4, ncube), dtype=cp.float64)
+            rho_lda = rho[0]
+            rho0 = rho[0]
+        if profile is not None:
+            profile.record_host_time("input-buffer allocation", allocation_start)
 
-    exc_lda, vxc_lda = ni.eval_xc_eff("LDA,", rho_lda, xctype="LDA")[:2]
-    input_mat[0] = exc_lda.reshape(-1) * rho0
-    if unrestricted:
-        vxc_mat[0, :, 0:1, :] = vxc_lda
-    else:
-        vxc_mat[0, 0:1, :] = vxc_lda
+        exc_lda, vxc_lda = ni.eval_xc_eff("LDA,", rho_lda, xctype="LDA")[:2]
+        input_mat[0] = exc_lda.reshape(-1) * rho0
+        if unrestricted:
+            vxc_mat[0, :, 0:1, :] = vxc_lda
+        else:
+            vxc_mat[0, 0:1, :] = vxc_lda
 
-    exc_vwn, vxc_vwn = ni.eval_xc_eff(",VWN3", rho_lda, xctype="LDA")[:2]
-    input_mat[1] = exc_vwn.reshape(-1) * rho0
-    if unrestricted:
-        vxc_mat[1, :, 0:1, :] = vxc_vwn
-    else:
-        vxc_mat[1, 0:1, :] = vxc_vwn
+        exc_vwn, vxc_vwn = ni.eval_xc_eff(",VWN3", rho_lda, xctype="LDA")[:2]
+        input_mat[1] = exc_vwn.reshape(-1) * rho0
+        if unrestricted:
+            vxc_mat[1, :, 0:1, :] = vxc_vwn
+        else:
+            vxc_mat[1, 0:1, :] = vxc_vwn
 
-    exc_b88, vxc_b88 = ni.eval_xc_eff("B88,", rho, xctype="GGA")[:2]
-    input_mat[2] = exc_b88.reshape(-1) * rho0
-    vxc_mat[2] = vxc_b88
+        exc_b88, vxc_b88 = ni.eval_xc_eff("B88,", rho, xctype="GGA")[:2]
+        input_mat[2] = exc_b88.reshape(-1) * rho0
+        vxc_mat[2] = vxc_b88
 
-    exc_lyp, vxc_lyp = ni.eval_xc_eff(",LYP", rho, xctype="GGA")[:2]
-    input_mat[3] = exc_lyp.reshape(-1) * rho0
-    vxc_mat[3] = vxc_lyp
+        exc_lyp, vxc_lyp = ni.eval_xc_eff(",LYP", rho, xctype="GGA")[:2]
+        input_mat[3] = exc_lyp.reshape(-1) * rho0
+        vxc_mat[3] = vxc_lyp
 
-    if input_level > 4:
-        exc_pbec, vxc_pbec = ni.eval_xc_eff("PBE,", rho, xctype="GGA")[:2]
-        input_mat[4] = exc_pbec.reshape(-1) * rho0
-        vxc_mat[4] = vxc_pbec
+        if input_level > 4:
+            exc_pbec, vxc_pbec = ni.eval_xc_eff("PBE,", rho, xctype="GGA")[:2]
+            input_mat[4] = exc_pbec.reshape(-1) * rho0
+            vxc_mat[4] = vxc_pbec
 
-    if input_level > 5:
-        exc_pbex, vxc_pbex = ni.eval_xc_eff(",PBE", rho, xctype="GGA")[:2]
-        input_mat[5] = exc_pbex.reshape(-1) * rho0
-        vxc_mat[5] = vxc_pbex
+        if input_level > 5:
+            exc_pbex, vxc_pbex = ni.eval_xc_eff(",PBE", rho, xctype="GGA")[:2]
+            input_mat[5] = exc_pbex.reshape(-1) * rho0
+            vxc_mat[5] = vxc_pbex
 
-    if input_level > 6:
-        exc_tfk, vxc_tfk = ni.eval_xc_eff("GGA_K_TFVW", rho, xctype="GGA")[:2]
-        input_mat[6] = exc_tfk.reshape(-1) * rho0
-        vxc_mat[6] = vxc_tfk
+        if input_level > 6:
+            exc_tfk, vxc_tfk = ni.eval_xc_eff("GGA_K_TFVW", rho, xctype="GGA")[:2]
+            input_mat[6] = exc_tfk.reshape(-1) * rho0
+            vxc_mat[6] = vxc_tfk
 
     if profile is not None:
         profile.mark("component XC")
@@ -477,6 +494,7 @@ class GridCube:
     def __init__(self, coords, grid: Grid, mol):
         self.number_of_cube = len(coords)
         self.input_level = grid.input_level
+        self.feature_xc = getattr(grid, "feature_xc", "b3lyp")
         self.cube_type = grid.cube_type
         self.cube_size = grid.cube_size
         self.coords = asarray(coords).reshape((-1, 3))
@@ -515,6 +533,7 @@ class GridCube:
             self.number_of_cube,
             self.cube_size,
             unrestricted=False,
+            feature_xc=self.feature_xc,
             profile=profile,
         )
         return input_mat, vxc_mat, ao_value
@@ -549,6 +568,7 @@ class GridCube:
             self.number_of_cube,
             self.cube_size,
             unrestricted=True,
+            feature_xc=self.feature_xc,
             profile=profile,
         )
         return input_mat, vxc_mat, ao_value

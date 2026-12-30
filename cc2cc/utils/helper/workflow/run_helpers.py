@@ -79,6 +79,10 @@ def load_post_scf_density(
     energy_key = f"e_dft-{functional}"
     if xc == "b3lyp" and vv10:
         key, energy_key = "dm1_scf_vv10", "e_scf_vv10"
+    elif test_mode == "post-wb97x_v":
+        xc = "wb97x_v"
+        vv10 = False
+        key, energy_key = "dm1_dft-wb97x_v", "e_dft-wb97x_v"
     path = DATA_TEST_PATH / f"{name}_dft.npz"
     cached = {}
     if path.exists():
