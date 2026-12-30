@@ -94,7 +94,7 @@ def iterate_grid_segments(mol, grids, nao, deriv, max_memory):
     )
     blksize = max(1, min(raw_units, max_grid_units, max_int32_units)) * unit
     if nao > SWITCH_SIZE:
-        # Keep spatial AO screening blocks localized for sparse shell screening.
+        # Keep spatial AO screening tiles localized; nr_model packs tiles into super-batches.
         blksize = min(blksize, numint.MIN_BLK_SIZE)
 
     for ip0 in range(0, ngrids, blksize):

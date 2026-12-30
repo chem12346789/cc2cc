@@ -12,6 +12,8 @@ from gpu4pyscf.lib import logger
 from gpu4pyscf.lib.cupy_helper import add_sparse, tag_array, take_last2d, transpose_sum
 
 from cc2cc.utils.GridsGPU import (
+    eval_cube_ao_and_rho,
+    eval_cube_xc_components,
     eval_xc_eff_gpu,
     get_cached_gdftopt,
     iterate_grid_response_segments,
@@ -83,16 +85,97 @@ def get_veff_modified_gpu(
         profile.mark("setup")
 
         if xctype == "GGA":
+            free_hw, total_hw = cp.cuda.runtime.memGetInfo()
+            pool = cp.get_default_memory_pool()
+            pool_used = pool.used_bytes()
+            pool_free = pool.total_bytes() - pool_used
+            pool_limit = pool.get_limit()
+            cupy_avail = free_hw + pool_free
+            if pool_limit > 0:
+                cupy_avail = min(cupy_avail, max(pool_limit - pool_used, 0))
+            requested_bytes = int(max_memory * 1e6)
+            # Reserve 20% of remaining device/pool headroom for DF-JK and PyTorch temporaries.
+            usable_bytes = max(256_000_000, min(requested_bytes, int(cupy_avail * 0.80)))
+            max_super_centers = 49152 if total_hw <= 50_000_000_000 else 98304
+            per_center_overhead = 96000 * nspin
+            ao_arena = cp.empty(
+                max(1, int(usable_bytes * 0.68) // 8), dtype=cp.float64
+            )
             aow_buffer = None
-            block_memory = max(max_memory // (2 * modeldict.model.cube_size), 1)
-            cube_rho = None
+            pending_tiles = []
+            arena_cursor = 0
+            super_centers = 0
+
+            def flush_super_batch():
+                nonlocal aow_buffer
+                if not pending_tiles:
+                    return
+                if len(pending_tiles) == 1:
+                    weights_super = pending_tiles[0][3]
+                    rho_super = pending_tiles[0][2]
+                else:
+                    weights_super = cp.concatenate(
+                        [tile[3] for tile in pending_tiles], axis=0
+                    )
+                    rho_super = cp.concatenate(
+                        [tile[2] for tile in pending_tiles], axis=-1
+                    )
+                rho_cube, vxc_mat = eval_cube_xc_components(
+                    ni,
+                    rho_super,
+                    grids.input_level,
+                    super_centers,
+                    grids.cube_size,
+                    unrestricted=unrestricted,
+                    profile=profile,
+                )
+                energy_den, middle_cube = eval_xc_eff_gpu(
+                    modeldict, rho_cube, weights_super
+                )
+                profile.mark("model + DLPack")
+
+                excsum[0] += cp.sum(energy_den)
+                if unrestricted:
+                    wv_super = cp.einsum(
+                        "islpC,piC->slpC", vxc_mat, middle_cube, optimize=True
+                    )
+                else:
+                    wv_super = cp.einsum(
+                        "ixgC,giC->xgC", vxc_mat, middle_cube, optimize=True
+                    )[None]
+                wv_super = wv_super.reshape(nspin, 4, rho_super.shape[-1])
+                wv_super[:, 0] *= 0.5  # The density term is doubled by symmetrization.
+                profile.mark("XC contraction")
+
+                pt0 = 0
+                for ao_t, ao_idx_t, rho_t, _ in pending_tiles:
+                    ncube_t = rho_t.shape[-1]
+                    pt1 = pt0 + ncube_t
+                    if ao_t.shape[1] > 0:
+                        if aow_buffer is None or aow_buffer.size < ao_t[0].size:
+                            aow_buffer = cp.empty(ao_t[0].size, dtype=cp.float64)
+                        for spin in range(nspin):
+                            wv_t = cp.ascontiguousarray(wv_super[spin, :, pt0:pt1])
+                            aow = _scale_ao(ao_t, wv_t, out=aow_buffer)
+                            profile.mark("AO weighting")
+                            if ao_idx_t is None:
+                                vmat[spin, 0] += cp.dot(ao_t[0], aow.T)
+                            else:
+                                vtmp = cp.ascontiguousarray(cp.dot(ao_t[0], aow.T))
+                                add_sparse(vmat[spin, 0], vtmp, ao_idx_t)
+                            profile.mark("matrix GEMM")
+                    pt0 = pt1
+                del weights_super, rho_super, rho_cube, vxc_mat, energy_den, middle_cube, wv_super
+                pending_tiles.clear()
+
+            tile_memory = max(max_memory // (2 * modeldict.model.cube_size), 1)
             for block_idx, (weights, coords) in enumerate(
                 iterate_grid_segments(
                     sorted_mol,
                     grids,
                     nao,
                     1,
-                    max_memory=block_memory,
+                    max_memory=tile_memory,
                 )
             ):
                 gridcube = grids.gen_cube(sorted_mol, dms_sorted, coords)
@@ -105,54 +188,48 @@ def get_veff_modified_gpu(
                     shell_slice = screen_cube_shells(gridcube, grids.opt)
                     shell_cache[cache_key] = shell_slice
                     profile.mark("AO screening")
-                cube_rho = (
-                    gridcube.gen_cube_rho_uks
-                    if unrestricted
-                    else gridcube.gen_cube_rho_rks
+                nao_block = (
+                    sorted_mol.nao if shell_slice is None else int(len(shell_slice[0]))
                 )
-                rho_cube, vxc_mat, ao = cube_rho(
+                ao_t_size = 4 * nao_block * len(gridcube.coords)
+                n_centers = len(coords)
+                needed_bytes = (arena_cursor + ao_t_size) * 8 + (
+                    super_centers + n_centers
+                ) * per_center_overhead
+                if pending_tiles and (
+                    arena_cursor + ao_t_size > ao_arena.size
+                    or needed_bytes > usable_bytes
+                    or super_centers + n_centers > max_super_centers
+                ):
+                    flush_super_batch()
+                    arena_cursor = 0
+                    super_centers = 0
+                if ao_t_size > ao_arena.size:
+                    ao_arena = cp.empty(ao_t_size, dtype=cp.float64)
+                tile_buf = (
+                    ao_arena[arena_cursor : arena_cursor + ao_t_size]
+                    if ao_t_size > 0
+                    else None
+                )
+                ao_t, rho_t, ao_idx_t = eval_cube_ao_and_rho(
+                    sorted_mol,
+                    gridcube.coords,
                     ni,
                     dms_sorted,
+                    grids.opt,
+                    unrestricted=unrestricted,
                     ao_deriv=1,
+                    ao_buffer=tile_buf,
                     shell_slice=shell_slice,
                     profile=profile,
                 )
-                energy_den, middle_cube = eval_xc_eff_gpu(
-                    modeldict, rho_cube, weights
-                )
-                profile.mark("model + DLPack")
-                excsum[0] += cp.sum(energy_den)
-                if ao.shape[1] == 0:
-                    del gridcube, rho_cube, vxc_mat, ao, energy_den, middle_cube
-                    continue
-                if unrestricted:
-                    wv = cp.einsum(
-                        "islpC,piC->slpC", vxc_mat, middle_cube, optimize=True
-                    )
-                else:
-                    wv = cp.einsum(
-                        "ixgC,giC->xgC", vxc_mat, middle_cube, optimize=True
-                    )[None]
-                wv = wv.reshape(nspin, 4, len(gridcube.coords))
-                wv[:, 0] *= 0.5  # The density term is doubled by symmetrization.
-                profile.mark("XC contraction")
+                pending_tiles.append((ao_t, ao_idx_t, rho_t, weights))
+                arena_cursor += ao_t_size
+                super_centers += n_centers
+                del gridcube
 
-                if aow_buffer is None or aow_buffer.size < ao[0].size:
-                    aow_buffer = cp.empty(ao[0].size, dtype=cp.float64)
-                for spin in range(nspin):
-                    aow = _scale_ao(
-                        ao, cp.ascontiguousarray(wv[spin]), out=aow_buffer
-                    )
-                    profile.mark("AO weighting")
-                    if gridcube.ao_idx is None:
-                        vmat[spin, 0] += cp.dot(ao[0], aow.T)
-                    else:
-                        vtmp = cp.ascontiguousarray(cp.dot(ao[0], aow.T))
-                        add_sparse(vmat[spin, 0], vtmp, gridcube.ao_idx)
-                    profile.mark("matrix GEMM")
-                del gridcube, rho_cube, vxc_mat, ao, energy_den, middle_cube, wv
-
-            del aow_buffer
+            flush_super_batch()
+            del ao_arena, aow_buffer
 
             vmat = vmat.reshape((-1, nao, nao))
             if unrestricted:
