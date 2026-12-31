@@ -64,6 +64,12 @@ if __name__ == "__main__":
         help="Apply --append_mol0 and --mol0_weighting only to neutral single-atom species (charge == 0) instead of all natm == 1 entries. Default is False.",
     )
     parser.add_argument(
+        "--if_natm_weight",
+        type=str2bool,
+        default=True,
+        help="Multiply multi-atom loss terms by natm (data_weight = natm for natm > 1). Default is True.",
+    )
+    parser.add_argument(
         "--loss_type",
         type=str,
         choices=["MSELoss", "L1Loss"],

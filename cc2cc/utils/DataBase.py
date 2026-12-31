@@ -112,6 +112,7 @@ class DataBase:
         self.if_zmp_response = getattr(args, "if_zmp_response", False)
         self.if_zmp_ov = getattr(args, "if_zmp_ov", False)
         self.mol0_neutral_only = bool(getattr(args, "mol0_neutral_only", False))
+        self.if_natm_weight = bool(getattr(args, "if_natm_weight", True))
         if (self.if_zmp_response or self.if_zmp_ov) and args.rho_input not in (
             "zmp",
             "zmp_vv10",
@@ -452,7 +453,7 @@ class DataBase:
         ):
             data_weight = self.args.mol0_weighting
         else:
-            data_weight = num_data_used
+            data_weight = num_data_used if self.if_natm_weight else 1
         self.print(f"data_weight: {data_weight:>6.3f}")
 
         ae_target = 0.0

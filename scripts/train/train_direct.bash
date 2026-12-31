@@ -47,6 +47,7 @@ export RHO_INPUT="${RHO_INPUT:-dft_post_vv10}"
 export MOL0_WEIGHTING="${MOL0_WEIGHTING:-4}"
 export APPEND_MOL0="${APPEND_MOL0:-9}"
 export MOL0_NEUTRAL_ONLY="${MOL0_NEUTRAL_ONLY:-0}"
+export IF_NATM_WEIGHT="${IF_NATM_WEIGHT:-1}"
 export RELATIVE_WEIGHT_EPSILON="${RELATIVE_WEIGHT_EPSILON:-1e-10}"
 
 export OUTPUT_ARG="--output_target tol_delta_grids"
@@ -143,6 +144,7 @@ train_run() {
 		--mol0_weighting "${MOL0_WEIGHTING}"
 		--append_mol0 "${APPEND_MOL0}"
 		--mol0_neutral_only "${MOL0_NEUTRAL_ONLY}"
+		--if_natm_weight "${IF_NATM_WEIGHT}"
 		--relative_weight_epsilon "${RELATIVE_WEIGHT_EPSILON}"
 		${LOSS_ARGS}
 		${ENE_ARG}
@@ -174,6 +176,7 @@ train_run() {
 	echo "Epoch limit: ${EPOCH}"
 	echo "Split config: ${SPLIT_CONFIG}"
 	echo "Mol0 neutral only: ${MOL0_NEUTRAL_ONLY}"
+	echo "Natm data weighting: ${IF_NATM_WEIGHT}"
 
 	if [[ ${TRAIN_NOLOCK} == 1 ]]; then
 		echo "Skipping launcher lock and GPU idle check (--nolock)."
