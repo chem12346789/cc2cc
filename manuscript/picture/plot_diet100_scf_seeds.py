@@ -79,7 +79,7 @@ def main():
     ax.spines[["top", "right"]].set_visible(False)
     ax.legend(frameon=False, loc="upper center", ncol=2)
     fig.savefig(
-        Path(__file__).with_name("diet100_scf_seeds.pdf"),
+        Path(__file__).resolve().parent.parent / "diet100_scf_seeds.pdf",
         backend="pgf",
     )
 
