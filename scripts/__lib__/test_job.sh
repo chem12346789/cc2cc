@@ -98,7 +98,6 @@ setup_gpu_test_job() {
     local min_free_memory_mb=$2
     local use_numba=${3:-0}
 
-    export MAX_MEMORY_GPU="${min_free_memory_mb}"
     setup_test_job "${max_memory_mb}" "${use_numba}"
     select_gpu "${min_free_memory_mb}"
     set_gpu_numa_node || exit 1

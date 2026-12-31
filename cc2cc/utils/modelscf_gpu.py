@@ -8,6 +8,7 @@ import cupy as cp
 from gpu4pyscf.dft.numint import _scale_ao
 from gpu4pyscf.grad import rhf as rhf_grad
 from gpu4pyscf.grad import rks as rks_grad
+from gpu4pyscf.grad import uhf as uhf_grad
 from gpu4pyscf.lib import logger
 from gpu4pyscf.lib.cupy_helper import add_sparse, tag_array, take_last2d, transpose_sum
 
@@ -543,6 +544,7 @@ def get_veff_grad_modified_gpu(
         log = logger.new_logger(mol, verbose)
         t0 = log.init_timer()
         with_df = getattr(mf, "with_df", None) is not None
+        only_dfj = with_df and bool(getattr(mf, "only_dfj", False))
         if with_df:
             mf.with_df.reset()
 
@@ -576,6 +578,38 @@ def get_veff_grad_modified_gpu(
 
         omega, alpha, hyb = ni.rsh_and_hybrid_coeff(mf.xc, spin=mol.spin)
         hybrid = ni.libxc.is_hybrid_xc(mf.xc)
+        if only_dfj:
+            # gpu4pyscf.df.grad ignores mf.only_dfj when k_factor != 0; split DF-J and 4c-K.
+            gradient += ks_grad_.jk_energy_per_atom(
+                dm, j_factor=1, k_factor=0, hermi=1, verbose=log
+            )
+            if hybrid:
+                direct_jk_energy = (
+                    uhf_grad.Gradients.jk_energy_per_atom
+                    if unrestricted
+                    else rhf_grad.Gradients.jk_energy_per_atom
+                )
+                k_factor = hyb if omega == 0 else alpha
+                if k_factor != 0:
+                    gradient += direct_jk_energy(
+                        ks_grad_,
+                        dm,
+                        j_factor=0,
+                        k_factor=k_factor,
+                        hermi=1,
+                        verbose=log,
+                    )
+                if omega != 0 and hyb != alpha:
+                    gradient += direct_jk_energy(
+                        ks_grad_,
+                        dm,
+                        j_factor=0,
+                        k_factor=hyb - alpha,
+                        hermi=1,
+                        omega=-omega,
+                        verbose=log,
+                    )
+            return gradient
         if with_df or omega == 0:
             k_factor = hyb
         else:
