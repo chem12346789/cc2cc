@@ -97,8 +97,8 @@ def main() -> None:
     # Top panel (a): First-cycle total wall time on 3D alkanes + UPU23-2p
     # ------------------------------------------------------------------
     line_specs = [
-        ("cubexc_nwchem", "CubeXC (nw, fp64, 15 GB)", C_TEAL, "o", "-", 2.45, 5.0, 7),
-        ("skala-1.1", "Skala-1.1 (fp32, DF-J, 15 GB*)", C_RED, "D", "-", 1.85, 4.3, 6),
+        ("cubexc_nwchem", "CubeXC (nwchem, float64, 15 GB)", C_TEAL, "o", "-", 2.45, 5.0, 7),
+        ("skala-1.1", "Skala-1.1 (float32, DF-J, 15 GB*)", C_RED, "D", "-", 1.85, 4.3, 6),
         ("b3lyp-vv10", "B3LYP-VV10 (only_dfj)", C_CYAN, "^", "-", 1.60, 4.2, 4),
         ("b3lyp", "B3LYP (only_dfj)", C_SLATE, "s", "-", 1.40, 3.8, 3),
     ]
@@ -139,7 +139,7 @@ def main() -> None:
     # Faint vertical line marking Skala-1.1 OOM at 10398 nao
     ax_top.axvline(10398, color="#FECACA", ls=":", lw=1.0, alpha=0.85, zorder=1)
     ax_top.annotate(
-        "Skala OOM\n(10398, >39 GiB)",
+        "Skala-1.1 OOM\n(10398, >39 GiB)",
         xy=(10398, 920),
         xytext=(9250, 1380),
         fontsize=5.4,
@@ -191,7 +191,7 @@ def main() -> None:
     ax_top.set_yscale("log")
     ax_top.set_title("(a) First-Cycle Wall Time from dm0 (3D Alkanes 294–10398 nao, A100-40GB, only_dfj=True)", loc="left", color=C_NAVY, pad=6)
     ax_top.set_xlabel("Number of AOs (nao)")
-    ax_top.set_ylabel("1st-cycle wall time (s)")
+    ax_top.set_ylabel("First-cycle wall time (s)")
     xticks = [294, 645, 1050, 1980, 3075, 5391, 7176, 10398]
     ax_top.set_xticks(xticks)
     ax_top.set_xticklabels([str(n) for n in xticks], fontsize=6.8)
@@ -222,11 +222,6 @@ def main() -> None:
         "skala-1.1": (C_RED, "#F6C7C7"),
         "cubexc_nwchem": (C_TEAL, "#B6DDD9"),
     }
-    short_lbl = {
-        "b3lyp-vv10": "B3",
-        "skala-1.1": "Sk",
-        "cubexc_nwchem": "CX",
-    }
     methods_b = ("b3lyp-vv10", "skala-1.1", "cubexc_nwchem")
     bar_w = 0.24
     offsets = np.array([-1.0, 0.0, 1.0]) * (bar_w * 1.12)
@@ -238,10 +233,9 @@ def main() -> None:
                 rec = by[(mname, method)]
                 x = centers[gi] + dx
                 xc_col, jk_col = colors[method]
-                ax.text(x, -ylim * 0.030, short_lbl[method], ha="center", va="top", fontsize=6.0, fontweight="bold", color=xc_col)
                 if rec.get("error"):
                     ax.bar(x, 68, width=bar_w, color="#FEE2E2", edgecolor=C_RED, linewidth=0.8, hatch="xx", zorder=3)
-                    ax.text(x, 86, "OOM\n>39G", ha="center", va="bottom", fontsize=5.3, fontweight="bold", color=C_RED, linespacing=1.0)
+                    ax.text(x, 86, "OOM\n>39 GiB", ha="center", va="bottom", fontsize=5.2, fontweight="bold", color=C_RED, linespacing=1.0)
                     continue
                 xc = float(rec["t_xc_s"])
                 jk = float(rec["t_jk_s"])
@@ -251,7 +245,7 @@ def main() -> None:
                 ax.text(x, tot + ylim * 0.017, f"{tot:.1f}", ha="center", va="bottom", fontsize=5.6, fontweight="bold", color=xc_col)
         ax.set_xticks(centers)
         ax.set_xticklabels([glbl for _, glbl in groups], fontsize=7.0, color=C_NAVY)
-        ax.tick_params(axis="x", pad=11)
+        ax.tick_params(axis="x", pad=4)
         ax.set_ylim(0, ylim)
         ax.set_xlim(-0.52, len(groups) - 0.48)
         ax.grid(True, axis="y", color=C_GRID, linewidth=0.7, linestyle="--", alpha=0.9, zorder=0)
@@ -259,14 +253,14 @@ def main() -> None:
     draw_group(
         ax_b1,
         [
-            ("UPU23-2p", "UPU23-2p\n(3112, QZVPD)"),
+            ("UPU23-2p", "UPU23-2p\n(3112, def2-QZVPD)"),
             ("C63H60", "C63H60\n(5391 nao)"),
             ("C88H72", "C88H72\n(7176 nao)"),
         ],
         ylim=395.0,
     )
-    ax_b1.set_ylabel("1st-cycle XC + JK (s)")
-    ax_b1.set_title("(b) First-Cycle Breakdown: XC (+VV10) vs. JK (DF-J + 4c-K)", loc="left", color=C_NAVY, pad=6)
+    ax_b1.set_ylabel("First-cycle XC + JK (s)")
+    ax_b1.set_title("(b) First-Cycle Breakdown: XC (+VV10) vs. JK (DF-J + 4-center K)", loc="left", color=C_NAVY, pad=6)
 
     draw_group(ax_b2, [("C134H92", "C134H92\n(10398 nao)")], ylim=865.0)
     ax_b2.set_title("10398 nao scale", loc="center", color=C_SLATE, fontsize=7.8, pad=6)
@@ -286,11 +280,11 @@ def main() -> None:
     )
 
     legend_handles = [
-        Patch(facecolor=C_CYAN, edgecolor=C_CYAN, label="B3: B3LYP-VV10"),
-        Patch(facecolor=C_RED, edgecolor=C_RED, label="Sk: Skala-1.1 (DF-J)"),
-        Patch(facecolor=C_TEAL, edgecolor=C_TEAL, label="CX: CubeXC (nw)"),
+        Patch(facecolor=C_CYAN, edgecolor=C_CYAN, label="B3LYP-VV10"),
+        Patch(facecolor=C_RED, edgecolor=C_RED, label="Skala-1.1 (DF-J)"),
+        Patch(facecolor=C_TEAL, edgecolor=C_TEAL, label="CubeXC (nwchem)"),
         Patch(facecolor="#475569", edgecolor="#475569", label="Solid: XC (+VV10)"),
-        Patch(facecolor="#E2E8F0", edgecolor="#475569", hatch="///", label="Hatched: JK (DF-J + 4c-K)"),
+        Patch(facecolor="#E2E8F0", edgecolor="#475569", hatch="///", label="Hatched: JK (DF-J + 4-center K)"),
     ]
     ax_b1.legend(
         handles=legend_handles,
@@ -302,7 +296,7 @@ def main() -> None:
         columnspacing=0.80,
         handletextpad=0.45,
         borderpad=0.28,
-        fontsize=5.9,
+        fontsize=5.6,
     )
 
     fig.subplots_adjust(left=0.095, right=0.985, top=0.945, bottom=0.105)

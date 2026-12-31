@@ -1317,25 +1317,25 @@
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (646,232) rectangle (1137.7,546);
   \node[anchor=west,font=\fontsize{12.2}{14}\selectfont\bfseries,text=ccnavy] at (664,526) {Matched \texttt{float64} 0.001 \AA{} PES \& force metrics across 6 bond types};
   \node[anchor=north west,inner sep=0pt] at (664,502) {
-    \fontsize{8.2}{19.2}\selectfont
-    \setlength{\tabcolsep}{4.0pt}
+    \fontsize{7.8}{19.2}\selectfont
+    \setlength{\tabcolsep}{2.9pt}
     \begin{tabular}{@{}lrrrrrr@{}}
       \toprule
-       & \multicolumn{1}{c}{\color{ccslate}\bfseries Skala $\delta E_0$} & \multicolumn{3}{c}{\color{ccslate}\bfseries $|F_{\mathrm{an}}{-}F_{\mathrm{FD}}|$ Max (mHa/B)} & \multicolumn{2}{c}{\color{ccslate}\bfseries Zero-Cross.} \\
+       & \multicolumn{1}{c}{\color{ccslate}\bfseries Skala-1.1 $\delta E_0$} & \multicolumn{3}{c}{\color{ccslate}\bfseries $|F_{\mathrm{an}}{-}F_{\mathrm{FD}}|$ Max (mHa/Bohr)} & \multicolumn{2}{c}{\color{ccslate}\bfseries Zero-Crossings} \\
       \cmidrule(lr){2-2}\cmidrule(lr){3-5}\cmidrule(lr){6-7}
       \color{ccslate}\bfseries SYSTEM (BOND TYPE) &
       \color{ccred}\bfseries (kcal/mol) &
       \color{ccslate}B3LYP &
       \color{ccaccent}\bfseries CubeXC &
-      \color{ccslate}Skala &
+      \color{ccslate}Skala-1.1 &
       \color{ccaccent}\bfseries CubeXC &
-      \color{ccslate}Skala \\
+      \color{ccslate}Skala-1.1 \\
       \midrule
-      HC$\equiv$C--C$\equiv$CH (nonpolar cov.) & \color{ccred}\bfseries $+$0.00566 & 0.00001 & \color{ccaccent}\bfseries 0.00012 & \color{ccred}\bfseries 2.0752 & \color{ccaccent}\bfseries 1 & \color{ccred}\bfseries 3 \\
+      HC$\equiv$C--C$\equiv$CH (nonpolar covalent) & \color{ccred}\bfseries $+$0.00566 & 0.00001 & \color{ccaccent}\bfseries 0.00012 & \color{ccred}\bfseries 2.0752 & \color{ccaccent}\bfseries 1 & \color{ccred}\bfseries 3 \\
       O$\equiv$C$\to$BH$_3$ (polar / dative)   & \color{ccred}\bfseries $-$0.00303 & 0.00000 & \color{ccaccent}\bfseries 0.00001 & \color{ccred}\bfseries 1.0490 & \color{ccaccent}\bfseries 1 & 1$^*$ \\
       Li--O--Li (ionic)                        & \color{ccred}\bfseries $+$0.00482 & 0.00001 & \color{ccaccent}\bfseries 0.00002 & \color{ccred}\bfseries 1.9151 & \color{ccaccent}\bfseries 1 & \color{ccred}\bfseries 3 \\
       F--Cl$\cdots$NH$_3$ (halogen bond)       & \color{ccred}\bfseries $+$0.00096 & 0.00000 & \color{ccaccent}\bfseries 0.00004 & \color{ccred}\bfseries 0.3237 & \color{ccaccent}\bfseries 1 & \color{ccred}\bfseries 3 \\
-      H$_2$O$\cdots$H$_2$O (H-bond)            & \color{ccred}\bfseries $+$0.00019 & 0.00000 & \color{ccaccent}\bfseries 0.00000 & \color{ccred}\bfseries 0.0215 & \color{ccaccent}\bfseries 1 & \color{ccred}\bfseries 3 \\
+      H$_2$O$\cdots$H$_2$O (hydrogen bond)     & \color{ccred}\bfseries $+$0.00019 & 0.00000 & \color{ccaccent}\bfseries 0.00000 & \color{ccred}\bfseries 0.0215 & \color{ccaccent}\bfseries 1 & \color{ccred}\bfseries 3 \\
       CH$_4$$\cdots$CH$_4$ (dispersion)        & \color{ccred}\bfseries $-$0.00016 & 0.00000 & \color{ccaccent}\bfseries 0.00000 & \color{ccred}\bfseries 0.1061 & \color{ccaccent}\bfseries 1 & \color{ccred}\bfseries 3 \\
       \bottomrule
     \end{tabular}
@@ -1347,13 +1347,12 @@
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (646,64) rectangle (1137.7,216);
   \node[anchor=west,font=\fontsize{12.2}{14}\selectfont\bfseries,text=ccnavy] at (664,196) {Key takeaways};
   \node[anchor=north west,text width=456pt,font=\fontsize{8.7}{12.5}\selectfont,text=ccslate] at (664,175)
-    {$\bullet$\;\textbf{\color{ccaccent}CubeXC is smooth, symmetric \& force-consistent across all 6 classes:} single minimum at $\Delta y=0$, exact $y{\leftrightarrow}{-}y$ symmetry ($0.000000$ kcal/mol), $|\delta E_0| \le 0.000003$ kcal/mol, $|F_{\mathrm{an}}{-}F_{\mathrm{FD}}| \le 0.00012$ mHa/B, and 1 zero-crossing.\\[3pt]
-     $\bullet$\;\textbf{\color{ccred}Skala-1.1 shows intrinsic PES spikes \& pits in \texttt{float64}:} $+0.00019$ to $+0.00566$ kcal/mol central spikes create false double minima (and $0.00042$ / $0.00007$ kcal/mol asymmetry on H$_2$O / ClF$\cdots$NH$_3$); $-0.00016$ to $-0.00303$ kcal/mol sharp V-pits appear on dispersion and dative bonds.\\[3pt]
-     $\bullet$\;\textbf{\color{ccnavy}Skala-1.1 reverses restoring-force sign on 5/6 systems:} triple zero-crossings drive optimizations away from $\Delta y = 0$ into false $\pm 0.002$--$0.006$ \AA{} minima, with up to $2.08$ mHa/B gap vs.\ $2h = 0.002$ \AA{} central FD.};
+    {$\bullet$\;\textbf{\color{ccaccent}CubeXC is smooth, symmetric \& force-consistent across all 6 classes:} single minimum at $\Delta y=0$, exact $y{\leftrightarrow}{-}y$ symmetry ($0.000000$ kcal/mol), $|\delta E_0| \le 0.000003$ kcal/mol, $|F_{\mathrm{an}}{-}F_{\mathrm{FD}}| \le 0.00012$ mHa/Bohr, and 1 zero-crossing.\\[6pt]
+     $\bullet$\;\textbf{\color{ccred}Skala-1.1 shows intrinsic PES spikes \& pits in \texttt{float64}:} $+0.00019$ to $+0.00566$ kcal/mol central spikes create false double minima (and $0.00042$ / $0.00007$ kcal/mol asymmetry on H$_2$O / ClF$\cdots$NH$_3$); $-0.00016$ to $-0.00303$ kcal/mol sharp V-pits appear on dispersion and dative bonds.};
 
   % Footer
   \node[anchor=west,font=\fontsize{8.0}{10.5}\selectfont,text=ccslate] at (61.97,27.0)
-    {All \texttt{float64}, \texttt{def2-QZVP} / \texttt{def2-universal-jkfit}, \texttt{tol=1e-11/1e-7}: CubeXC (\texttt{atom-3012888} ep 2395, \texttt{scf-vv10}), B3LYP-VV10, Skala-1.1 (rebuilt from official weights; \texttt{fp32} H$_2$O parity overlaid).};
+    {All \texttt{float64}, \texttt{def2-QZVP} / \texttt{def2-universal-jkfit}, \texttt{tol=1e-11/1e-7}: CubeXC (\texttt{atom-3012888} epoch 2395, \texttt{scf-vv10}), B3LYP-VV10, Skala-1.1 (rebuilt from official weights; \texttt{float32} H$_2$O parity overlaid).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {PES \& FORCES};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
   \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {11\ /\ 12};
@@ -1377,7 +1376,7 @@
   \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
   \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {RUNTIME \& SCALING / FIRST SCF CYCLE FROM INITIAL GUESS dm0 (A100-40GB, gpu4pyscf 1.9.3, def2-QZVP(D), LEVEL 4)};
   \node[anchor=west,font=\fontsize{24}{27}\selectfont\bfseries,text=ccnavy] at (77.9,590) {First-cycle GPU runtime \& scaling: CubeXC vs.\ B3LYP and Skala-1.1};
-  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Cold-start 1st cycle from dm0 (3D diamondoid alkanes 294--10398 nao + UPU23-2p, HKQAI A100-40GB); all methods use \texttt{only\_dfj=True}};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Cold-start first cycle from dm0 (3D diamondoid alkanes 294--10398 nao + UPU23-2p, HKQAI A100-40GB); all methods use \texttt{only\_dfj=True}};
 
   % ==================== LEFT CARD: SCALING & BREAKDOWN PLOT ====================
   \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (630,546);
@@ -1385,50 +1384,54 @@
   \node[anchor=center,inner sep=0pt] at (343.89,288) {\includegraphics[width=552pt]{runtime_scaling_slide.png}};
 
   % ==================== RIGHT TOP CARD: RUNTIME TABLE ====================
-  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (646,232) rectangle (1137.7,546);
-  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (664,526) {First-cycle total time (s), XC \& JK (s) on A100-40GB};
-  \node[anchor=north west,inner sep=0pt] at (664,504) {
-    \fontsize{8.4}{15.8}\selectfont
-    \setlength{\tabcolsep}{11.5pt}
-    \begin{tabular}{@{}lrrrr@{}}
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (646,222) rectangle (1137.7,546);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (664,528) {Benchmark molecules \& first-cycle wall time (s) on A100-40GB};
+  \node[anchor=north west,inner sep=0pt] at (664,514) {
+    \fontsize{7.9}{12.4}\selectfont
+    \setlength{\tabcolsep}{6.0pt}
+    \begin{tabular}{@{}lrrrrrrr@{}}
       \toprule
-      \color{ccslate}\bfseries SYSTEM (nao) &
+      \color{ccslate}\bfseries SYSTEM &
+      \color{ccslate}\bfseries Atoms &
+      \color{ccslate}\bfseries nao &
+      \color{ccslate}\bfseries Grid &
       \color{ccslate}\bfseries B3LYP &
-      \color{ccslate}\bfseries B3-VV10 &
-      \color{ccslate}\bfseries Skala* &
-      \color{ccaccent}\bfseries CubeXC (nw) \\
+      \color{ccslate}\bfseries B3LYP-VV10 &
+      \color{ccslate}\bfseries Skala-1.1* &
+      \color{ccaccent}\bfseries CubeXC \\
       \midrule
-      C$_2$H$_6$ (294)             & 1.79   & 1.84   & 0.47   & \color{ccaccent}\bfseries 2.18 \\
-      C$_5$H$_{12}$ (645)          & 1.89   & 2.10   & 0.95   & \color{ccaccent}\bfseries 3.84 \\
-      C$_{10}$H$_{16}$ (1050)      & 2.13   & 2.67   & 2.11   & \color{ccaccent}\bfseries 7.24 \\
-      C$_{20}$H$_{28}$ (1980)      & 4.34   & 5.88   & 9.26   & \color{ccaccent}\bfseries 21.38 \\
-      C$_{35}$H$_{36}$ (3075)      & 10.41  & 13.83  & 28.66  & \color{ccaccent}\bfseries 54.67 \\
-      UPU23-2p (3112)$^\dagger$    & 11.32  & 14.15  & 26.23  & \color{ccaccent}\bfseries 43.37 \\
-      C$_{63}$H$_{60}$ (5391)      & 38.19  & 47.89  & 139.33 & \color{ccaccent}\bfseries 175.16 \\
-      C$_{88}$H$_{72}$ (7176)      & 77.62  & 94.15  & 325.38 & \color{ccaccent}\bfseries 330.80 \\
-      C$_{134}$H$_{92}$ (10398)    & 200.53 & 234.17 & \color{ccred}OOM & \color{ccaccent}\bfseries 742.31 \\
+      C$_2$H$_6$                & 8   & 294   & 0.15M & 1.79   & 1.84   & 0.47   & \color{ccaccent}\bfseries 2.18 \\
+      C$_5$H$_{12}$             & 17  & 645   & 0.32M & 1.89   & 2.10   & 0.95   & \color{ccaccent}\bfseries 3.84 \\
+      C$_{10}$H$_{16}$          & 26  & 1050  & 0.52M & 2.13   & 2.67   & 2.11   & \color{ccaccent}\bfseries 7.24 \\
+      C$_{20}$H$_{28}$          & 48  & 1980  & 0.97M & 4.34   & 5.88   & 9.26   & \color{ccaccent}\bfseries 21.38 \\
+      C$_{35}$H$_{36}$          & 71  & 3075  & 1.50M & 10.41  & 13.83  & 28.66  & \color{ccaccent}\bfseries 54.67 \\
+      UPU23-2p                  & 59  & 3112  & 1.35M & 11.32  & 14.15  & 26.23  & \color{ccaccent}\bfseries 43.37 \\
+      C$_{63}$H$_{60}$          & 123 & 5391  & 2.63M & 38.19  & 47.89  & 139.33 & \color{ccaccent}\bfseries 175.16 \\
+      C$_{88}$H$_{72}$          & 160 & 7176  & 3.49M & 77.62  & 94.15  & 325.38 & \color{ccaccent}\bfseries 330.80 \\
+      C$_{134}$H$_{92}$         & 226 & 10398 & 5.05M & 200.53 & 234.17 & \color{ccred}OOM & \color{ccaccent}\bfseries 742.31 \\
       \midrule
       \rowcolor{ccsoft}
-      XC 1st-cyc @ 7176            & 7.01   & 23.59  & 317.77 & \color{ccaccent}\bfseries 260.23 \\
+      \multicolumn{4}{@{}l}{XC first cycle (7176 nao)}  & 7.01   & 23.59  & 317.77 & \color{ccaccent}\bfseries 260.23 \\
       \rowcolor{ccsoft}
-      JK 1st-cyc @ 7176            & 69.25  & 69.21  & 6.34   & \color{ccaccent}\bfseries 69.24 \\
+      \multicolumn{4}{@{}l}{JK first cycle (7176 nao)}  & 69.25  & 69.21  & 6.34   & \color{ccaccent}\bfseries 69.24 \\
       \bottomrule
     \end{tabular}
   };
-  \node[anchor=north west,text width=456pt,font=\fontsize{7.5}{10.2}\selectfont,text=ccmuted] at (664,274)
-    {*Skala-1.1 (fp32, \texttt{only\_dfj=True}, 15000 MB cap; OOM at 10398 nao: 37.6 GiB used on 39.4 GiB A100). B3LYP, B3-VV10 \& CubeXC (\texttt{nwchem} pruning) all use \texttt{only\_dfj=True} (DF-J + 4c-K: 6.36 + 62.87 s @ 7176; 18.74 + 163.71 s @ 10398). $^\dagger$3D def2-QZVPD anion (naux=3260).};
+  \node[anchor=north west,inner sep=0pt] at (664,342) {\includegraphics[width=456pt]{benchmark_mols_slide.png}};
+  \node[anchor=north west,text width=456pt,font=\fontsize{7.1}{9.2}\selectfont,text=ccmuted] at (664,249)
+    {*\textbf{Skala-1.1:} \texttt{float32}, \texttt{only\_dfj=True}, 15000 MB cap (OOM at 10398 nao: 37.6/39.4 GiB). All methods use \texttt{only\_dfj=True} (DF-J + 4-center K: 6.36+62.87 s at 7176 nao; 18.74+163.71 s at 10398 nao); Grid = level-4 \texttt{nwchem}-pruned points.};
 
   % ==================== RIGHT BOTTOM CARD: TAKEAWAYS ====================
-  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (646,64) rectangle (1137.7,216);
-  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (664,197) {Key takeaways};
-  \node[anchor=north west,text width=456pt,font=\fontsize{8.3}{11.3}\selectfont,text=ccslate] at (664,179)
-    {$\bullet$\;\textbf{\color{ccaccent}3D compactness unifies UPU23-2p with alkanes \& shows shallower CubeXC scaling:} On 3D diamondoids (1980--10398 nao), CubeXC scales as $N^{2.14}$ total (XC $N^{2.08}$, matching B3LYP $N^{2.02}$ / B3-VV10 $N^{1.90}$) vs.\ Skala $N^{2.78}$ (XC $N^{2.81}$). C$_{35}$H$_{36}$ (3075 nao) closely matches UPU23-2p (3112 nao) across all 4 methods.\\[3pt]
-     $\bullet$\;\textbf{\color{ccnavy}Faster XC at 7176 nao \& runs 10398 nao where Skala OOMs:} At C$_{88}$H$_{72}$ (7176 nao), CubeXC XC beats Skala by 1.22$\times$ (260.2 vs.\ 317.8 s; total tied at 330.8 vs.\ 325.4 s despite exact 4c-K). At C$_{134}$H$_{92}$ (10398 nao), CubeXC completes in 742.3 s (556.8 s XC + 182.5 s JK) while Skala OOMs.\\[3pt]
-     $\bullet$\;\textbf{\color{ccamber}Low VRAM (13.8--19.4 GB) \& tiny host RAM (1.7--2.1 GB) on A100-40GB:} 15000 MB two-level super-batching + \texttt{only\_dfj=True} caps CubeXC at 16.8 GB (7176 nao) and 19.4 GB (10398 nao) vs.\ Skala 23.0--30.6 GB (OOM at 10398 nao); B3LYP / B3-VV10 use 1.8--11.3 GB.};
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (646,64) rectangle (1137.7,208);
+  \node[anchor=west,font=\fontsize{12.5}{14}\selectfont\bfseries,text=ccnavy] at (664,191) {Key takeaways};
+  \node[anchor=north west,text width=456pt,font=\fontsize{8.1}{10.9}\selectfont,text=ccslate] at (664,174)
+    {$\bullet$\;\textbf{\color{ccaccent}3D compactness unifies UPU23-2p with alkanes \& shows shallower CubeXC scaling:} On 3D diamondoids (1980--10398 nao), CubeXC scales as $N^{2.14}$ total (XC $N^{2.08}$, matching B3LYP $N^{2.02}$ / B3LYP-VV10 $N^{1.90}$) vs.\ Skala-1.1 $N^{2.78}$ (XC $N^{2.81}$). C$_{35}$H$_{36}$ (3075 nao) closely matches UPU23-2p (3112 nao) across all 4 methods.\\[2.5pt]
+     $\bullet$\;\textbf{\color{ccnavy}Faster XC at 7176 nao \& runs 10398 nao where Skala-1.1 OOMs:} At C$_{88}$H$_{72}$ (7176 nao), CubeXC XC beats Skala-1.1 by 1.22$\times$ (260.2 vs.\ 317.8 s; total tied at 330.8 vs.\ 325.4 s despite exact 4-center K). At C$_{134}$H$_{92}$ (10398 nao), CubeXC completes in 742.3 s (556.8 s XC + 182.5 s JK) while Skala-1.1 OOMs.\\[2.5pt]
+     $\bullet$\;\textbf{\color{ccamber}Low VRAM (13.8--19.4 GB) \& tiny host RAM (1.7--2.1 GB) on A100-40GB:} 15000 MB two-level super-batching + \texttt{only\_dfj=True} caps CubeXC at 16.8 GB (7176 nao) and 19.4 GB (10398 nao) vs.\ Skala-1.1 23.0--30.6 GB (OOM at 10398 nao); B3LYP / B3LYP-VV10 use 1.8--11.3 GB.};
 
   % Footer
   \node[anchor=west,font=\fontsize{7.6}{10.0}\selectfont,text=ccslate] at (61.97,27.0)
-    {Source: HKQAI gpu06/gpu07 (A100-40GB, gpu4pyscf 1.9.3); 3D diamondoids (def2-QZVP) + UPU23-2p (def2-QZVPD), def2-universal-jkfit (\texttt{only\_dfj=True}); CubeXC \texttt{atom-3012888} ep 2395.};
+    {Source: HKQAI gpu06/gpu07 (A100-40GB, gpu4pyscf 1.9.3); 3D diamondoids (def2-QZVP) + UPU23-2p (def2-QZVPD), def2-universal-jkfit (\texttt{only\_dfj=True}); CubeXC \texttt{atom-3012888} epoch 2395.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {RUNTIME \& SCALING};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
   \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {12\ /\ 12};

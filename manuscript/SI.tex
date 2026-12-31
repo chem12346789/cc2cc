@@ -185,17 +185,18 @@ Table~\ref{tab:gmtkn55-subsets} lists subset-level mean absolute deviations (MAD
   \end{minipage}
 \end{table}
 
+\clearpage
 \section{Ultra-Fine Potential-Energy-Surface and Analytical-Force Scans}
 \label{sec:pes-si}
 
-To assess potential-energy-surface (PES) smoothness and analytical-force consistency across representative bonding motifs, we performed matched double-precision (\texttt{float64}) transverse $\Delta y$ scans for three systems: nonpolar covalent (\ce{HC#C-C#CH}, shifting atoms 4--6), ionic (\ce{Li-O-Li}, atom 2), and hydrogen-bonded (\ce{H2O\bond{...}H2O}, atoms 4--6).
-%
-Each scan samples 31 geometries over \(\Delta y \in [-0.015, +0.015]\)~\AA{} with a \(0.001\)~\AA{} spacing, using the def2-QZVP basis set, \texttt{def2-universal-jkfit} density fitting, level-4 atom-centered quadrature grids, SCF convergence tolerances of \(10^{-11}\)~Ha in energy and \(10^{-7}\) in orbital gradient, and analytical nuclear gradients including quadrature-weight response (\texttt{grid\_response=True}).
-%
-We compare B3LYP-VV10, CubeXC, and Skala-1.1, executed via \texttt{skala} v\texttt{1.1.1} (distribution metadata \texttt{2026.6}).
+We evaluate potential-energy-surface (PES) smoothness and analytical-force consistency across three representative bonding motifs: nonpolar covalent (\ce{HC#C-C#CH}), ionic (\ce{Li-O-Li}), and hydrogen-bonded (\ce{H2O\bond{...}H2O}). Each transverse scan samples 31 geometries over \(\Delta y \in [-0.015, +0.015]\)~\AA{} in \(0.001\)~\AA{} steps; the exact \(\Delta y = 0\) reference coordinates and 1-indexed shifted fragment atoms are listed in Table~\ref{tab:pes-geometries-si}. All calculations use the def2-QZVP basis set, \texttt{def2-universal-jkfit} density fitting, level-4 atom-centered quadrature grids, SCF convergence tolerances of \(10^{-11}\)~Ha in energy and \(10^{-7}\) in orbital-gradient norm, and analytical nuclear gradients including quadrature-weight response. We compare B3LYP-VV10, CubeXC, and Skala-1.1 (\texttt{skala} v1.1.1) in matched double precision (\texttt{float64}). On \ce{H2O\bond{...}H2O}, Fig.~\ref{fig:pes-smoothness-si}(c) also overlays the unmodified \texttt{float32} Skala-1.1 checkpoint to confirm that the central artifact is not caused by floating-point precision.
+
+Table~\ref{tab:pes-smoothness-si} and Fig.~\ref{fig:pes-smoothness-si} show that CubeXC produces smooth, single-minimum, mirror-symmetric surfaces across all three bond classes. By contrast, Skala-1.1 exhibits sharp central spikes at \(\Delta y = 0\) across all three systems, flanked by off-axis false minima and three sign reversals of \(F_y(\Delta y)\). These spikes produce analytical-to-finite-difference force discrepancies that persists in the unmodified \texttt{float32} implementation.
+
+This contrast arises from quadrature partitioning. In any Gaussian basis, \(\nabla\rho = \mathbf{0}\) at every nuclear position, creating a sub-\(0.002\)~\AA{} notch in gradient-based features. Both B3LYP-VV10 and CubeXC evaluate grid contributions with Becke-partitioned quadrature weights (\(w_{\mathrm{Becke}} = 0\) at foreign nuclei), which suppresses foreign-nucleus crossings when an atom's radial grid sweeps across a neighbor. By contrast, Skala-1.1's nonlocal pooling layer aggregates \(\log(|\nabla\rho|^2 + 10^{-5})\) onto coarse atomic nodes using unpartitioned single-atom radial--Lebedev weights, allowing foreign nuclear cusps to enter with macroscopic weight near \(\Delta y = 0\) and generating the central spikes and off-axis false minima.
 
 \begin{table}[htbp]
-  \caption{Matched \texttt{float64} \(0.001\)~\AA{} transverse \(\Delta y\) PES smoothness and analytical-force metrics across the three representative systems (31 points per system; 279/279 converged). \(\delta E_0 = [E(0) - \frac{1}{2}(E(-0.001~\text{\AA}) + E(+0.001~\text{\AA}))] - \delta E_{0,\mathrm{B3LYP}}\) measures the central spike (\(+\)) relative to B3LYP-VV10 (zero by definition); \(\max|F_{\mathrm{an}} - F_{\mathrm{FD}}|\) compares analytical \(F_y = \mathrm{d}E/\mathrm{d}(\Delta y)\) against central finite differences (\(2h = 0.002\)~\AA{}) in mHa/\(a_0\); and ``Flips'' counts sign changes of \(F_y(\Delta y)\).}
+  \caption{Matched \texttt{float64} \(0.001\)~\AA{} transverse \(\Delta y\) PES smoothness and analytical-force metrics across the three representative systems (31 points per system; 279/279 converged). Here \(\delta E_0 = [E(0) - \frac{1}{2}(E(-0.001~\text{\AA}) + E(+0.001~\text{\AA}))] - \delta E_{0,\mathrm{B3LYP}}\) measures the central spike (\(+\)) relative to B3LYP-VV10 (zero by definition), \(\max|F_{\mathrm{an}} - F_{\mathrm{FD}}|\) is the maximum discrepancy between analytical \(F_y = \mathrm{d}E/\mathrm{d}(\Delta y)\) and central finite differences (\(2h = 0.002\)~\AA{}), and ``Flips'' counts sign changes of \(F_y(\Delta y)\).}
   \label{tab:pes-smoothness-si}
   \begin{ruledtabular}
     \footnotesize
@@ -214,24 +215,12 @@ We compare B3LYP-VV10, CubeXC, and Skala-1.1, executed via \texttt{skala} v\text
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\textwidth]{pes_smoothness_3bonds.pdf}
-  \caption{Ultra-fine \(0.001\)~\AA{} transverse \(\Delta y\) PES scans, \(E(\Delta y) - E_{\min}\) (kcal/mol), for (a) \ce{HC#C-C#CH}, (b) \ce{Li-O-Li}, and (c) \ce{H2O\bond{...}H2O} in matched \texttt{float64} (\texttt{def2-QZVP}, \texttt{def2-universal-jkfit}, level-4 grid, SCF tolerances \(10^{-11}\)~Ha/\(10^{-7}\)). The dashed curve in panel (c) overlays unmodified official \texttt{float32} Skala-1.1 on \ce{H2O\bond{...}H2O}. CubeXC (SCF-VV10) and B3LYP-VV10 remain smooth with a single minimum at \(\Delta y = 0\), whereas Skala-1.1 exhibits sharp central spikes and off-axis false minima.}
+  \caption{Matched \texttt{float64} \(0.001\)~\AA{} transverse \(\Delta y\) PES scans, \(E(\Delta y) - E_{\min}\) (kcal/mol), for (a) \ce{HC#C-C#CH}, (b) \ce{Li-O-Li}, and (c) \ce{H2O\bond{...}H2O} (def2-QZVP, \texttt{def2-universal-jkfit}, level-4 grid, SCF tolerances \(10^{-11}\)~Ha/\(10^{-7}\)). The dashed curve in (c) overlays the unmodified \texttt{float32} Skala-1.1 checkpoint. B3LYP-VV10 and CubeXC (SCF-VV10) remain smooth with a single minimum at \(\Delta y = 0\), whereas Skala-1.1 shows sharp central spikes and off-axis false minima.}
   \label{fig:pes-smoothness-si}
 \end{figure}
 
-Table~\ref{tab:pes-smoothness-si} and Fig.~\ref{fig:pes-smoothness-si} show that CubeXC preserves smooth, single-minimum, mirror-symmetric (\(y \leftrightarrow -y\) asymmetry \(< 2 \times 10^{-10}\)~kcal/mol) surfaces across all three bond classes, with \(|\delta E_0| \), \(\max|F_{\mathrm{an}} - F_{\mathrm{FD}}| \), translational force residuals \(|\sum_A \mathbf{F}_A| \), and a single monotonic zero-crossing of \(F_y(\Delta y)\) matching B3LYP-VV10.
-%
-By contrast, Skala-1.1 displays sharp central spikes of \(+0.00566\), \(+0.00482\), and \(+0.00019\)~kcal/mol at \(\Delta y = 0\) on \ce{H2O\bond{...}H2O}.
-
-This contrast traces directly to quadrature partitioning.
-%
-In any Gaussian basis, \(\nabla\rho = \mathbf{0}\) at every nucleus, producing a sub-\(0.002\)~\AA{} feature notch.
-%
-CubeXC evaluates its local \(3 \times 3 \times 3\) correction with Becke-partitioned quadrature weights (\(w_{\mathrm{Becke}} = 0\) at foreign nuclei), masking foreign-core crossings just as in B3LYP-VV10.
-%
-Skala-1.1's \texttt{NonLocalModel}, however, pools \(\log(|\nabla\rho|^2 + 10^{-5})\) onto coarse atomic nodes using unpartitioned single-atom radial--Lebedev weights (\texttt{atomic\_grid\_weights}), so foreign nuclear cores contribute macroscopic weights whenever an atomic shell sweeps across a neighboring nucleus near \(\Delta y = 0\).
-
 \begin{table}[htbp]
-  \caption{Exact reference (\(\Delta y = 0.000\)~\AA{}) Cartesian coordinates (in \AA{}) for the three representative systems at the spike, plus the nearest displaced \ce{Li-O-Li} configuration (\(\Delta y = +0.001\)~\AA{}, symmetric with \(-0.001\)~\AA{}). For each scan, the listed 1-indexed fragment atoms are translated by \(+\Delta y\) along the \(y\) axis over \(\Delta y \in [-0.015, +0.015]\)~\AA{} in \(0.001\)~\AA{} steps.}
+  \caption{Reference (\(\Delta y = 0.000\)~\AA{}) Cartesian coordinates (in \AA{}) for the three scanned systems. Each scan translates the listed 1-indexed fragment atoms by \(+\Delta y\) along the \(y\) axis over \(\Delta y \in [-0.015, +0.015]\)~\AA{} in \(0.001\)~\AA{} steps.}
   \label{tab:pes-geometries-si}
   \scriptsize
   \setlength{\tabcolsep}{3.5pt}
@@ -239,10 +228,9 @@ Skala-1.1's \texttt{NonLocalModel}, however, pools \(\log(|\nabla\rho|^2 + 10^{-
     \begin{tabular}{lll}
       System & Shifted atoms & Cartesian coordinates (\AA{}; semicolon-delimited) \\
       \colrule
-      \ce{HC#C-C#CH} (\(\Delta y = 0\)) & 4--6 & \parbox[t]{0.66\linewidth}{\raggedright\texttt{H 0.0 0.0 -2.9476; C 0.0 0.0 -1.8846; C 0.0 0.0 -0.6796; C 0.0 0.0 0.6796; C 0.0 0.0 1.8846; H 0.0 0.0 2.9476}} \\
-      \ce{Li-O-Li} (\(\Delta y = 0\)) & 2 & \parbox[t]{0.66\linewidth}{\raggedright\texttt{Li 0.0 0.0 -1.6177; O 0.0 0.0 0.0; Li 0.0 0.0 1.6177}} \\
-      \ce{Li-O-Li} (\(\Delta y = +0.001\)) & 2 & \parbox[t]{0.66\linewidth}{\raggedright\texttt{Li 0.0 0.0 -1.6177; O 0.0 0.001 0.0; Li 0.0 0.0 1.6177}} \\
-      \ce{H2O\bond{...}H2O} (\(\Delta y = 0\)) & 4--6 & \parbox[t]{0.66\linewidth}{\raggedright\texttt{O 0.0 0.0 0.0; H 0.0 0.0 0.9572; H 0.926627 0.0 -0.239987; O 0.0 0.0 2.939; H 0.5067 0.757 3.248; H 0.5067 -0.757 3.248}} \\
+      \ce{HC#C-C#CH} & 4--6 & \parbox[t]{0.66\linewidth}{\raggedright\texttt{H 0.0 0.0 -2.9476; C 0.0 0.0 -1.8846; C 0.0 0.0 -0.6796; C 0.0 0.0 0.6796; C 0.0 0.0 1.8846; H 0.0 0.0 2.9476}} \\
+      \ce{Li-O-Li} & 2 & \parbox[t]{0.66\linewidth}{\raggedright\texttt{Li 0.0 0.0 -1.6177; O 0.0 0.0 0.0; Li 0.0 0.0 1.6177}} \\
+      \ce{H2O\bond{...}H2O} & 4--6 & \parbox[t]{0.66\linewidth}{\raggedright\texttt{O 0.0 0.0 0.0; H 0.0 0.0 0.9572; H 0.926627 0.0 -0.239987; O 0.0 0.0 2.939; H 0.5067 0.757 3.248; H 0.5067 -0.757 3.248}} \\
     \end{tabular}
   \end{ruledtabular}
 \end{table}
