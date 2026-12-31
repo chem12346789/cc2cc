@@ -23,7 +23,14 @@ class E3nn(_ProjectedE3nn):
     couples pooled spherical harmonics to retain relative-angle dependence.
     """
 
-    def __init__(self, cube_type: str, cube_size: int, input_level: int, lmax: int):
+    def __init__(
+        self,
+        cube_type: str,
+        cube_size: int,
+        input_level: int,
+        lmax: int,
+        mixer_bias: bool = True,
+    ):
         super().__init__(input_level)
         self.input_level = input_level
         self.cube_type = cube_type
@@ -81,11 +88,19 @@ class E3nn(_ProjectedE3nn):
         self.readout = self.readout.to(device="cpu", dtype=torch.float64)
         self.mixer = torch.nn.Sequential(
             torch.nn.Linear(
-                2 * self.cube_size, self.cube_size, device="cpu", dtype=torch.float64
+                2 * self.cube_size,
+                self.cube_size,
+                bias=mixer_bias,
+                device="cpu",
+                dtype=torch.float64,
             ),
             torch.nn.GELU(),
             torch.nn.Linear(
-                self.cube_size, self.cube_size, device="cpu", dtype=torch.float64
+                self.cube_size,
+                self.cube_size,
+                bias=mixer_bias,
+                device="cpu",
+                dtype=torch.float64,
             ),
         )
 
