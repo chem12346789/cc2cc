@@ -28,6 +28,8 @@ select_molecule_profile tmc
 setup_gpu_test_job 16000 15000
 # Arguments: PySCF memory (MiB); minimum free GPU memory (MiB).
 
+export MAX_MEMORY_GPU="${MAX_MEMORY_GPU:-12000}"
+
 begin_test_job
 run_test_job --max_cycle 50
 finish_test_job

@@ -38,7 +38,7 @@ export DFT2CC_PROFILE_XC=1
 export basis_args="${basis_args:-def2-QZVP(D)}"
 select_molecule_profile gmtkn55-diet100 || exit $?
 
-setup_gpu_test_job 256000 40000
+setup_gpu_test_job 256000 35000
 # Arguments: PySCF memory (MiB); minimum free GPU memory (MiB).
 echo "NUMBER_OF_THREADS=${NUMBER_OF_THREADS}"
 

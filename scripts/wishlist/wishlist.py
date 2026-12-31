@@ -1134,6 +1134,7 @@ def submit_train(
 def submit_test(
     runner: HostRunner,
     host: HostConfig,
+    central: HostConfig,
     status: HostStatus,
     jid: str,
     run_name: str,
@@ -1207,29 +1208,25 @@ def submit_test(
         if res.returncode != 0:
             log_msg(f"[{host.name}] test submit failed for {jid} ({mode}): {(res.stderr or res.stdout).strip()}")
             return False
-        write_json_atomic(
-            queue / f"{jid}.test.{mode}.json",
-            {
-                "id": jid,
-                "host": host.name,
-                "scheduler": "direct",
-                "run_name": run_name,
-                "epoch": load_epoch,
-                "dataset": dataset,
-                "mode": mode,
-                "model_load": model_load,
-                "energy_column": energy_col,
-                "collect_dataset": collect_dataset,
-                "collect_log": collect_log,
-                "done_file": done_file,
-                "gpu": str(gpu),
-                "submitted_at": now_iso(),
-            },
-        )
-        log_msg(f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} GPU={gpu}")
-        return True
+        receipt = {
+            "id": jid,
+            "host": host.name,
+            "scheduler": "direct",
+            "run_name": run_name,
+            "epoch": load_epoch,
+            "dataset": dataset,
+            "mode": mode,
+            "model_load": model_load,
+            "energy_column": energy_col,
+            "collect_dataset": collect_dataset,
+            "collect_log": collect_log,
+            "done_file": done_file,
+            "gpu": str(gpu),
+            "submitted_at": now_iso(),
+        }
+        dispatch_msg = f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} GPU={gpu}"
 
-    if host.scheduler == "slurm":
+    elif host.scheduler == "slurm":
         min_free_gb = 35 if dataset == "gmtkn55-diet100" else 20
         times_file = f"log/wishlist/.times-{jid}-{mode}.json"
         submit_out = f"log/wishlist/submit-{jid}-{mode}.out"
@@ -1310,29 +1307,25 @@ def submit_test(
         if res.returncode != 0:
             log_msg(f"[{host.name}] submit_direct_array_per_gpu launch failed for {jid} ({mode}): {(res.stderr or res.stdout).strip()}")
             return False
-        write_json_atomic(
-            queue / f"{jid}.test.{mode}.json",
-            {
-                "id": jid,
-                "host": host.name,
-                "scheduler": "slurm",
-                "managed_by_worker": True,
-                "run_name": run_name,
-                "epoch": load_epoch,
-                "dataset": dataset,
-                "mode": mode,
-                "model_load": model_load,
-                "energy_column": energy_col,
-                "collect_dataset": collect_dataset,
-                "collect_log": collect_log,
-                "done_file": done_file,
-                "submitted_at": now_iso(),
-            },
-        )
-        log_msg(f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} submit_direct_array_per_gpu")
-        return True
+        receipt = {
+            "id": jid,
+            "host": host.name,
+            "scheduler": "slurm",
+            "managed_by_worker": True,
+            "run_name": run_name,
+            "epoch": load_epoch,
+            "dataset": dataset,
+            "mode": mode,
+            "model_load": model_load,
+            "energy_column": energy_col,
+            "collect_dataset": collect_dataset,
+            "collect_log": collect_log,
+            "done_file": done_file,
+            "submitted_at": now_iso(),
+        }
+        dispatch_msg = f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} submit_direct_array_per_gpu"
 
-    if host.scheduler == "k8s":
+    elif host.scheduler == "k8s":
         k8s_name = re.sub(r"[^a-z0-9-]+", "-", f"wl-t-{jid}-{mode}".lower()).strip("-")[:52]
         wrapper = f"log/wishlist/.k8s-test-{jid}-{mode}.sh"
         mount_flag = f"--mount {shlex.quote(','.join(host.k8s_mounts))} " if host.k8s_mounts else ""
@@ -1385,30 +1378,43 @@ def submit_test(
         if res.returncode != 0:
             log_msg(f"[{host.name}] k8s test submit failed for {jid} ({mode}): {(res.stderr or res.stdout).strip()}")
             return False
-        write_json_atomic(
-            queue / f"{jid}.test.{mode}.json",
-            {
-                "id": jid,
-                "host": host.name,
-                "scheduler": "k8s",
-                "k8s_job": k8s_name,
-                "run_name": run_name,
-                "epoch": load_epoch,
-                "dataset": dataset,
-                "mode": mode,
-                "model_load": model_load,
-                "energy_column": energy_col,
-                "collect_dataset": collect_dataset,
-                "collect_log": collect_log,
-                "done_file": done_file,
-                "gpu": "k8s:0",
-                "submitted_at": now_iso(),
-            },
-        )
-        log_msg(f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} k8s={k8s_name}")
-        return True
+        receipt = {
+            "id": jid,
+            "host": host.name,
+            "scheduler": "k8s",
+            "k8s_job": k8s_name,
+            "run_name": run_name,
+            "epoch": load_epoch,
+            "dataset": dataset,
+            "mode": mode,
+            "model_load": model_load,
+            "energy_column": energy_col,
+            "collect_dataset": collect_dataset,
+            "collect_log": collect_log,
+            "done_file": done_file,
+            "gpu": "k8s:0",
+            "submitted_at": now_iso(),
+        }
+        dispatch_msg = f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} k8s={k8s_name}"
 
-    return False
+    else:
+        return False
+
+    note = calculator_note(queue, jid, run_name)
+    calc_script = calculator_script_for(dataset, mode)
+    registered = register_calculator_on_central(
+        runner,
+        central,
+        calc_script,
+        model_load,
+        load_epoch,
+        energy_col,
+        note,
+    )
+    receipt["calculator_registered"] = registered
+    write_json_atomic(queue / f"{jid}.test.{mode}.json", receipt)
+    log_msg(dispatch_msg)
+    return True
 
 
 def submit_gen(
@@ -1707,17 +1713,18 @@ def finalize_completed_jobs(runner: HostRunner, cfg: Config, queue: Path) -> Non
                 )
             if not synced:
                 continue
-            note = calculator_note(queue, rec["id"], rec["run_name"])
-            calc_script = calculator_script_for(rec["dataset"], rec["mode"])
-            register_calculator_on_central(
-                runner,
-                central,
-                calc_script,
-                rec["model_load"],
-                rec["epoch"],
-                rec["energy_column"],
-                note,
-            )
+            if not rec.get("calculator_registered"):
+                note = calculator_note(queue, rec["id"], rec["run_name"])
+                calc_script = calculator_script_for(rec["dataset"], rec["mode"])
+                register_calculator_on_central(
+                    runner,
+                    central,
+                    calc_script,
+                    rec["model_load"],
+                    rec["epoch"],
+                    rec["energy_column"],
+                    note,
+                )
         write_json_atomic(
             done_marker,
             {
@@ -1995,7 +2002,7 @@ def run_cycle(cfg: Config, runner: HostRunner, wishlist_path: Path, queue: Path,
             if hname in dispatched_hosts:
                 continue
             st = statuses[hname]
-            if st.eligible and submit_test(runner, cfg.hosts[hname], st, jid, run_name, epoch, dataset, mode, queue):
+            if st.eligible and submit_test(runner, cfg.hosts[hname], cfg.hosts[cfg.central_host], st, jid, run_name, epoch, dataset, mode, queue):
                 dispatched_hosts.add(hname)
                 break
 

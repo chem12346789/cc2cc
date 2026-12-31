@@ -479,6 +479,11 @@ submit_test() {
         printf '%(%FT%T%z)T Starting %s test(%s/%s) for %s@%s on GPU=%s\n' -1 "$id" "$dataset" "$mode" "$run_name" "$load_epoch" "$gpu"
         local test_rc=0 collect_rc=0 src_dir collect_log_dir collect_log
         local -a csvs=()
+        exec 7>"$queue/collect.lock"
+        flock 7
+        note=$(calculator_note "$id" "$run_name")
+        register_calculator_entry "$calculator_script" "$model_load" "$load_epoch" "$energy_column" "$note" || true
+        exec 7>&-
         if LOAD_MODEL_ARGS_OVERRIDE="$load_args" "$PYTHON_PATH" -u scripts/direct_run_per_gpu.py \
             --script "$test_script" --model-indices 0 --gpus "$gpu" --foreground \
             --log-dir "$queue/direct-${id}-${mode}" 9>&-; then
@@ -511,10 +516,6 @@ submit_test() {
             rm -f validate/*"${basis_args}_${model_load}_gmtkn-def2_molecule_"*.csv
             printf 'Collect log: %s (rc=%s)\n' "$collect_log" "$collect_rc"
             grep -E 'summary|^Converged tests: ' "$collect_log" || true
-            if ((test_rc == 0 && collect_rc == 0)); then
-                note=$(calculator_note "$id" "$run_name")
-                register_calculator_entry "$calculator_script" "$model_load" "$load_epoch" "$energy_column" "$note" || true
-            fi
         else
             printf 'No CSVs found in %s; skipping collect_info.py\n' "$src_dir"
         fi
