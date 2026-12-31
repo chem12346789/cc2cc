@@ -57,7 +57,8 @@ def generate_wb97xv_data(mol, grids, name, args, *, evaluate=False, unrestricted
         mf.grids = grids
         mf.nlcgrids = grids
         mf.conv_tol = 1e-12
-        mf.conv_tol_grad = 1e-8
+        # Built-in VV10 quadrature has an ~1e-7 orbital-gradient floor (cf. reference_vv10.py).
+        mf.conv_tol_grad = 1e-6
         mf.max_cycle = 200
         mf.verbose = 4
         mf.kernel(reference["dm1_dft"])

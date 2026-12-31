@@ -12,6 +12,8 @@ The current NPZ files are used, so saved reruns replace earlier results.
 Use --train or --eval to check only that split; the default checks both.
 Evaluation archives are checked without training-only grid or force data.
 Evaluation SCF-VV10 grid and cube features are required and validated.
+Use --baseline wb97x_v to validate 4-channel *_wb97x_v.npz supplements
+(generated with conv_tol=1e-12, conv_tol_grad=1e-6).
 Moving-grid force data and ZMP-to-CC electron density are checked for training
 archives only. The density check uses the saved grid and the same criteria as
 generation, with the saved B3LYP density as the baseline.
@@ -195,6 +197,13 @@ def calculate_errors(path, *, evaluate=False, baseline="b3lyp"):
                 *response_keys,
             )
         with np.load(path, allow_pickle=False) as archive:
+            if (
+                "baseline_xc" in archive
+                and normalize_baseline_name(str(archive["baseline_xc"])) != "wb97x_v"
+            ):
+                raise ValueError(
+                    f"{path}: expected baseline_xc='wb97x_v', got {archive['baseline_xc']!r}"
+                )
             required = set(energy_keys + grid_keys)
             if evaluate:
                 required.add("rho_cube_dft")
@@ -702,13 +711,14 @@ def main():
             has_outlier = True
             density_outliers += 1
             zmp_rho, dft_rho, zmp_i, dft_i = density_errors
+            dft_label = "wB97X-V" if args.baseline == "wb97x_v" else "B3LYP"
             outliers.append((
                 name, "ZMP-to-CC density difference (electrons)",
-                f"{zmp_rho:.3e}", f"B3LYP: {dft_rho:.3e}",
+                f"{zmp_rho:.3e}", f"{dft_label}: {dft_rho:.3e}",
             ))
             outliers.append((
                 name, "ZMP-to-CC density I-value",
-                f"{zmp_i:.3e}", f"B3LYP: {dft_i:.3e}",
+                f"{zmp_i:.3e}", f"{dft_label}: {dft_i:.3e}",
             ))
         outlier_molecules += int(has_outlier)
     if show_progress:
