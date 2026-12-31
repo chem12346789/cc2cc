@@ -123,14 +123,233 @@
 
   % Footer
   \node[anchor=west,font=\fontsize{9.0}{11}\selectfont,text=ccslate] at (61.97,27.0)
-    {Source: \texttt{transformer+dense\_mix\_e3nn\_4\_correct.py} (see page 2 for the decoupled gate).};
+    {Source: \texttt{transformer+dense\_mix\_e3nn\_4\_correct.py} (see pages 2--3 for E3NN internals \& equations, page 4 for the decoupled gate).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ CubeXC};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {1\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {1\ /\ 14};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 2: Old 6-way softmax vs. new decoupled gate (pure native TikZ)
+% Page 2: Inside each E3NN encoder (pure native TikZ)
+% ==============================================================================
+\newpage
+\noindent\begin{tikzpicture}[x=1pt,y=1pt,
+  gbox/.style={draw=ccborder,line width=0.9pt,rounded corners=5pt,fill=ccrowalt,align=center,font=\fontsize{8.8}{11.0}\selectfont,text=ccnavy},
+  garr/.style={-{Latex[length=4.5pt]},line width=0.9pt,draw=ccslate}
+]
+  \clip (0,0) rectangle (1195.52,672.48);
+
+  \shade[top color=ccbgtop,bottom color=ccbgbot] (0,0) rectangle (1195.52,672.48);
+
+  \fill[ccringfill,opacity=0.45] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (135);
+
+  \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
+  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {MODEL ARCHITECTURE / E3NN ENCODER};
+  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Inside each E3NN encoder: radial vs.\ angular variants};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Spacing-normalized $3{\times}3{\times}3$ local cube ($\mathrm{EDGE\_LEN}=0.01$ Bohr) $\cdot$ pre-projected channel basis $\cdot$ $O(3)$ / octahedral symmetry};
+
+  % ==================== TOP-LEFT CARD: PROD RADIAL lmax=0 ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,284) rectangle (588,538);
+  \node[anchor=west,font=\fontsize{13.0}{15.5}\selectfont\bfseries,text=ccnavy] at (78,515) {Prod: radial $l_{\max}=0$ (\texttt{model\_e3nn\_correct.py})};
+  \node[anchor=east,fill=ccambersoft,rounded corners=4pt,inner xsep=8pt,inner ysep=4pt,font=\fontsize{8.8}{10.5}\selectfont\bfseries,text=ccamber]
+    at (568,515) {PROD $\cdot$ 412 params / branch};
+
+  % Prod flowchart
+  \node[gbox,minimum width=240pt,minimum height=30pt] (pfin) at (198,470)
+    {\textbf{Cube input} $f_{\mathrm{in}}:(N,27,4)$\\{\color{ccslate}4 scalar channels [\texttt{4x0e}]}};
+  \node[gbox,minimum width=240pt,minimum height=30pt] (prho) at (448,470)
+    {\textbf{Normalized radii} $\rho=\|\mathbf{r}\|/d$\\{\color{ccslate}$\rho\in\{0,\,1,\,\sqrt{2},\,\sqrt{3}\}$, $(27,1)$}};
+  \node[draw=ccnavy!35,line width=0.9pt,rounded corners=5pt,fill=ccrowalt,minimum width=240pt,minimum height=28pt,align=center,font=\fontsize{8.7}{10.8}\selectfont,text=ccnavy]
+    (pmlp) at (448,426) {\textbf{Radial MLP:} $1\to16\to16$ (GELU)\\{\color{ccslate}$W(\rho):(27,16)$, 304 params}};
+  \node[gbox,minimum width=490pt,minimum height=28pt] (ptp) at (323,382)
+    {\textbf{\texttt{tp1}($I_4$, $Y_0$, $W$) + \texttt{\_project} / 27}\\[1pt]{\color{ccslate}\texttt{4x0e} $\otimes$ \texttt{1x0e} $\to$ \texttt{4x0e} (dim 4), shared radial weights per shell}};
+  \node[draw=ccamber!55,line width=0.9pt,rounded corners=5pt,fill=ccambersoft!45,minimum width=490pt,minimum height=27pt,align=center,font=\fontsize{9.0}{11.2}\selectfont,text=ccnavy]
+    (pout) at (323,340) {\textbf{\texttt{o3.Linear}(\texttt{4x0e} $\to$ \texttt{27x0e})} [\texttt{bias=False}, 108 params] $\;\to\; (N,1,27)$};
+
+  \draw[garr] (prho.south) -- (pmlp.north);
+  \draw[garr] (pmlp.south) -- (pmlp.south |- ptp.north);
+  \draw[garr] (pfin.south) -- (pfin.south |- ptp.north);
+  \draw[garr] (ptp.south) -- (pout.north);
+
+  \node[anchor=north west,text width=492pt,font=\fontsize{8.6}{11.3}\selectfont,text=ccslate] at (78,319)
+    {\textbf{\color{ccnavy}Limits:} $Y_0$ is constant across angles; learns 4 radial-shell weights with exact vacuum zero $f(0)=0$ (1648 params across 4 branches), but cannot distinguish directions within a shell.};
+
+  % ==================== TOP-RIGHT CARD: NEW ANGULAR lmax=2 ====================
+  \filldraw[fill=white,draw=ccaccent,line width=1.2pt,rounded corners=10pt] (606,284) rectangle (1137.7,538);
+  \node[anchor=west,font=\fontsize{12.6}{15.5}\selectfont\bfseries,text=ccnavy] at (626,515) {New: angular \texttt{TensorSquare} (\texttt{...\_f.py})};
+  \node[anchor=east,fill=ccsoft,rounded corners=4pt,inner xsep=7pt,inner ysep=4pt,font=\fontsize{8.4}{10.5}\selectfont\bfseries,text=ccaccent]
+    at (1117.7,515) {NEW $\cdot$ $l_{\max}=2$, \texttt{bias=False}};
+
+  % New flowchart
+  \node[gbox,minimum width=490pt,minimum height=26pt] (nin) at (872,473)
+    {$f_{\mathrm{in}}:(N,27,4)$ \quad+\quad $\rho\to\mathrm{MLP}(1\to16\to48,\;\mathrm{GELU})$ \quad+\quad $Y_0,Y_1,Y_2$ (parity $(-1)^l$)};
+  \node[gbox,minimum width=490pt,minimum height=27pt] (ntp) at (872,433)
+    {\textbf{\texttt{tp1}($I_4$, $Y_{0..2}$, $W$) + \texttt{\_project} / 27} $\;\to\;$ $f_{\mathrm{hid}}$ (\texttt{4x0e+4x1o+4x2e}, dim 36)};
+  \node[draw=ccnavy!40,line width=0.9pt,rounded corners=5pt,fill=ccrowalt,minimum width=240pt,minimum height=29pt,align=center,font=\fontsize{8.6}{10.8}\selectfont,text=ccnavy]
+    (nquad) at (747,388) {\textbf{\texttt{o3.TensorSquare} $\to f_{\mathrm{quad}}$ (\texttt{27x0e})}\\{\color{ccaccent}post-pool relative-angle invariants}};
+  \node[draw=ccnavy!40,line width=0.9pt,rounded corners=5pt,fill=ccrowalt,minimum width=240pt,minimum height=29pt,align=center,font=\fontsize{8.6}{10.8}\selectfont,text=ccnavy]
+    (nlin) at (997,388) {\textbf{\texttt{o3.Linear} $\to f_{\mathrm{lin}}$ (\texttt{27x0e})}\\{\color{ccslate}\texttt{0e} linear scalar features}};
+  \node[draw=ccaccent,line width=0.9pt,rounded corners=5pt,fill=ccsoft,minimum width=490pt,minimum height=28pt,align=center,font=\fontsize{8.7}{11.0}\selectfont,text=ccnavy]
+    (nout) at (872,341) {\textbf{Concat $[f_{\mathrm{quad}}, f_{\mathrm{lin}}]$ (54) $\to$ \texttt{Linear(54$\to$27) $\to$ GELU $\to$ Linear(27$\to$27)} [\texttt{bias=False}] $\;\to\; (N,1,27)$}};
+
+  \draw[garr] (nin.south) -- (ntp.north);
+  \draw[garr] (ntp.south) -- ++(0,-6) -| (nquad.north);
+  \draw[garr] (ntp.south) -- ++(0,-6) -| (nlin.north);
+  \draw[garr] (nquad.south) -- ++(0,-6) -| (nout.north -| nquad.south);
+  \draw[garr] (nlin.south) -- ++(0,-6) -| (nout.north -| nlin.south);
+
+  \node[anchor=north west,text width=494pt,font=\fontsize{8.6}{11.3}\selectfont,text=ccslate] at (624,319)
+    {\textbf{\color{ccnavy}Gains:} post-pooling \texttt{TensorSquare} couples distinct cube points into $O(3)$-invariant relative angles; \texttt{mixer\_bias=False} (\texttt{\_f\_lmax2}) preserves exact $f(0)=0$.};
+
+  % ==================== BOTTOM-LEFT CARD: COMPARISON TABLE ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (740,266);
+  \node[anchor=west,font=\fontsize{13.5}{16}\selectfont\bfseries,text=ccnavy] at (78,244) {E3NN variant comparison};
+
+  \node[anchor=north west,inner sep=0pt] at (78,224) {
+    \fontsize{8.5}{14.5}\selectfont
+    \setlength{\tabcolsep}{9.4pt}
+    \begin{tabular}{@{}lllll@{}}
+      \toprule
+      \color{ccslate}\bfseries PROPERTY &
+      \color{ccslate}\bfseries \texttt{...\_4} (legacy) &
+      \color{ccslate}\bfseries \texttt{...\_4\_correct} (PROD) &
+      \color{ccslate}\bfseries \texttt{...\_4\_correct\_f} &
+      \color{ccaccent}\bfseries \texttt{...\_f\_lmax2} (NEW) \\
+      \midrule
+      E3NN module         & \texttt{model\_e3nn.py}    & \texttt{...\_correct.py}   & \texttt{...\_correct\_f.py} & \color{ccaccent}\bfseries \texttt{...\_correct\_f.py} \\
+      Branch $l_{\max}$   & 2, 2, 2, 2                 & 0, 0, 0, 0                 & 0, 1, 2, 3                  & \color{ccaccent}\bfseries 2, 2, 2, 2 \\
+      Hidden irreps       & \texttt{4x0e+4x1e+4x2e}    & \texttt{4x0e} (dim 4)      & \texttt{0e..3o} (dim 4--64) & \color{ccaccent}\bfseries \texttt{4x0e+4x1o+4x2e} (36) \\
+      Radial MLP          & None (shared TP)           & $1{\to}16{\to}16$ ($r/d$)  & $1{\to}16{\to}16(L{+}1)$    & \color{ccaccent}\bfseries $1{\to}16{\to}48$ ($r/d$) \\
+      Scalar readout      & \texttt{tp\_center(0)}     & \texttt{o3.Linear} (\texttt{0e}) & \texttt{TensorSq+Lin+MLP} & \color{ccaccent}\bfseries \texttt{TensorSq+Lin+MLP} \\
+      \texttt{mixer\_bias} / $f(0){=}0$ & N/A / Yes    & N/A / Yes                  & \texttt{True} / No (bias)   & \color{ccaccent}\bfseries \texttt{False} / Yes (exact 0) \\
+      \rowcolor{ccrowalt}
+      Status              & Legacy                     & Prod (5.10 GMTKN55)        & Unit-tested                 & \color{ccaccent}\bfseries Queued (\texttt{...lmax2}) \\
+      \bottomrule
+    \end{tabular}
+  };
+
+  % ==================== BOTTOM-RIGHT CARD: KEY DETAILS ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (758,64) rectangle (1137.7,266);
+  \node[anchor=west,font=\fontsize{13.0}{15.5}\selectfont\bfseries,text=ccnavy] at (778,244) {Key geometric \& implementation details};
+
+  \fill[ccaccent] (778,187) rectangle (781,222);
+  \node[anchor=north west,text width=328pt,font=\fontsize{8.3}{10.8}\selectfont,text=ccnavy] at (788,224)
+    {\textbf{1. Four concentric cube shells ($3{\times}3{\times}3$)}\\[1pt]
+     {\color{ccslate}1 center ($\rho{=}0$), 6 faces ($\rho{=}1$), 12 edges ($\rho{=}\sqrt{2}$), 8 corners ($\rho{=}\sqrt{3}$); shared radial MLP generates 4 distinct shell weight vectors with exact octahedral symmetry.}};
+
+  \fill[ccaccent] (778,133) rectangle (781,168);
+  \node[anchor=north west,text width=328pt,font=\fontsize{8.3}{10.8}\selectfont,text=ccnavy] at (788,170)
+    {\textbf{2. Channel-basis GEMM fast path (\texttt{\_ProjectedE3nn})}\\[1pt]
+     {\color{ccslate}Because \texttt{tp1} is linear in $f_{\mathrm{in}}$, evaluating \texttt{tp1} once on the $4{\times}4$ identity basis forms a $(108, D_{\mathrm{hid}})$ matrix applied to all $N$ grid points via \texttt{f\_in.flatten(-2) @ M}.}};
+
+  \fill[ccamber] (778,79) rectangle (781,114);
+  \node[anchor=north west,text width=328pt,font=\fontsize{8.3}{10.8}\selectfont,text=ccnavy] at (788,116)
+    {\textbf{3. Why uniform $l_{\max}=2$ + \texttt{mixer\_bias=False}}\\[1pt]
+     {\color{ccslate}\texttt{\_4\_correct} ($l_{\max}{=}0$) lacks angular coupling and \texttt{o3.Linear} drops $l{>}0$; \texttt{\_4\_correct\_f} breaks $f(0){=}0$ via bias. \texttt{\_f\_lmax2} couples $l{=}0,1,2$ across all 4 branches with exact vacuum zero (\texttt{float64}).}};
+
+  % Footer
+  \node[anchor=west,font=\fontsize{8.4}{10.5}\selectfont,text=ccslate] at (61.97,27.0)
+    {Sources: \texttt{model\_e3nn\_correct.py}, \texttt{model\_e3nn\_correct\_f.py}, \texttt{e3nn\_projection.py}, \texttt{transformer+dense\_mix\_e3nn\_4\_correct\_f\_lmax2.py}.};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ E3NN ENCODER};
+  \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {2\ /\ 14};
+\end{tikzpicture}
+
+% ==============================================================================
+% Page 3: Mathematical formulation of the E3NN encoder (pure native TikZ)
+% ==============================================================================
+\newpage
+\noindent\begin{tikzpicture}[x=1pt,y=1pt]
+  \clip (0,0) rectangle (1195.52,672.48);
+
+  \shade[top color=ccbgtop,bottom color=ccbgbot] (0,0) rectangle (1195.52,672.48);
+
+  \fill[ccringfill,opacity=0.45] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (194.27);
+  \draw[ccringstroke,line width=1.2pt,opacity=0.55] (1105.87,617.69) circle (135);
+
+  % Header accent bar + titles
+  \fill[cccyan] (57.78,565.89) rectangle (62.2,628.65);
+  \node[anchor=west,font=\fontsize{10.5}{12}\selectfont\bfseries,text=ccaccent] at (77.9,620) {MODEL ARCHITECTURE / E3NN MATHEMATICAL FORMULATION};
+  \node[anchor=west,font=\fontsize{25}{28}\selectfont\bfseries,text=ccnavy] at (77.9,590) {Mathematical formulation of the E3NN encoder};
+  \node[anchor=west,font=\fontsize{12.5}{15}\selectfont,text=ccslate] at (77.9,565) {Equivariant tensor product, channel-basis projection, quadratic angular invariants, and symmetry / vacuum-zero guarantees};
+
+  % ==================== TOP BANNER CARD: MASTER PIPELINE ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,444) rectangle (1137.7,538);
+  \filldraw[fill=ccrowalt,draw=ccborder,line width=0.8pt,rounded corners=7pt] (76,466) rectangle (1119.5,526);
+  \node[anchor=center,font=\fontsize{10.2}{12.5}\selectfont,text=ccnavy] at (597.75,496)
+    {$f_{\mathrm{in}} \in \mathbb{R}^{27 \times 4}
+      \;\xrightarrow{\;\mathbf{K}(\rho)\;}\;
+      h^{(l,m)}_{c'} = \dfrac{1}{27\sqrt{4}}\displaystyle\sum_{p=1}^{27}\sum_{c=1}^{4} W^{(l)}_{c',c}(\rho_p)\,f_{p,c}\,Y_l^m(\hat{\mathbf{r}}_p)
+      \;\xrightarrow{\;\text{readout}\;}\;
+      \mathbf{z}_b = \begin{cases}
+        \mathbf{f}_{\mathrm{lin}} & (\texttt{\_correct}) \\
+        \mathrm{Mixer}\bigl([\mathbf{f}_{\mathrm{quad}},\,\mathbf{f}_{\mathrm{lin}}]\bigr) & (\texttt{\_correct\_f})
+      \end{cases} \in \mathbb{R}^{27}$};
+  \node[anchor=center,font=\fontsize{8.8}{11}\selectfont,text=ccslate] at (597.75,455)
+    {Input channels $c=1,\dots,4$: $(e_{\mathrm{LDA}},\,e_{\mathrm{VWN3}},\,e_{\mathrm{B88}},\,e_{\mathrm{LYP}})$ $\cdot$ Four branches stacked into $\mathbf{Z}=[\mathbf{z}_1;\mathbf{z}_2;\mathbf{z}_3;\mathbf{z}_4]\in\mathbb{R}^{4\times 27}\to\text{Transformer}$ $\cdot$ All \texttt{float64}.};
+
+  % ==================== CARD 1 (TOP-LEFT): GEOMETRY, SH & RADIAL MLP ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,254) rectangle (588,428);
+  \node[anchor=west,font=\fontsize{11.6}{14}\selectfont\bfseries,text=ccnavy] at (76,408) {1. Cube geometry, spherical harmonics \& radial MLP};
+  \node[anchor=east,fill=ccsoft,rounded corners=4pt,inner xsep=6pt,inner ysep=3pt,font=\fontsize{8.0}{10}\selectfont\bfseries,text=ccaccent]
+    at (570,408) {4 shells $\cdot$ $P=16(l_{\max}{+}1)$};
+  \node[anchor=north west,text width=494pt,font=\fontsize{8.8}{11.8}\selectfont,text=ccnavy] at (76,392)
+    {$\mathbf{r}_p = d\,(m_x, m_y, m_z)^\top,\quad m_\alpha \in \{-1,0,1\},\quad \rho_p = \dfrac{\|\mathbf{r}_p\|}{d} \in \{0,\,1,\,\sqrt{2},\,\sqrt{3}\}$\\[6pt]
+     $\displaystyle\sum_{m=-l}^{l}\bigl[Y_l^m(\hat{\mathbf{r}}_p)\bigr]^2 = 2l+1\;\;(\mathbf{r}_p \neq \mathbf{0}),\qquad Y_0^0 = 1,\;\; Y_{l>0}^m(\mathbf{0}) = 0$\\[6pt]
+     $\mathbf{w}(\rho_p) = \mathbf{W}_2\,\mathrm{GELU}(\mathbf{W}_1 \rho_p + \mathbf{b}_1) + \mathbf{b}_2 \in \mathbb{R}^{16(l_{\max}+1)},\qquad \mathbf{W}_1 \in \mathbb{R}^{16\times 1}$};
+  \node[anchor=south west,text width=494pt,font=\fontsize{8.1}{10.5}\selectfont,text=ccslate] at (76,264)
+    {$l_{\max}=0\to P=16$ (304 radial params); $l_{\max}=2\to P=48$ (848 radial params). Equal $\rho_p$ share identical weights; parity is $(-1)^l$.};
+
+  % ==================== CARD 2 (TOP-RIGHT): TP & PROJECTION GEMM ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (606,254) rectangle (1137.7,428);
+  \node[anchor=west,font=\fontsize{11.6}{14}\selectfont\bfseries,text=ccnavy] at (624,408) {2. Equivariant tensor product \& channel-basis GEMM};
+  \node[anchor=east,fill=ccsoft,rounded corners=4pt,inner xsep=6pt,inner ysep=3pt,font=\fontsize{8.0}{10}\selectfont\bfseries,text=ccaccent]
+    at (1119.5,408) {$D_{\mathrm{hid}}=4(l_{\max}{+}1)^2$};
+  \node[anchor=north west,text width=496pt,font=\fontsize{8.8}{11.8}\selectfont,text=ccnavy] at (624,390)
+    {\textbf{\color{ccslate}\fontsize{8.1}{10}\selectfont Clebsch--Gordan selection for $0e \otimes l(-1)^l \to l(-1)^l$ ($C^{lm}_{00,lm}=1$):}\\[3pt]
+     $\tilde{f}^{(l)}_{p,c'} = \dfrac{1}{\sqrt{4}}\displaystyle\sum_{c=1}^{4} W^{(l)}_{c',c}(\rho_p)\,f_{p,c}, \qquad h^{(l,m)}_{c'} = \dfrac{1}{27}\sum_{p=1}^{27}\tilde{f}^{(l)}_{p,c'}\,Y_l^m(\hat{\mathbf{r}}_p)$\\[8pt]
+     \textbf{\color{ccslate}\fontsize{8.1}{10}\selectfont Fast projection (\texttt{\_ProjectedE3nn}) exploiting linearity in $f_{\mathrm{in}}$:}\\[3pt]
+     $K_{(p,c),\,(l,m,c')} = \dfrac{1}{27\sqrt{4}}\,W^{(l)}_{c',c}(\rho_p)\,Y_l^m(\hat{\mathbf{r}}_p) \in \mathbb{R}^{108 \times D_{\mathrm{hid}}}, \qquad \mathbf{H} = \operatorname{vec}(f_{\mathrm{in}})\,\mathbf{K}$};
+  \node[anchor=south west,text width=496pt,font=\fontsize{8.1}{10.5}\selectfont,text=ccslate] at (624,264)
+    {\texttt{tp1} is evaluated once per forward pass on $I_4$ instead of $N$ grid points; $D_{\mathrm{hid}}=4$ ($l_{\max}{=}0$), $36$ ($l_{\max}{=}2$), $64$ ($l_{\max}{=}3$).};
+
+  % ==================== CARD 3 (BOTTOM-LEFT): LINEAR & TENSORSQUARE ====================
+  \filldraw[fill=white,draw=ccborder,line width=1pt,rounded corners=10pt] (57.78,64) rectangle (588,238);
+  \node[anchor=west,font=\fontsize{11.6}{14}\selectfont\bfseries,text=ccnavy] at (76,218) {3. Linear $0e$ readout vs.\ \texttt{TensorSquare} invariants};
+  \node[anchor=east,fill=ccambersoft,rounded corners=4pt,inner xsep=6pt,inner ysep=3pt,font=\fontsize{8.0}{10}\selectfont\bfseries,text=ccamber]
+    at (570,218) {Addition theorem};
+  \node[anchor=north west,text width=494pt,font=\fontsize{8.6}{11.5}\selectfont,text=ccnavy] at (76,202)
+    {$\bigl(f_{\mathrm{lin}}\bigr)_k = \dfrac{1}{\sqrt{4}}\displaystyle\sum_{c'=1}^{4} U_{k,c'}\,h^{(0,0)}_{c'}, \qquad k \in \{1,\dots,27\}$ \hfill {\color{ccslate}\fontsize{7.9}{10}\selectfont (only $l=0$ survives)}\\[6pt]
+     $\bigl(f_{\mathrm{quad}}\bigr)_k = \displaystyle\sum_{l=0}^{l_{\max}}\sum_{1\le c_1 \le c_2 \le 4} V^{(l)}_{k,\,c_1 c_2}\,\dfrac{1}{\sqrt{2l+1}}\sum_{m=-l}^{l} h^{(l,m)}_{c_1}\,h^{(l,m)}_{c_2}$\\[7pt]
+     $\dfrac{1}{\sqrt{2l+1}}\displaystyle\sum_{m=-l}^{l} h^{(l,m)}_{c_1}\,h^{(l,m)}_{c_2} = \dfrac{\sqrt{2l+1}}{27^2}\sum_{p,q=1}^{27}\tilde{f}^{(l)}_{p,c_1}\,\tilde{f}^{(l)}_{q,c_2}\,P_l(\hat{\mathbf{r}}_p \cdot \hat{\mathbf{r}}_q)$};
+  \node[anchor=south west,text width=494pt,font=\fontsize{8.1}{10.5}\selectfont,text=ccslate] at (76,74)
+    {For $l>0$, the center point ($p,q=14$) drops out ($Y_{l>0}^m(\mathbf{0})=0$); Legendre polynomials $P_l(\cos\theta_{pq})$ encode pairwise relative angles.};
+
+  % ==================== CARD 4 (BOTTOM-RIGHT): MIXER, O(3) & VACUUM ZERO ====================
+  \filldraw[fill=white,draw=ccaccent,line width=1.1pt,rounded corners=10pt] (606,64) rectangle (1137.7,238);
+  \node[anchor=west,font=\fontsize{11.6}{14}\selectfont\bfseries,text=ccnavy] at (624,218) {4. Nonlinear mixer, $O(3)$ invariance \& vacuum zero};
+  \node[anchor=east,fill=ccsoft,rounded corners=4pt,inner xsep=6pt,inner ysep=3pt,font=\fontsize{8.0}{10}\selectfont\bfseries,text=ccaccent]
+    at (1119.5,218) {\texttt{mixer\_bias=False}};
+  \node[anchor=north west,text width=496pt,font=\fontsize{8.6}{11.5}\selectfont,text=ccnavy] at (624,200)
+    {$\mathbf{z}_b = \mathbf{M}_2\,\mathrm{GELU}\!\left(\mathbf{M}_1\begin{bmatrix}\mathbf{f}_{\mathrm{quad}} \\ \mathbf{f}_{\mathrm{lin}}\end{bmatrix} + \mathbf{b}_{m1}\right) + \mathbf{b}_{m2}, \qquad \mathbf{M}_1 \in \mathbb{R}^{27\times 54},\;\mathbf{M}_2 \in \mathbb{R}^{27\times 27}$\\[6pt]
+     \textbf{\color{ccslate}\fontsize{8.1}{10}\selectfont $O(3)$ / $O_h$ invariance under $h^{(l)}\mapsto D^{(l)}(R)\,h^{(l)}$ (orthogonal $D^{(l)}(R)$):}\\[3pt]
+     $\bigl(D^{(l)}(R)\,h^{(l)}_{c_1}\bigr)^\top\!\bigl(D^{(l)}(R)\,h^{(l)}_{c_2}\bigr) = h^{(l)\top}_{c_1}\,h^{(l)}_{c_2} \;\implies\; \mathbf{f}_{\mathrm{lin}},\,\mathbf{f}_{\mathrm{quad}},\,\mathbf{z}_b \text{ are } 0e\text{ invariants}$\\[6pt]
+     \textbf{\color{ccslate}\fontsize{8.1}{10}\selectfont Exact vacuum zero when $\mathbf{b}_{m1}=\mathbf{b}_{m2}=\mathbf{0}$ (\texttt{...\_f\_lmax2}):}\\[3pt]
+     $f_{\mathrm{in}} = \mathbf{0} \;\implies\; \mathbf{h} = \mathbf{0} \;\implies\; \mathbf{f}_{\mathrm{lin}} = \mathbf{f}_{\mathrm{quad}} = \mathbf{0} \;\implies\; \mathbf{z}_b = \mathbf{0} \;\implies\; \Delta e(\mathbf{0}) = 0$};
+
+  % Footer
+  \node[anchor=west,font=\fontsize{8.4}{10.5}\selectfont,text=ccslate] at (61.97,27.0)
+    {Sources: \texttt{model\_e3nn\_correct.py}, \texttt{model\_e3nn\_correct\_f.py}, \texttt{e3nn\_projection.py} (\texttt{e3nn.o3} component normalization, \texttt{float64}).};
+  \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ E3NN EQUATIONS};
+  \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {3\ /\ 14};
+\end{tikzpicture}
+
+% ==============================================================================
+% Page 4: Old 6-way softmax vs. new decoupled gate (pure native TikZ)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt,
@@ -256,11 +475,11 @@
     {Source: \texttt{...\_4\_gate.py} (\texttt{atom-447713}) vs.\ \texttt{...\_4\_correct.py} (\texttt{atom-2027805}), \texttt{dft\_post\_vv10}, 109 systems (+\texttt{si2h6}). *40/41 DIET100 subsets (238/238 conv., UPU23 running).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {ARCHITECTURE $\cdot$ GATING HEAD};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {2\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {4\ /\ 14};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 3: Training loss function
+% Page 5: Training loss function
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -365,7 +584,7 @@
     {Sources: \texttt{cc2cc/utils/ModelClass.py}, \texttt{cc2cc/utils/DataBase.py}, \texttt{scripts/train/train\_direct.bash}.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {TRAINING $\cdot$ LOSS FUNCTION};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {3\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {5\ /\ 14};
 \end{tikzpicture}
 
 % ==============================================================================
@@ -479,12 +698,12 @@
     {Sources: \texttt{cc2cc/utils/ModelClass.py}, \texttt{cc2cc/utils/DataBase.py}, \texttt{cc2cc/utils/zmp/zmp\_ov\_training.py}, \texttt{docs/zmp\_observables\_merged.tex}.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {TRAINING $\cdot$ ZMP FULL-OV};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {3\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {5\ /\ 14};
 \end{tikzpicture}
 \fi
 
 % ==============================================================================
-% Page 4: Rotation sensitivity
+% Page 6: Rotation sensitivity
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -536,11 +755,11 @@
   \node[anchor=west,text=ccslate] at (62,27) {CubeXC: seed 1, epoch 2395 $\cdot$ def2-QZVPPD $\cdot$ No dispersion or VV10};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27) {ROTATION TEST};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {4\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {6\ /\ 14};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 5: Post-SCF and native SCF-VV10 by training size
+% Page 7: Post-SCF and native SCF-VV10 by training size
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -643,11 +862,11 @@
     {Model 82794 at other epochs (post-SCF AI / +VV10): 1115: 8.81 / 16.91 \quad 4940: 8.45 / 13.16 \quad 10005: 8.74 / 12.46.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ PAIRED RESULTS};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {5\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {7\ /\ 14};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 6: VV10 Interpretation / Double Counting (from vv10_double_counting_page.tex)
+% Page 8: VV10 Interpretation / Double Counting (from vv10_double_counting_page.tex)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -714,11 +933,11 @@
     {Thus $r\approx 0$ means decoupling, not a correction of zero magnitude. Evaluated on 47 DIET100 sub4+5 noncovalent reactions.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ VV10 INTERPRETATION};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {6\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {8\ /\ 14};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 7: Why 105 wins once VV10 is restored (pure native TikZ)
+% Page 9: Why 105 wins once VV10 is restored (pure native TikZ)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -879,11 +1098,11 @@
     {Native self-consistent SCF-VV10 matches Post-SCF + VV10 within 0.02--0.23 WTMAD-2 (5.29--5.31 vs.\ 5.27--5.31 at 105 molecules).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {DIET100 $\cdot$ DIAGNOSTIC};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {7\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {9\ /\ 14};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 8: Training-set progression (pure native TikZ)
+% Page 10: Training-set progression (pure native TikZ)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -981,11 +1200,11 @@
     {The 121-system Train $r$ uses 91 nonzero atomization-energy pairs. The 30 neutral reference atoms contribute zero to both quantities and are excluded.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {TRAINING SET $\cdot$ COMPARISON};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {8\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {10\ /\ 14};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 9: Full GMTKN55 benchmark vs. DFT, DM21, and Skala-1.1
+% Page 11: Full GMTKN55 benchmark vs. DFT, DM21, and Skala-1.1
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -1092,11 +1311,11 @@
     {Sources: Local \texttt{def2-QZVP(D)} (B3LYP, B3LYP-D3(BJ), CubeXC); Goerigk et al.\ (2017) Table S21 (DFAs); Kirkpatrick et al.\ (2021) (DM21); Luise et al.\ (2025) Table 1 (r$^2$SCAN, Skala-1.1; s1--s5 reconstructed).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {GMTKN55 $\cdot$ BENCHMARK};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {9\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {11\ /\ 14};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 10: Full GMTKN55 55-subset breakdown
+% Page 12: Full GMTKN55 55-subset breakdown
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -1286,11 +1505,11 @@
     {MAD \& WTMAD-2 contrib.\ (WT2(CubeXC), sum = 5.10) in kcal/mol. Blue bold = beats B3LYP-D3(BJ); shaded row = beats Skala-1.1; amber WT2(CubeXC) $\ge$ 0.25. Sources: local \texttt{def2-QZVP(D)}; Luise et al.\ (2025) Table 1.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {GMTKN55 $\cdot$ SUBSETS};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {10\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {12\ /\ 14};
 \end{tikzpicture}
 
 % ==============================================================================
-% Page 11: Ultra-fine 0.001 A raw PES spikes & force verification across 6 bond types
+% Page 13: Ultra-fine 0.001 A raw PES spikes & force verification across 6 bond types
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -1355,12 +1574,12 @@
     {All \texttt{float64}, \texttt{def2-QZVP} / \texttt{def2-universal-jkfit}, \texttt{tol=1e-11/1e-7}: CubeXC (\texttt{atom-3012888} epoch 2395, \texttt{scf-vv10}), B3LYP-VV10, Skala-1.1 (rebuilt from official weights; \texttt{float32} H$_2$O parity overlaid).};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {PES \& FORCES};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {11\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {13\ /\ 14};
 \end{tikzpicture}
 
 
 % ==============================================================================
-% Page 12: First-cycle GPU runtime & scaling (234-7080 nao, HKQAI A100-40GB, gpu4pyscf 1.9.3)
+% Page 14: First-cycle GPU runtime & scaling (234-7080 nao, HKQAI A100-40GB, gpu4pyscf 1.9.3)
 % ==============================================================================
 \newpage
 \noindent\begin{tikzpicture}[x=1pt,y=1pt]
@@ -1434,7 +1653,7 @@
     {Source: HKQAI gpu06/gpu07 (A100-40GB, gpu4pyscf 1.9.3); 3D diamondoids (def2-QZVP) + UPU23-2p (def2-QZVPD), def2-universal-jkfit (\texttt{only\_dfj=True}); CubeXC \texttt{atom-3012888} epoch 2395.};
   \node[anchor=east,font=\fontsize{9.5}{11}\selectfont\bfseries,text=ccslate] at (1093,27.0) {RUNTIME \& SCALING};
   \fill[cccyan] (1098.89,22.91) rectangle (1100.3,30.88);
-  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {12\ /\ 12};
+  \node[anchor=west,font=\fontsize{10}{12}\selectfont\bfseries,text=ccslate,inner sep=0pt] at (1109.30,27.0) {14\ /\ 14};
 \end{tikzpicture}
 
 \end{document}

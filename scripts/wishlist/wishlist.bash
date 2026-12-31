@@ -386,6 +386,21 @@ idle_gpus() {
     min_idle=$((my_gpu_count < 4 ? 1 : 2))
 }
 
+select_test_gpus() {
+    local my_count=$my_gpu_count
+    local remaining=${#available[@]}
+    local min_needed gpu
+    local -a selected=()
+    for gpu in "${available[@]}"; do
+        ((${#selected[@]} < 3 && my_count < 6)) || break
+        min_needed=$((my_count < 4 ? 1 : 2))
+        ((remaining >= min_needed)) || break
+        selected+=("$gpu")
+        ((my_count += 1, remaining -= 1))
+    done
+    test_gpus_csv=$(IFS=,; printf '%s' "${selected[*]}")
+}
+
 submit() (
     exec 8>&-
     local gpu=$1 task=$2 id env_spec kv path
@@ -417,7 +432,7 @@ submit() (
 )
 
 submit_test() {
-    local gpu=$1 task=$2 id run_name load_epoch dataset mode
+    local gpus_csv=$1 task=$2 id run_name load_epoch dataset mode
     local diet_script test_script collect_dataset load_args model_load energy_column
     local diet_calc_script calculator_script note
     local basis_args="def2-QZVP(D)"
@@ -466,17 +481,30 @@ submit_test() {
             ;;
     esac
     # Claim before launching: after an interruption, inspect rather than replay.
-    (set -C; printf '%s %s epoch=%s dataset=%s GPU=%s mode=%s\n' "$id" "$run_name" "$load_epoch" "$dataset" "$gpu" "$mode" >"$queue/$id.test.$mode")
-    printf '%(%FT%T%z)T %s test(%s/%s) -> %s@%s GPU=%s\n' -1 "$id" "$dataset" "$mode" "$run_name" "$load_epoch" "$gpu"
+    (set -C; printf '%s %s epoch=%s dataset=%s GPU=%s mode=%s\n' "$id" "$run_name" "$load_epoch" "$dataset" "$gpus_csv" "$mode" >"$queue/$id.test.$mode")
+    printf '%(%FT%T%z)T %s test(%s/%s) -> %s@%s GPU=%s\n' -1 "$id" "$dataset" "$mode" "$run_name" "$load_epoch" "$gpus_csv"
     (
         trap '' HUP
         exec 8>&-
-        exec 9>"log/gpu-${gpu}.lock"
-        if ! flock -n 9; then
-            echo "GPU ${gpu} lock is already held." >&2
+        local -a raw_gpus=() sorted_gpus=() locked_gpus=()
+        local i g locked_csv
+        IFS=',' read -r -a raw_gpus <<<"$gpus_csv"
+        readarray -t sorted_gpus < <(printf '%s\n' "${raw_gpus[@]}" | sort -n)
+        for i in "${!sorted_gpus[@]}"; do
+            g="${sorted_gpus[$i]}"
+            [[ -n $g ]] || continue
+            case "$i" in
+                0) exec 9>"log/gpu-${g}.lock"; if flock -n 9; then locked_gpus+=("$g"); else exec 9>&-; fi ;;
+                1) exec 10>"log/gpu-${g}.lock"; if flock -n 10; then locked_gpus+=("$g"); else exec 10>&-; fi ;;
+                2) exec 11>"log/gpu-${g}.lock"; if flock -n 11; then locked_gpus+=("$g"); else exec 11>&-; fi ;;
+            esac
+        done
+        if ((${#locked_gpus[@]} == 0)); then
+            echo "GPU lock held for all requested GPUs (${gpus_csv})." >&2
             exit 1
         fi
-        printf '%(%FT%T%z)T Starting %s test(%s/%s) for %s@%s on GPU=%s\n' -1 "$id" "$dataset" "$mode" "$run_name" "$load_epoch" "$gpu"
+        locked_csv=$(IFS=,; printf '%s' "${locked_gpus[*]}")
+        printf '%(%FT%T%z)T Starting %s test(%s/%s) for %s@%s on GPU=%s\n' -1 "$id" "$dataset" "$mode" "$run_name" "$load_epoch" "$locked_csv"
         local test_rc=0 collect_rc=0 src_dir collect_log_dir collect_log
         local -a csvs=()
         exec 7>"$queue/collect.lock"
@@ -485,13 +513,13 @@ submit_test() {
         register_calculator_entry "$calculator_script" "$model_load" "$load_epoch" "$energy_column" "$note" || true
         exec 7>&-
         if LOAD_MODEL_ARGS_OVERRIDE="$load_args" "$PYTHON_PATH" -u scripts/direct_run_per_gpu.py \
-            --script "$test_script" --model-indices 0 --gpus "$gpu" --foreground \
-            --log-dir "$queue/direct-${id}-${mode}" 9>&-; then
+            --script "$test_script" --model-indices 0 --gpus "$locked_csv" --foreground \
+            --log-dir "$queue/direct-${id}-${mode}" 9>&- 10>&- 11>&-; then
             test_rc=0
         else
             test_rc=$?
         fi
-        exec 9>&-
+        exec 9>&- 10>&- 11>&-
         src_dir="validate/${basis_args}_${model_load}/${load_epoch}"
         collect_log_dir="log/basis_${basis_args}/${collect_dataset}"
         collect_log="${collect_log_dir}/collect_info_${model_load}_${load_epoch}_${energy_column}.log"
@@ -554,7 +582,8 @@ while true; do
             idle_gpus
             if ((${#available[@]} >= min_idle)); then
                 if ((${#pending_test[@]})); then
-                    submit_test "${available[0]}" "${pending_test[0]}"
+                    select_test_gpus
+                    submit_test "$test_gpus_csv" "${pending_test[0]}"
                 else
                     submit "${available[0]}" "${pending_train[0]}"
                 fi

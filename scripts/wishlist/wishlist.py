@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 DEFAULT_MODEL = "transformer+dense_mix_e3nn_4_correct"
+MAX_TEST_GPUS = 3
 VALID_RHOS = {"dft", "dft_d3bj", "dft_d3bj_1", "zmp", "zmp_vv10", "dft_scf_vv10", "dft_post_vv10"}
 VALID_DATASETS = {"gmtkn55-diet100", "gmtkn55"}
 VALID_TEST_MODES = {"scf", "scf-vv10", "post-scf"}
@@ -208,6 +209,37 @@ def compute_direct_eligibility(
         return False, None
     min_idle = 1 if (my_gpu_count + 1 <= fair_share_gpus) else 2
     return available_count >= min_idle, min_idle
+
+
+def select_test_gpus(
+    status: HostStatus,
+    host: HostConfig,
+    max_gpus_per_test: int = MAX_TEST_GPUS,
+) -> List[int]:
+    selected: List[int] = []
+    my_count = status.my_gpu_count
+    remaining = len(status.available_gpus)
+    for gpu in status.available_gpus:
+        if len(selected) >= max_gpus_per_test:
+            break
+        eligible, _ = compute_direct_eligibility(
+            my_count, remaining, host.fair_share_gpus, host.max_gpus
+        )
+        if not eligible:
+            break
+        selected.append(gpu)
+        my_count += 1
+        remaining -= 1
+    return selected
+
+
+def _scale_k8s_mem(mem: str, factor: int) -> str:
+    if factor <= 1:
+        return mem
+    match = re.fullmatch(r"(\d+)([A-Za-z]*)", mem.strip())
+    if not match:
+        return mem
+    return f"{int(match.group(1)) * factor}{match.group(2)}"
 
 
 def calculator_script_for(dataset: str, mode: str) -> str:
@@ -936,7 +968,7 @@ def submit_train(
             f'export RHO_INPUT={shlex.quote(job.rho)} SPLIT_CONFIG={shlex.quote(job.split)} '
             f'SEED={job.seed} EPOCH={job.epoch} MODEL={shlex.quote(job.model)}\n'
             f'export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES={gpu}\n'
-            'export IF_ZMP_RESPONSE=0 IF_ZMP_OV=0 MOL0_NEUTRAL_ONLY=0\n'
+            'export IF_ZMP_RESPONSE=0 IF_ZMP_OV=0 MOL0_NEUTRAL_ONLY=0 IF_NATM_WEIGHT=1\n'
             f'{env_line}'
             'unset LOAD_MODEL_ARGS\n'
             'out=$(bash scripts/train/train_direct.bash)\n'
@@ -981,7 +1013,7 @@ def submit_train(
             f"set -eo pipefail; {remote_cd(host.repo_dir)}; "
             f"export RHO_INPUT={shlex.quote(job.rho)} SPLIT_CONFIG={shlex.quote(job.split)} "
             f"SEED={job.seed} EPOCH={job.epoch} MODEL={shlex.quote(job.model)} "
-            f"IF_ZMP_RESPONSE=0 IF_ZMP_OV=0 MOL0_NEUTRAL_ONLY=0 {env_inline}; unset LOAD_MODEL_ARGS; "
+            f"IF_ZMP_RESPONSE=0 IF_ZMP_OV=0 MOL0_NEUTRAL_ONLY=0 IF_NATM_WEIGHT=1 {env_inline}; unset LOAD_MODEL_ARGS; "
             'mkdir -p log; before=$(wc -l <log/save_pid.txt 2>/dev/null || echo 0); '
             'bash scripts/train/train_direct.bash --nolock; '
             'sleep 1; '
@@ -1053,6 +1085,7 @@ def submit_train(
             "--mol0_weighting", env.get("MOL0_WEIGHTING", "4"),
             "--append_mol0", env.get("APPEND_MOL0", "9"),
             "--mol0_neutral_only", env.get("MOL0_NEUTRAL_ONLY", "0"),
+            "--if_natm_weight", env.get("IF_NATM_WEIGHT", "1"),
             "--relative_weight_epsilon", env.get("RELATIVE_WEIGHT_EPSILON", "1e-10"),
             "--normal_type", "L1Loss",
             "--loss_multiplier_ene", "1",
@@ -1160,7 +1193,17 @@ def submit_test(
     collect_log = f"{collect_log_dir}/collect_info_{model_load}_{load_epoch}_{energy_col}.log"
 
     if host.scheduler == "direct":
-        gpu = status.available_gpus[0]
+        gpus = select_test_gpus(status, host)
+        if not gpus:
+            return False
+        gpu_csv = ",".join(str(g) for g in gpus)
+        fd_pairs = [(9 + i, g) for i, g in enumerate(sorted(gpus))]
+        close_fds = " ".join(f"{fd}>&-" for fd, _ in fd_pairs)
+        lock_lines = "\n".join(
+            f'exec {fd}>"log/gpu-{g}.lock"\n'
+            f"if flock -n {fd}; then locked_gpus+=({g}); else exec {fd}>&-; fi"
+            for fd, g in fd_pairs
+        )
         worker = (
             "mkdir -p log/wishlist\n"
             f"cat <<'__WL_TEST_EOF__' > log/wishlist/.run-{jid}-{mode}.sh\n"
@@ -1170,13 +1213,15 @@ def submit_test(
             f"{remote_cd(host.repo_dir)}\n"
             'SCRIPT_DIR="scripts"\n'
             'source "${SCRIPT_DIR}/__lib__/runtime.sh"\n'
-            f'exec 9>"log/gpu-{gpu}.lock"\n'
-            'flock -n 9 || { echo "GPU lock held" >&2; exit 1; }\n'
+            "locked_gpus=()\n"
+            f"{lock_lines}\n"
+            'if ((${#locked_gpus[@]} == 0)); then echo "GPU lock held" >&2; exit 1; fi\n'
+            'gpu_csv=$(IFS=,; printf \'%s\' "${locked_gpus[*]}")\n'
             "test_rc=0; collect_rc=0\n"
             f'if LOAD_MODEL_ARGS_OVERRIDE={shlex.quote(load_args)} "$PYTHON_BIN" -u scripts/direct_run_per_gpu.py '
-            f'--script {shlex.quote(test_script)} --model-indices 0 --gpus {gpu} --foreground '
-            f'--log-dir {shlex.quote(direct_log_dir)} 9>&-; then test_rc=0; else test_rc=$?; fi\n'
-            "exec 9>&-\n"
+            f'--script {shlex.quote(test_script)} --model-indices 0 --gpus "$gpu_csv" --foreground '
+            f'--log-dir {shlex.quote(direct_log_dir)} {close_fds}; then test_rc=0; else test_rc=$?; fi\n'
+            f"exec {close_fds}\n"
             f'src_dir={shlex.quote(f"validate/{BASIS_ARGS}_{model_load}/{load_epoch}")}\n'
             f'collect_log_dir={shlex.quote(collect_log_dir)}\n'
             f'collect_log={shlex.quote(collect_log)}\n'
@@ -1221,10 +1266,10 @@ def submit_test(
             "collect_dataset": collect_dataset,
             "collect_log": collect_log,
             "done_file": done_file,
-            "gpu": str(gpu),
+            "gpu": gpu_csv,
             "submitted_at": now_iso(),
         }
-        dispatch_msg = f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} GPU={gpu}"
+        dispatch_msg = f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} GPU={gpu_csv}"
 
     elif host.scheduler == "slurm":
         min_free_gb = 35 if dataset == "gmtkn55-diet100" else 20
@@ -1251,7 +1296,7 @@ def submit_test(
             f"done_file={shlex.quote(done_file)}\n"
             f'if ! LOAD_MODEL_ARGS_OVERRIDE={shlex.quote(load_args)} bash scripts/submit_direct_array_per_gpu.bash '
             f'--script {shlex.quote("scripts/" + test_script)} --time-array {shlex.quote(times_file)} '
-            f'--min-free-memory {min_free_gb} --min-slots 1 '
+            f'--min-free-memory {min_free_gb} --min-slots 1 --array-concurrency {MAX_TEST_GPUS} '
             '--no-slot-retry-attempts 0 --no-slot-retry-interval 5m >"$submit_out" 2>&1; then\n'
             '  cat "$submit_out"\n'
             '  printf "test_rc=1\\ncollect_rc=1\\n" > "$done_file"\n'
@@ -1326,6 +1371,12 @@ def submit_test(
         dispatch_msg = f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} submit_direct_array_per_gpu"
 
     elif host.scheduler == "k8s":
+        gpus = select_test_gpus(status, host)
+        if not gpus:
+            return False
+        n_gpus = len(gpus)
+        gpu_csv = ",".join(str(i) for i in range(n_gpus))
+        k8s_mem = _scale_k8s_mem(host.k8s_mem, n_gpus)
         k8s_name = re.sub(r"[^a-z0-9-]+", "-", f"wl-t-{jid}-{mode}".lower()).strip("-")[:52]
         wrapper = f"log/wishlist/.k8s-test-{jid}-{mode}.sh"
         mount_flag = f"--mount {shlex.quote(','.join(host.k8s_mounts))} " if host.k8s_mounts else ""
@@ -1339,13 +1390,13 @@ def submit_test(
             'SCRIPT_DIR="scripts"\n'
             'source "${SCRIPT_DIR}/__lib__/runtime.sh"\n'
             'export HOME="$_k8s_home"\n'
-            'export CUDA_VISIBLE_DEVICES=0 GPU_NUMA_NODE_MAP=""\n'
+            f'export CUDA_VISIBLE_DEVICES={gpu_csv} GPU_NUMA_NODE_MAP=""\n'
             "export TMPDIR=/workspace/tmp PYSCF_TMPDIR=/workspace/tmp/cc2cc-pyscf\n"
             'export LD_LIBRARY_PATH="${PYTHON_BIN%/*}/../lib:${PYTHON_BIN%/*}/../lib/python3.11/site-packages/cutensor/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n'
             "mkdir -p /workspace/tmp/cc2cc-pyscf log/wishlist\n"
             "test_rc=0; collect_rc=0\n"
             f'if LOAD_MODEL_ARGS_OVERRIDE={shlex.quote(load_args)} "$PYTHON_BIN" -u scripts/direct_run_per_gpu.py '
-            f'--script {shlex.quote(test_script)} --model-indices 0 --gpus 0 --foreground '
+            f'--script {shlex.quote(test_script)} --model-indices 0 --gpus {gpu_csv} --foreground '
             f'--log-dir {shlex.quote(direct_log_dir)}; then test_rc=0; else test_rc=$?; fi\n'
             f'src_dir={shlex.quote(f"validate/{BASIS_ARGS}_{model_load}/{load_epoch}")}\n'
             f'collect_log_dir={shlex.quote(collect_log_dir)}\n'
@@ -1370,7 +1421,7 @@ def submit_test(
             f'printf "test_rc=%s\\ncollect_rc=%s\\n" "$test_rc" "$collect_rc" > {shlex.quote(done_file)}\n'
             "__WL_K8S_TEST_EOF__\n"
             f"chmod +x {shlex.quote(wrapper)}\n"
-            f"gpu run --gpus 1 --cpu {host.cpus_per_task} --mem {shlex.quote(host.k8s_mem)} "
+            f"gpu run --gpus {n_gpus} --cpu {host.cpus_per_task * n_gpus} --mem {shlex.quote(k8s_mem)} "
             f"--ttl 72h {mount_flag}"
             f'--cwd "$(pwd)" --name {shlex.quote(k8s_name)} --json -- bash {shlex.quote(wrapper)}\n'
         )
@@ -1392,10 +1443,10 @@ def submit_test(
             "collect_dataset": collect_dataset,
             "collect_log": collect_log,
             "done_file": done_file,
-            "gpu": "k8s:0",
+            "gpu": f"k8s:{gpu_csv}",
             "submitted_at": now_iso(),
         }
-        dispatch_msg = f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} k8s={k8s_name}"
+        dispatch_msg = f"{jid} test({dataset}/{mode}) -> {host.name} {run_name}@{load_epoch} k8s={k8s_name} gpus={n_gpus}"
 
     else:
         return False

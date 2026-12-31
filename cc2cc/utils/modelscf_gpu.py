@@ -13,12 +13,16 @@ from gpu4pyscf.lib import logger
 from gpu4pyscf.lib.cupy_helper import add_sparse, tag_array, take_last2d, transpose_sum
 
 from cc2cc.utils.GridsGPU import (
+    _tile_blksize,
+    contract_cube_vxc,
     eval_cube_ao_and_rho,
     eval_cube_xc_components,
     eval_xc_eff_gpu,
     get_cached_gdftopt,
     iterate_grid_response_segments,
     iterate_grid_segments,
+    precompute_cube_shell_cache,
+    prepare_density_factors,
     screen_cube_shells,
 )
 from cc2cc.utils.ModelClass import ModelClass
@@ -38,33 +42,13 @@ def get_veff_modified_gpu(
 
         grids.opt = get_cached_gdftopt(grids, mol)
         sorted_mol = grids.opt._sorted_mol
-        mo_coeff = getattr(dms, "mo_coeff", None)
-        mo_occ = getattr(dms, "mo_occ", None)
         if unrestricted:
             dma, dmb = dms
             dma = cp.asarray(dma)
             dmb = cp.asarray(dmb)
-            if mo_coeff is not None and mo_occ is not None:
-                mo_coeff = grids.opt.sort_orbitals(mo_coeff, axis=[1])
-                dms_sorted = (
-                    tag_array(dma, mo_coeff=mo_coeff[0], mo_occ=mo_occ[0]),
-                    tag_array(dmb, mo_coeff=mo_coeff[1], mo_occ=mo_occ[1]),
-                )
-            else:
-                dma = grids.opt.sort_orbitals(dma, axis=[0, 1])
-                dmb = grids.opt.sort_orbitals(dmb, axis=[0, 1])
-                dms_sorted = (
-                    tag_array(dma, mo_coeff=None, mo_occ=None),
-                    tag_array(dmb, mo_coeff=None, mo_occ=None),
-                )
-        else:
-            if mo_coeff is not None:
-                mo_coeff = grids.opt.sort_orbitals(mo_coeff, axis=[0])
-            else:
-                assert dms.ndim == 2
-                dms = cp.asarray(dms)
-                dms = grids.opt.sort_orbitals(dms, axis=[0, 1])
-            dms_sorted = tag_array(dms, mo_coeff=mo_coeff, mo_occ=mo_occ)
+        dms_sorted = prepare_density_factors(
+            dms, grids.opt, unrestricted=unrestricted, mol=mol, hermi=1
+        )
 
         nao = mol.nao
         cache_sig = (
@@ -103,12 +87,15 @@ def get_veff_modified_gpu(
                 max(1, int(usable_bytes * 0.68) // 8), dtype=cp.float64
             )
             aow_buffer = None
+            rho_buf = None
+            dm_buf = None
+            mo_buf = None
             pending_tiles = []
             arena_cursor = 0
             super_centers = 0
 
             def flush_super_batch():
-                nonlocal aow_buffer
+                nonlocal aow_buffer, dm_buf
                 if not pending_tiles:
                     return
                 if len(pending_tiles) == 1:
@@ -129,6 +116,7 @@ def get_veff_modified_gpu(
                     grids.cube_size,
                     unrestricted=unrestricted,
                     feature_xc=getattr(grids, "feature_xc", "b3lyp"),
+                    compact_vxc=True,
                     profile=profile,
                 )
                 energy_den, middle_cube = eval_xc_eff_gpu(
@@ -137,16 +125,13 @@ def get_veff_modified_gpu(
                 profile.mark("model + DLPack")
 
                 excsum[0] += cp.sum(energy_den)
-                if unrestricted:
-                    wv_super = cp.einsum(
-                        "islpC,piC->slpC", vxc_mat, middle_cube, optimize=True
-                    )
-                else:
-                    wv_super = cp.einsum(
-                        "ixgC,giC->xgC", vxc_mat, middle_cube, optimize=True
-                    )[None]
-                wv_super = wv_super.reshape(nspin, 4, rho_super.shape[-1])
-                wv_super[:, 0] *= 0.5  # The density term is doubled by symmetrization.
+                wv_super = contract_cube_vxc(
+                    vxc_mat,
+                    middle_cube,
+                    rho_super,
+                    unrestricted=unrestricted,
+                    half_density=True,
+                )
                 profile.mark("XC contraction")
 
                 pt0 = 0
@@ -163,7 +148,12 @@ def get_veff_modified_gpu(
                             if ao_idx_t is None:
                                 vmat[spin, 0] += cp.dot(ao_t[0], aow.T)
                             else:
-                                vtmp = cp.ascontiguousarray(cp.dot(ao_t[0], aow.T))
+                                nao_t = ao_t.shape[1]
+                                need_vtmp = nao_t * nao_t
+                                if dm_buf is None or dm_buf.size < need_vtmp:
+                                    dm_buf = cp.empty(need_vtmp, dtype=cp.float64)
+                                vtmp = dm_buf[:need_vtmp].reshape(nao_t, nao_t)
+                                ao_t[0].dot(aow.T, out=vtmp)
                                 add_sparse(vmat[spin, 0], vtmp, ao_idx_t)
                             profile.mark("matrix GEMM")
                     pt0 = pt1
@@ -171,6 +161,39 @@ def get_veff_modified_gpu(
                 pending_tiles.clear()
 
             tile_memory = max(max_memory // (2 * modeldict.model.cube_size), 1)
+            blksize = _tile_blksize(
+                grids.coords.shape[0], nao, 1, tile_memory, getattr(grids, "cube_size", 1)
+            )
+            if not shell_cache:
+                shell_cache.update(
+                    precompute_cube_shell_cache(grids, grids.opt, blksize, ao_deriv=1)
+                )
+                profile.mark("AO screening")
+            spin_dms = dms_sorted if unrestricted else (dms_sorted,)
+            max_mo = max(
+                (
+                    max(
+                        getattr(d, "_cpos").shape[1],
+                        0 if getattr(d, "_cneg", None) is None else getattr(d, "_cneg").shape[1],
+                    )
+                    if getattr(d, "_cpos", None) is not None
+                    else 0
+                    for d in spin_dms
+                ),
+                default=0,
+            )
+            max_n_eff = max(
+                (
+                    (
+                        getattr(d, "_cpos").shape[1]
+                        + (0 if getattr(d, "_cneg", None) is None else getattr(d, "_cneg").shape[1])
+                    )
+                    if getattr(d, "_cpos", None) is not None
+                    else 0
+                    for d in spin_dms
+                ),
+                default=0,
+            )
             for block_idx, (weights, coords) in enumerate(
                 iterate_grid_segments(
                     sorted_mol,
@@ -193,7 +216,8 @@ def get_veff_modified_gpu(
                 nao_block = (
                     sorted_mol.nao if shell_slice is None else int(len(shell_slice[0]))
                 )
-                ao_t_size = 4 * nao_block * len(gridcube.coords)
+                ncube_tile = len(gridcube.coords)
+                ao_t_size = 4 * nao_block * ncube_tile
                 n_centers = len(coords)
                 needed_bytes = (arena_cursor + ao_t_size) * 8 + (
                     super_centers + n_centers
@@ -213,6 +237,18 @@ def get_veff_modified_gpu(
                     if ao_t_size > 0
                     else None
                 )
+                if nao_block > 0 and ncube_tile > 0:
+                    need_rho = max(nao_block, 2 * max_n_eff) * ncube_tile
+                    if rho_buf is None or rho_buf.size < need_rho:
+                        rho_buf = cp.empty(need_rho, dtype=cp.float64)
+                    if shell_slice is not None:
+                        need_dm = nao_block * nao_block
+                        if dm_buf is None or dm_buf.size < need_dm:
+                            dm_buf = cp.empty(need_dm, dtype=cp.float64)
+                        if max_mo > 0:
+                            need_mo = nao_block * max_mo
+                            if mo_buf is None or mo_buf.size < need_mo:
+                                mo_buf = cp.empty(need_mo, dtype=cp.float64)
                 ao_t, rho_t, ao_idx_t = eval_cube_ao_and_rho(
                     sorted_mol,
                     gridcube.coords,
@@ -223,6 +259,9 @@ def get_veff_modified_gpu(
                     ao_deriv=1,
                     ao_buffer=tile_buf,
                     shell_slice=shell_slice,
+                    rho_buf=rho_buf,
+                    dm_buf=dm_buf,
+                    mo_buf=mo_buf,
                     profile=profile,
                 )
                 pending_tiles.append((ao_t, ao_idx_t, rho_t, weights))
@@ -231,7 +270,7 @@ def get_veff_modified_gpu(
                 del gridcube
 
             flush_super_batch()
-            del ao_arena, aow_buffer
+            del ao_arena, aow_buffer, rho_buf, dm_buf, mo_buf
 
             vmat = vmat.reshape((-1, nao, nao))
             if unrestricted:
